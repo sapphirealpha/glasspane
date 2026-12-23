@@ -30,7 +30,7 @@ A few things look different on every page with glass, because they would spoil a
 
 The glass is not live. It is drawn once when a note opens, changes size or gets new settings, and stays a still picture while you scroll and type. That took about 0.15 seconds for a pane of a million device pixels on one laptop, and takes longer in step with the size of the pane and the scale of the screen. In a test on the same laptop, scrolling a page with glass took no more graphics time than scrolling it without, while live blur took about 40% more. The text shadow is the one part that is drawn while you scroll: it added about a fifth to the graphics time of scrolling a long note, twice that on the wallpapers that need its full strength, and the page still moved at the full 60 frames a second. The numbers are in [docs/architecture.md](docs/architecture.md).
 
-Page glass works for Markdown notes, in reading and editing mode.
+Page glass works for Markdown notes, in reading and editing mode. Notes in floating windows, such as those of the plugin Hover Editor, stay as they are, like the app's own preview of a link. The plugins it was tried with are listed in [docs/architecture.md](docs/architecture.md#compatibility-notes).
 
 ## Window glass
 

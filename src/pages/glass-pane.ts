@@ -166,7 +166,7 @@ export class GlassPane {
 
 	remove(): void {
 		this.removed = true;
-		if (this.timer !== null) window.clearTimeout(this.timer);
+		this.dropTimer();
 		this.dropDraft();
 		this.keepPixels();
 		this.observer.disconnect();
@@ -181,6 +181,18 @@ export class GlassPane {
 	private clearCanvas(): void {
 		this.canvas.width = 0;
 		this.canvas.height = 0;
+	}
+
+	private dropTimer(): void {
+		if (this.timer !== null) window.clearTimeout(this.timer);
+		this.timer = null;
+	}
+
+	private drawIn(delay: number): void {
+		this.timer = window.setTimeout(() => {
+			this.timer = null;
+			void this.draw(false);
+		}, delay);
 	}
 
 	private dropDraft(): void {
@@ -242,14 +254,17 @@ export class GlassPane {
 	private changed(): void {
 		if (this.removed || !this.look) return;
 		const now = performance.now();
-		const dragging = this.drawnKey !== '' && now - this.lastChange < DRAG_MS;
+		const isFirst = this.drawnKey === '';
+		const dragging = !isFirst && now - this.lastChange < DRAG_MS;
 		this.lastChange = now;
-		if (this.timer !== null) window.clearTimeout(this.timer);
+		// A page that opens while something slides into place still gets its glass at once. What changes after that is drawn like a drag.
+		if (isFirst && this.timer !== null) return;
+		this.dropTimer();
 		if (!dragging) {
-			this.timer = window.setTimeout(() => void this.draw(false), this.drawnKey === '' ? FIRST_DRAW_MS : 0);
+			this.drawIn(isFirst ? FIRST_DRAW_MS : 0);
 			return;
 		}
-		this.timer = window.setTimeout(() => void this.draw(false), SETTLE_MS);
+		this.drawIn(SETTLE_MS);
 		// Not in this call: it can come from the observer, which must not touch what it measures.
 		this.draftFrame ??= window.requestAnimationFrame(() => {
 			this.draftFrame = null;
@@ -272,6 +287,8 @@ export class GlassPane {
 		const sharp = Math.min(view.devicePixelRatio, Math.sqrt(MAX_PIXELS / (width * height)));
 		const density = draft ? sharp * DRAFT_DENSITY[this.slowDrafts < 2 ? 'usual' : 'slow'] : sharp;
 		const { panels, capsules } = this.measure(look.glass);
+		// Folded down to nothing, a page keeps its last picture and with it the colours that go with that.
+		if (panels.length === 0) return;
 		const key = JSON.stringify([look, width, height, panels]);
 		// Drafts are dropped while an earlier drawing still loads its picture.
 		if (draft && this.drawing > 0) return;
@@ -328,21 +345,23 @@ export class GlassPane {
 		const bezel = 14 + glass.refraction * 0.2;
 		const thickness = glass.refraction * 0.66;
 		const zoom = (glass.depth / 100) * DEEPEST_ZOOM;
+		/** Null for what cannot be seen. That is also how other plugins and themes hide the header: they pull it up beyond the page, or fold it down to nothing around parts that keep their size. */
 		const boxOf = (element: Element | null): Pick<GlassPanel, 'x' | 'y' | 'width' | 'height'> | null => {
 			const box = element?.getBoundingClientRect();
-			if (!box || box.width < 1 || box.height < 1) return null;
+			if (!box || box.width < 1 || box.height < 1 || box.bottom <= origin.y) return null;
 			return { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height };
 		};
 		const content = boxOf(this.host.querySelector('.view-content'));
 		if (!content) return { panels: [], capsules: [] };
 		const page = { radius: glass.radius, bezel, thickness, zoom: 1 + zoom, capsule: false };
+		const header = boxOf(this.host.querySelector('.view-header'));
 		if (!glass.capsules) {
-			const header = boxOf(this.host.querySelector('.view-header'));
 			const top = header ? Math.min(header.y, content.y) : content.y;
 			return { panels: [{ ...content, ...page, y: top, height: content.y + content.height - top }], capsules: [] };
 		}
 		const panels: GlassPanel[] = [{ ...content, ...page }];
 		const capsules: HTMLElement[] = [];
+		if (!header) return { panels, capsules };
 		for (const selector of CAPSULES) {
 			const element = this.host.querySelector<HTMLElement>(selector);
 			const box = boxOf(element);

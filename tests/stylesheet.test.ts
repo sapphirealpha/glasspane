@@ -51,6 +51,22 @@ void test('page glass and the stylesheet agree on names', () => {
 	assert.deepEqual(PAGE_VARS.filter((name) => !read.has(name)), []);
 });
 
+void test('a page in the colours of the wallpaper names the whole palette that plugins take colours from', () => {
+	const adapted = RULES.filter(({ selectors }) => selectors.includes(`body.glasspane .workspace-leaf-content.${PAGE_CLASS}.${ADAPTED_CLASS}`)).map(({ declarations }) => declarations).join(';');
+	const named = (name: string): string | undefined => new RegExp(`(?:^|[;\\s])${name}\\s*:\\s*([^;]+)`).exec(adapted)?.[1];
+	const steps = ['00', '05', '10', '20', '25', '30', '35', '40', '50', '60', '70', '100'];
+	assert.deepEqual(steps.filter((step) => !named(`--color-base-${step}`)), []);
+	// Each step has more of the text in it than the one before, as in the app.
+	const share = (value: string): number => {
+		const other = /^var\((--background-[\w-]+)\)$/.exec(value)?.[1];
+		if (other) return share(named(other) ?? '');
+		return value === 'var(--gp-page-paper)' ? 0 : value === 'var(--gp-page-text)' ? 100 : Number(/var\(--gp-page-text\) (\d+)%/.exec(value)?.[1]);
+	};
+	const shares = steps.map((step) => share(named(`--color-base-${step}`) ?? ''));
+	shares.slice(1).forEach((value, index) => assert.ok(value > (shares[index] ?? 0), `${steps[index + 1]}: ${shares.join(' ')}`));
+	for (const name of ['--mono-rgb-0', '--mono-rgb-100', '--menu-background', '--modal-background', '--prompt-background', '--suggestion-background']) assert.ok(named(name), name);
+});
+
 void test('every class that can be emitted has a rule', () => {
 	const styled = new Set(RULES.flatMap((rule) => rule.selectors.flatMap((selector) => bodyCondition(selector)?.needs ?? [])));
 	const emitted = new Set(CASES.flatMap(({ classes }) => classes));

@@ -1,4 +1,4 @@
-import { TFile, TFolder, type Menu, type TAbstractFile } from 'obsidian';
+import { MarkdownView, TFile, TFolder, type Menu, type TAbstractFile, type WorkspaceLeaf } from 'obsidian';
 import { t } from '../i18n';
 import type GlasspanePlugin from '../main';
 import type { PageRuleKind } from '../settings/model';
@@ -11,10 +11,11 @@ export function ruleKindOf(file: TAbstractFile): PageRuleKind | null {
 	return file instanceof TFile && file.extension === 'md' ? 'note' : null;
 }
 
-/** Adds the page glass entries to the menu of a note or folder. */
-export function addPageGlassItems(plugin: GlasspanePlugin, menu: Menu, file: TAbstractFile): void {
+/** Adds the page glass entries to the menu of a note or folder. `leaf` is the tab that the menu belongs to, if it belongs to one. */
+export function addPageGlassItems(plugin: GlasspanePlugin, menu: Menu, file: TAbstractFile, leaf?: WorkspaceLeaf): void {
 	const kind = ruleKindOf(file);
-	if (!kind) return;
+	// Drawings, boards and the like are notes too, but other plugins open them in views of their own, which have no glass.
+	if (!kind || (leaf && !(leaf.view instanceof MarkdownView))) return;
 	const own = plugin.pageRule(kind, file.path);
 	menu.addItem((item) => {
 		item

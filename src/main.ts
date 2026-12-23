@@ -1,4 +1,4 @@
-import { MarkdownView, Notice, Plugin, normalizePath } from 'obsidian';
+import { MarkdownView, Notice, Plugin, normalizePath, type TFile } from 'obsidian';
 import { LookEngine } from './engine';
 import { t } from './i18n';
 import { CaretPlate } from './pages/caret';
@@ -80,7 +80,7 @@ export default class GlasspanePlugin extends Plugin {
 		const plate = new CaretPlate();
 		this.register(() => plate.release());
 		this.registerEditorExtension(plate.extension);
-		this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => addPageGlassItems(this, menu, file)));
+		this.registerEvent(this.app.workspace.on('file-menu', (menu, file, _source, leaf) => addPageGlassItems(this, menu, file, leaf)));
 		this.registerEvent(
 			this.app.vault.on('rename', (file, oldPath) => this.replacePages(followRename(this.data.pages, oldPath, file.path))),
 		);
@@ -301,6 +301,13 @@ export default class GlasspanePlugin extends Plugin {
 		}
 	}
 
+	/** The note in use. A pane beside it can be the active one, for example when a plugin opens its own there at the start. */
+	private currentNote(): TFile | null {
+		const { workspace } = this.app;
+		const view = workspace.getActiveViewOfType(MarkdownView) ?? workspace.getMostRecentLeaf()?.view;
+		return view instanceof MarkdownView ? view.file : null;
+	}
+
 	private addCommands(): void {
 		this.addCommand({ id: 'toggle', name: t('command.toggle'), callback: () => this.setEnabled(!this.data.enabled || this.paused) });
 		this.addCommand({ id: 'reset-look', name: t('command.reset'), callback: () => this.resetLook() });
@@ -308,7 +315,7 @@ export default class GlasspanePlugin extends Plugin {
 			id: 'page-glass',
 			name: t('command.pageGlass'),
 			checkCallback: (checking) => {
-				const file = this.app.workspace.getActiveViewOfType(MarkdownView)?.file;
+				const file = this.currentNote();
 				if (!file || ruleKindOf(file) !== 'note') return false;
 				if (!checking) this.editPageGlass('note', file.path);
 				return true;

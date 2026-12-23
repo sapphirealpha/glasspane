@@ -12,6 +12,16 @@ export interface PageState {
 	tone: PageTone | null;
 }
 
+/**
+ * Whether a note is open in something that lies over the workspace. Some plugins show whole notes in
+ * small floating windows. Those have no room for a margin and capsules, the header is folded away
+ * there, and a glance at a note should not have to wait for a picture to be drawn. The app's own
+ * preview of a link has no glass either.
+ */
+function isFloating(page: HTMLElement): boolean {
+	return page.closest('.popover, .modal') !== null;
+}
+
 /** Puts glass behind every open note that has a rule, in every window, and takes it away again. */
 export class PageGlassLayer extends Component {
 	private readonly panes = new Map<HTMLElement, GlassPane>();
@@ -128,7 +138,7 @@ export class PageGlassLayer extends Component {
 	private openPages(rules: readonly PageRule[]): Map<HTMLElement, PageRule> {
 		const pages = new Map<HTMLElement, PageRule>();
 		this.app.workspace.iterateAllLeaves(({ view }) => {
-			if (!(view instanceof MarkdownView) || !view.file) return;
+			if (!(view instanceof MarkdownView) || !view.file || isFloating(view.containerEl)) return;
 			const rule = ruleFor(rules, view.file.path);
 			if (rule) pages.set(view.containerEl, rule);
 		});

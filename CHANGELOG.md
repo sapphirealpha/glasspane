@@ -13,6 +13,7 @@ First version.
 - Text in the colors of the wallpaper: dark on a bright one, light on a dark one, whatever the theme, with headings and links in the color that catches the eye. Text, and headings and links, can also have a color that you choose.
 - Your own picture fits a page of any shape: drag to choose the part that shows, or show all of it and have the room beside it filled from its edges, with a blurred copy or with a solid color.
 - Capsules of the floating title bar pick light or dark for their title and icons by what lies behind them.
+- What other plugins put into a note goes with the glass: toolbars, icons, markers, colored words, drawings and formulas.
 - Glass over the whole window, off by default, in two modes: a wallpaper drawn by the plugin on every desktop system, and experimental native glass on Windows 11 22H2 or later and on macOS.
 - Opacity, blur and tint for ten regions of the interface.
 - Built-in wallpapers, three-color gradients and images from the vault.

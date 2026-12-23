@@ -15,17 +15,20 @@
 
 /* The app exports PDFs in the light scheme, where values chosen for the dark one would not be readable. */
 @media not print {
-	body.glasspane.gp-c-background {
+	body.glasspane.gp-c-background.gp-for-dark.theme-dark,
+	body.glasspane.gp-c-background.gp-for-light.theme-light {
 		--background-primary: var(--gp-background);
 		--background-primary-alt: var(--gp-background-alt);
 	}
 
-	body.glasspane.gp-c-surface {
+	body.glasspane.gp-c-surface.gp-for-dark.theme-dark,
+	body.glasspane.gp-c-surface.gp-for-light.theme-light {
 		--background-secondary: var(--gp-surface);
 		--background-secondary-alt: var(--gp-surface-alt);
 	}
 
-	body.glasspane.gp-c-text {
+	body.glasspane.gp-c-text.gp-for-dark.theme-dark,
+	body.glasspane.gp-c-text.gp-for-light.theme-light {
 		--text-normal: var(--gp-text);
 		--text-muted: var(--gp-text-muted);
 		--text-faint: var(--gp-text-faint);
@@ -33,7 +36,8 @@
 
 	/* The app writes --accent-h, -s and -l inline when the user picks an accent, so
 	   the variables derived from them have to be replaced as well. */
-	body.glasspane.gp-c-accent {
+	body.glasspane.gp-c-accent.gp-for-dark.theme-dark,
+	body.glasspane.gp-c-accent.gp-for-light.theme-light {
 		--accent-h: var(--gp-accent-h);
 		--accent-s: var(--gp-accent-s);
 		--accent-l: var(--gp-accent-l);
@@ -64,9 +68,16 @@ body.glasspane.gp-font-monospace {
 	--font-monospace: var(--gp-font-monospace), var(--font-monospace-theme), var(--font-monospace-default);
 }
 
-body.glasspane.gp-text-size .markdown-source-view,
-body.glasspane.gp-text-size .markdown-preview-view {
-	--font-text-size: var(--gp-text-size);
+/* The app writes the size itself inline on <body>, where no rule reaches it, and derives the one
+   that notes use from it. */
+body.glasspane.gp-text-size {
+	--font-preferred-size: calc(var(--gp-text-size) * var(--preferred-text-scale, 1));
+}
+
+/* A plugin that puts icons between words sizes them by the text size of the app. */
+body.glasspane.gp-text-size :is(.cm-iconize-icon, .iconize-icon-in-link) > svg {
+	width: 1.1em;
+	height: 1.1em;
 }
 
 body.glasspane.gp-line-height {
@@ -255,6 +266,11 @@ body.glasspane.gp-wallpaper.gp-wall-tile::before {
 	background-size: 100% 100%, auto;
 }
 
+/* Full screen for one part of the window leaves the surface behind that lies further up. */
+body.glasspane.gp-glass .workspace-tab-container:fullscreen {
+	background-color: var(--background-primary);
+}
+
 /* -------------------------------------------------------------- Native window */
 
 body.glasspane.gp-native {
@@ -426,7 +442,11 @@ body.glasspane .workspace-leaf-content.gp-page.gp-page-adapted {
 	--interactive-hover: color-mix(in srgb, var(--text-normal) 18%, color-mix(in srgb, var(--gp-page-paper) 50%, transparent));
 	--background-modifier-error: var(--text-error);
 	--background-modifier-error-hover: var(--text-error);
+	--background-modifier-success: var(--text-success);
+	--interactive-success: var(--text-success);
 	--background-modifier-border-hover: color-mix(in srgb, var(--text-normal) 30%, transparent);
+	--background-modifier-border-focus: color-mix(in srgb, var(--text-normal) 45%, transparent);
+	--divider-color: var(--gp-page-ink);
 	--toggle-thumb-color: var(--gp-page-accent-paper);
 	--text-on-accent: var(--gp-page-accent-paper);
 	--dropdown-background: var(--interactive-normal);
@@ -487,6 +507,31 @@ body.glasspane .workspace-leaf-content.gp-page.gp-page-adapted {
 	--search-result-background: var(--background-primary);
 	--drag-item-background: var(--background-primary);
 	--table-selection-blend-mode: var(--highlight-mix-blend-mode);
+
+	/* Menus and dialogs lie over the window and not in a note, but some plugins move them there. */
+	--menu-background: var(--background-secondary);
+	--menu-border-color: var(--background-modifier-border-hover);
+	--modal-background: var(--background-primary);
+	--modal-border-color: var(--background-modifier-border-hover);
+	--prompt-background: var(--background-primary);
+	--prompt-border-color: var(--background-modifier-border-hover);
+	--suggestion-background: var(--background-primary);
+
+	/* The palette below all of these names. In a note only plugins take their colours straight from it. */
+	--color-base-00: var(--background-primary);
+	--color-base-05: color-mix(in srgb, var(--gp-page-text) 2%, var(--gp-page-paper));
+	--color-base-10: var(--background-primary-alt);
+	--color-base-20: var(--background-secondary);
+	--color-base-25: var(--background-secondary-alt);
+	--color-base-30: color-mix(in srgb, var(--gp-page-text) 15%, var(--gp-page-paper));
+	--color-base-35: color-mix(in srgb, var(--gp-page-text) 22%, var(--gp-page-paper));
+	--color-base-40: color-mix(in srgb, var(--gp-page-text) 34%, var(--gp-page-paper));
+	--color-base-50: color-mix(in srgb, var(--gp-page-text) 62%, var(--gp-page-paper));
+	--color-base-60: color-mix(in srgb, var(--gp-page-text) 74%, var(--gp-page-paper));
+	--color-base-70: color-mix(in srgb, var(--gp-page-text) 86%, var(--gp-page-paper));
+	--color-base-100: var(--gp-page-text);
+	--mono-rgb-0: 255, 255, 255;
+	--mono-rgb-100: 0, 0, 0;
 }
 
 /* A marker pen darkens pale glass and lights up deep glass. */
@@ -531,14 +576,55 @@ body.glasspane .gp-page-adapted > .view-content :is(h3, h4, h5, h6, .cm-header-3
 }
 
 /* HTML in the editor has the marker of the browser, black on yellow, and the shadow of light text
-   would smear that. One with a colour of its own keeps it, and goes without the shadow. */
+   would smear that. */
 body.glasspane .gp-page > .view-content :is(.cm-line, .cm-html-embed) mark:not([class], [style]) {
 	background-color: var(--highlight-background);
 	color: inherit;
 }
 
-body.glasspane .gp-page > .view-content :is(.cm-line, .cm-html-embed) mark:is([class], [style]) {
+body.glasspane .gp-page > .view-content :is(.cm-line, .cm-html-embed) mark[style*='rgba('] {
+	color: inherit;
+}
+
+/* A marker in a colour of its own, from HTML or from a plugin, is a ground for letters. They are
+   black on it, as they always are in the editor, because these colours are pale, and they go without
+   the shadow, which would smear it. A mere hint of a colour is no ground: there everything stays as
+   it is beside it. */
+body.glasspane .gp-page > .view-content mark:is([class], [style*='background']:not([style*='rgba('])) {
+	color: #000;
+}
+
+body.glasspane .gp-page > .view-content :is(mark[class], :is(mark, span, font)[style*='background']:not([style*='rgba('])),
+body.glasspane .gp-page > .view-content mark:is([class], [style*='background']:not([style*='rgba('])) :is(.internal-link, .external-link) {
 	text-shadow: none;
+}
+
+body.glasspane .gp-page > .view-content mark:is([class], [style*='background']:not([style*='rgba('])) :is(.internal-link, .external-link) {
+	color: inherit;
+}
+
+/* Letters in a colour that somebody has picked for the side of the theme. They keep their hue, but
+   get dark enough for pale glass, or light enough for deep glass. */
+body.glasspane .gp-page-crossed > .view-content font[color] {
+	color: oklch(from attr(color type(<color>), currentcolor) min(l, 0.45) c h);
+}
+
+body.glasspane .gp-page-crossed.gp-page-light-text > .view-content font[color] {
+	color: oklch(from attr(color type(<color>), currentcolor) max(l, 0.82) c h);
+}
+
+/* The counts under a change that the plugin Claudian proposes. */
+body.glasspane .gp-page-crossed > .view-content [class*='diff-stat-del'] {
+	color: var(--text-error);
+}
+
+body.glasspane .gp-page-crossed > .view-content [class*='diff-stat-ins'] {
+	color: var(--text-success);
+}
+
+/* Some themes give formulas a colour of their own. */
+body.glasspane .gp-page-adapted > .view-content .math {
+	color: inherit;
 }
 
 /* A thin line under every link. On pale glass the accent has to be so dark that its hue alone does
@@ -573,7 +659,7 @@ body.glasspane .gp-page-adapted > .view-content button.mod-destructive:not(.mod-
 
 /* Code and diagrams have more colours than could be fitted to the glass. On such a page they keep
    the surface of the theme, which those colours are made for. */
-body.glasspane .gp-page-crossed > .view-content :is(pre, [class*='HyperMD-codeblock'], .mermaid) {
+body.glasspane .gp-page-crossed > .view-content :is(pre, .cm-line[class*='HyperMD-codeblock'], .mermaid) {
 	--text-normal: var(--gp-page-theme-text);
 	--text-muted: color-mix(in srgb, var(--gp-page-theme-text) 80%, transparent);
 	--text-faint: color-mix(in srgb, var(--gp-page-theme-text) 64%, transparent);
@@ -584,6 +670,10 @@ body.glasspane .gp-page-crossed > .view-content :is(pre, [class*='HyperMD-codebl
 	--code-background: var(--gp-page-theme-paper);
 	--link-color: color-mix(in oklab, var(--color-accent) 50%, var(--text-normal));
 	--text-selection: color-mix(in srgb, var(--text-normal) 25%, transparent);
+	--background-primary: var(--gp-page-theme-paper);
+	--background-primary-alt: color-mix(in srgb, var(--gp-page-theme-text) 6%, var(--gp-page-theme-paper));
+	--background-secondary: color-mix(in srgb, var(--gp-page-theme-text) 9%, var(--gp-page-theme-paper));
+	--background-modifier-hover: color-mix(in srgb, var(--text-normal) 9%, transparent);
 
 	color: var(--text-normal);
 	caret-color: var(--text-normal);
@@ -728,7 +818,7 @@ body.glasspane .gp-page-capsules > .view-header .view-header-title-parent {
 /* Without a capsule around it, the title has only its size to stand out by among the icons, and the
    app makes it smaller than the text of the note. It follows the text size that the user has chosen. */
 body.glasspane .gp-page:not(.gp-page-capsules) > .view-header .view-header-title-container {
-	font-size: clamp(16px, calc(var(--font-text-size, 16px) * 1.15), 22px);
+	font-size: clamp(16px, calc(var(--gp-text-size, var(--font-text-size, 16px)) * 1.15), 22px);
 }
 
 body.glasspane .gp-page:not(.gp-page-capsules) > .view-header .view-header-title {
@@ -764,7 +854,7 @@ body.glasspane .gp-page-ready.gp-page-capsules > .view-header .gp-page-turned {
 body.glasspane .gp-page-halo > :is(.view-header, .view-content),
 body.glasspane .gp-page-halo.gp-page-capsules > .view-header .view-header-title-container,
 body.glasspane .gp-page-halo > .view-content :is(h1, h2, .inline-title, .cm-header-1, .cm-header-2),
-body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(h3, h4, h5, h6, .cm-header-3, .cm-header-4, .cm-header-5, .cm-header-6, .internal-link, .external-link, .cm-hmd-internal-link, .cm-link:not(.cm-hmd-barelink), .cm-url, .footnote-link:not(.footnote-backref), .metadata-link, .tag, .cm-hashtag, th) {
+body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(h3, h4, h5, h6, .cm-header-3, .cm-header-4, .cm-header-5, .cm-header-6, .internal-link, .external-link, .cm-hmd-internal-link, .cm-link:not(.cm-hmd-barelink, .cm-formatting-link), .cm-url:not(.cm-formatting-link-string), .footnote-link:not(.footnote-backref), .metadata-link, .tag, .cm-hashtag, th) {
 	text-shadow:
 		1.5px 0 1.5px var(--gp-page-halo, var(--background-primary)),
 		1.06px 1.06px 1.5px var(--gp-page-halo, var(--background-primary)),
@@ -779,7 +869,7 @@ body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(h3, h4, h5, 
 /* A wallpaper that asks for more than those eight gets eight more, half way between them. */
 body.glasspane .gp-page-halo.gp-page-firm > :is(.view-header, .view-content),
 body.glasspane .gp-page-halo.gp-page-firm > .view-content :is(h1, h2, .inline-title, .cm-header-1, .cm-header-2),
-body.glasspane .gp-page-halo.gp-page-firm.gp-page-own-accent > .view-content :is(h3, h4, h5, h6, .cm-header-3, .cm-header-4, .cm-header-5, .cm-header-6, .internal-link, .external-link, .cm-hmd-internal-link, .cm-link:not(.cm-hmd-barelink), .cm-url, .footnote-link:not(.footnote-backref), .metadata-link, .tag, .cm-hashtag, th) {
+body.glasspane .gp-page-halo.gp-page-firm.gp-page-own-accent > .view-content :is(h3, h4, h5, h6, .cm-header-3, .cm-header-4, .cm-header-5, .cm-header-6, .internal-link, .external-link, .cm-hmd-internal-link, .cm-link:not(.cm-hmd-barelink, .cm-formatting-link), .cm-url:not(.cm-formatting-link-string), .footnote-link:not(.footnote-backref), .metadata-link, .tag, .cm-hashtag, th) {
 	text-shadow:
 		1.5px 0 1.5px var(--gp-page-halo, var(--background-primary)),
 		1.06px 1.06px 1.5px var(--gp-page-halo, var(--background-primary)),
@@ -810,14 +900,33 @@ body.glasspane .gp-page-halo > .view-content :is(h1, h2, .inline-title, .cm-head
 
 /* In a colour of the user's own, headings and links can be light on a page of dark text, or the
    other way round. Then their shadow has to be of the other colour too. */
-body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(h3, h4, h5, h6, .cm-header-3, .cm-header-4, .cm-header-5, .cm-header-6, .internal-link, .external-link, .cm-hmd-internal-link, .cm-link:not(.cm-hmd-barelink), .cm-url, .footnote-link:not(.footnote-backref), .metadata-link, .tag, .cm-hashtag, th) {
+body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(h3, h4, h5, h6, .cm-header-3, .cm-header-4, .cm-header-5, .cm-header-6, .internal-link, .external-link, .cm-hmd-internal-link, .cm-link:not(.cm-hmd-barelink, .cm-formatting-link), .cm-url:not(.cm-formatting-link-string), .footnote-link:not(.footnote-backref), .metadata-link, .tag, .cm-hashtag, th) {
 	--gp-page-halo: var(--gp-page-halo-link);
 	--gp-page-halo-more: var(--gp-page-halo-link-more);
 }
 
-/* The tags among the properties end in a cross, and a cross has no shadow to stand out by. They
-   look like the other values there. */
-body.glasspane .gp-page-halo.gp-page-own-accent > .view-content .metadata-container .multi-select-pill {
+/* The app gives code and markers the colour of the text in headings and links too. There they need
+   the one that the shadow is made for. The marks of a table and of a formula have the shadow of the
+   text, so theirs is the colour of the text. */
+body.glasspane .gp-page-own-accent > .view-content :is(h1, h2, h3, h4, h5, h6, th, .internal-link, .external-link) :is(code, kbd, mark) {
+	color: inherit;
+}
+
+body.glasspane .gp-page-own-accent > .view-content mark .internal-link {
+	color: var(--gp-page-link);
+}
+
+body.glasspane .gp-page-own-accent > .view-content :is(h1, h2, h3, h4, h5, h6, th, .internal-link, .external-link, .cm-header) {
+	--code-background: color-mix(in srgb, var(--gp-page-accent-paper) 50%, transparent);
+}
+
+body.glasspane .gp-page-own-accent > .view-content :is([class*='HyperMD-table-row-0'], .cm-formatting-math) {
+	color: var(--text-normal);
+}
+
+/* The tags among properties and in a database end in a cross, and a cross has no shadow to stand out
+   by. They look like the other values there. */
+body.glasspane .gp-page-halo.gp-page-own-accent > .view-content .multi-select-pill:not(.is-invalid) {
 	--pill-color: var(--text-normal);
 	--pill-color-hover: var(--text-normal);
 	--pill-color-remove: var(--text-muted);
@@ -830,9 +939,26 @@ body.glasspane .gp-page-halo > .view-content .metadata-container :is(input, text
 	text-shadow: inherit;
 }
 
-/* The text of an embedded PDF is see-through, and lies on a page of its own. */
-body.glasspane .gp-page-halo .pdf-container {
+/* The text of an embedded PDF is see-through, and lies on a page of its own. Drawings have a ground
+   of their own too. */
+body.glasspane .gp-page-halo :is(.pdf-container, .excalidraw-svg) {
 	text-shadow: none;
+}
+
+/* A line under the words would carry their shadow and turn into a bar, so it is a border. A line
+   through them cannot be one. These words do without the shadow and get a plate as icons do. */
+body.glasspane .gp-page-halo > .view-content :is(u, ins) {
+	border-bottom: 1px solid currentcolor;
+	text-decoration: none;
+}
+
+body.glasspane .gp-page-halo > .view-content :is(del, s, .cm-strikethrough, [class*='diff-del']) {
+	text-shadow: none;
+}
+
+body.glasspane .gp-page-halo > .view-content :is(del, s, .cm-strikethrough) {
+	border-radius: 4px;
+	background-color: var(--gp-page-plate, transparent);
 }
 
 /* Marks that live preview hides by making them see-through would still throw their shadow, and
@@ -917,10 +1043,16 @@ body.glasspane .gp-page-halo > .view-content .callout-title {
 }
 
 /* Icons have no shadow. Where the wallpaper calls for it they get a plate in the colour of the glass. */
-body.glasspane .gp-page-halo > .view-content :is(.callout-icon, .callout-fold, .collapse-indicator, .metadata-property-icon, .metadata-property-warning-icon, .metadata-add-button, .multi-select-pill-remove-button, .markdown-embed-link, .nav-buttons-container, .bases-toolbar, .internal-query-header-icon, .document-search-buttons, .tree-item-icon, .metadata-property-value > .clickable-icon) .svg-icon {
+body.glasspane .gp-page-halo > .view-content :is(.callout-icon, .callout-fold, .collapse-indicator, .metadata-property-icon, .metadata-property-warning-icon, .metadata-add-button, .multi-select-pill-remove-button, .markdown-embed-link, .nav-buttons-container, .bases-toolbar, .internal-query-header-icon, .document-search-buttons, .tree-item-icon, .metadata-property-value > .clickable-icon) .svg-icon,
+body.glasspane .gp-page-halo > .view-content :is(.cm-iconize-icon, .iconize-icon-in-link) > svg {
 	border-radius: 999px;
 	background-color: var(--gp-page-plate, transparent);
 	box-shadow: 0 0 0 2px var(--gp-page-plate, transparent);
+}
+
+/* The same for an icon beside words that somebody has given a colour. */
+body.glasspane .gp-page-ready > .view-content :is(.cm-iconize-icon, .iconize-icon-in-link)[style*='color'] > svg {
+	color: oklch(from currentcolor var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
 }
 
 /* A card is a second, thinner sheet of clear glass on the first: hardly any fill, so that the
@@ -928,7 +1060,7 @@ body.glasspane .gp-page-halo > .view-content :is(.callout-icon, .callout-fold, .
    inside, a lighter one along the top where the light comes from, and a dark one outside that
    keeps it apart from a bright wallpaper. Its title has the colour of the text, which is the
    colour that the drawing keeps readable; the icon keeps the hue of the callout. */
-body.glasspane .gp-page-cards .callout {
+body.glasspane .gp-page-cards .callout:not([data-callout-metadata='card-metadata']) {
 	--callout-padding: 14px 18px;
 	--callout-title-color: var(--text-normal);
 
@@ -944,13 +1076,45 @@ body.glasspane .gp-page-cards .callout {
 
 /* Darker than the glass, not lighter: the veil is only as strong as text on the bare glass needs.
    Until the drawing is there, the theme says which of the two it will probably be. */
-body.glasspane .gp-page-deep.gp-page-cards .callout,
-body.glasspane.theme-dark .gp-page-cards:not(.gp-page-ready) .callout {
+body.glasspane .gp-page-deep.gp-page-cards .callout:not([data-callout-metadata='card-metadata']),
+body.glasspane.theme-dark .gp-page-cards:not(.gp-page-ready) .callout:not([data-callout-metadata='card-metadata']) {
 	background-color: color-mix(in srgb, var(--gp-page-paper, var(--background-primary)) 6%, transparent);
 	box-shadow:
 		inset 0 0 0 1px rgb(255 255 255 / 14%),
 		inset 0 1px 0 rgb(255 255 255 / 24%),
 		0 0 0 1px rgb(0 0 0 / 22%);
+}
+
+/* The bar that the plugin Editing Toolbar puts above the text. It is a thin sheet of glass like a
+   card, well inside the round corners, and takes a second row where the page is narrow. The plate
+   behind other icons may fall short on a small part of the wallpaper, and half of this bar can lie
+   on that part, so it has the ground that form fields have. The plugin places it by its id, so an
+   id that nothing has lends these rules the same weight. */
+body.glasspane .gp-page > .view-content :is([id='editingToolbarModalBar'], #gp-same-weight).top {
+	flex-wrap: wrap;
+	height: auto;
+	min-height: 36px;
+	min-width: 0;
+	margin: 10px max(12px, calc(var(--gp-page-radius) * 0.45)) 2px;
+	border: 0;
+	border-radius: 18px;
+	background-color: color-mix(in srgb, var(--gp-page-paper) 50%, transparent);
+	box-shadow:
+		inset 0 0 0 1px rgb(255 255 255 / 50%),
+		inset 0 1px 0 rgb(255 255 255 / 70%),
+		0 0 0 1px rgb(0 0 0 / 10%);
+}
+
+body.glasspane .gp-page-deep > .view-content :is([id='editingToolbarModalBar'], #gp-same-weight).top {
+	box-shadow:
+		inset 0 0 0 1px rgb(255 255 255 / 14%),
+		inset 0 1px 0 rgb(255 255 255 / 24%),
+		0 0 0 1px rgb(0 0 0 / 22%);
+}
+
+/* Its pointer for the format brush is made for the side of the theme. */
+body.glasspane.format-brush-cursor .gp-page-crossed > .view-content .cm-content {
+	cursor: crosshair;
 }
 
 /* A table drawn as a grid looks like a cage on a picture. Lines between the rows are enough, with
@@ -1043,7 +1207,7 @@ body.glasspane.gp-hide-ribbon .workspace-ribbon .side-dock-actions,
 body.glasspane.gp-hide-ribbon .workspace-ribbon .side-dock-settings,
 body.glasspane.gp-hide-status-bar .status-bar,
 body.glasspane.gp-hide-view-header .workspace-split.mod-root .view-header,
-body.glasspane.gp-hide-nav-buttons .mod-sidedock .nav-buttons-container,
+body.glasspane.gp-hide-nav-buttons .mod-sidedock .workspace-leaf-content:not([data-type='advanced-tables-toolbar']) .nav-buttons-container,
 body.glasspane.gp-hide-vault-profile .workspace-sidedock-vault-profile,
 body.glasspane.gp-hide-tab-actions .workspace-tab-header-new-tab,
 body.glasspane.gp-hide-tab-actions .workspace-tab-header-tab-list {
@@ -1054,7 +1218,7 @@ body.glasspane.gp-fade-ribbon .workspace-ribbon .side-dock-actions,
 body.glasspane.gp-fade-ribbon .workspace-ribbon .side-dock-settings,
 body.glasspane.gp-fade-status-bar .status-bar,
 body.glasspane.gp-fade-view-header .workspace-split.mod-root .view-header,
-body.glasspane.gp-fade-nav-buttons .mod-sidedock .nav-buttons-container,
+body.glasspane.gp-fade-nav-buttons .mod-sidedock .workspace-leaf-content:not([data-type='advanced-tables-toolbar']) .nav-buttons-container,
 body.glasspane.gp-fade-vault-profile .workspace-sidedock-vault-profile,
 body.glasspane.gp-fade-tab-actions .workspace-tab-header-new-tab,
 body.glasspane.gp-fade-tab-actions .workspace-tab-header-tab-list {
@@ -1142,13 +1306,16 @@ body.glasspane.gp-r-status-bar .status-bar {
 	border-color: var(--gp-line);
 }
 
-/* File names use the muted colour, which was picked for a plain background. Over a photo or
-   the desktop they take the text colour, thinned out so that they still step back. */
-body.glasspane.gp-native .mod-sidedock,
-body.glasspane.gp-wall-cover .mod-sidedock,
-body.glasspane.gp-wall-contain .mod-sidedock,
-body.glasspane.gp-wall-tile .mod-sidedock {
-	--nav-item-color: color-mix(in srgb, var(--text-normal) 82%, transparent);
+/* File names, icons and all small text use the muted colour, which was picked for a plain background.
+   Over a photo or the desktop they take the text colour, thinned out so that they still step back. */
+body.glasspane.gp-native :is(.mod-sidedock, .workspace-ribbon),
+body.glasspane.gp-wall-cover :is(.mod-sidedock, .workspace-ribbon),
+body.glasspane.gp-wall-contain :is(.mod-sidedock, .workspace-ribbon),
+body.glasspane.gp-wall-tile :is(.mod-sidedock, .workspace-ribbon) {
+	--text-muted: color-mix(in srgb, var(--text-normal) 82%, transparent);
+	--text-faint: color-mix(in srgb, var(--text-normal) 66%, transparent);
+	--nav-item-color: var(--text-muted);
+	--icon-color: var(--text-muted);
 }
 
 /* ---------------------------------------------------------------------- Cards */
@@ -1241,7 +1408,7 @@ body.glasspane.gp-r-status-bar.gp-blur .status-bar {
 
 /* ----------------------------------------------------------- Floating regions */
 
-body.glasspane.gp-r-menus :is(.menu, .suggestion-container, .popover.hover-popover, .notice:not(.gp-safe)) {
+body.glasspane.gp-r-menus :is(.menu, .suggestion-container, .popover.hover-popover:not(.hover-editor), .notice:not(.gp-safe)) {
 	background-color: color-mix(in srgb, var(--gp-menus-tint, var(--background-secondary)) var(--gp-menus-opacity), transparent);
 	box-shadow: var(--gp-rim), var(--gp-drop);
 }
@@ -1264,7 +1431,7 @@ body.glasspane.gp-r-dialogs .modal-container .modal:not(.mod-settings) {
 	box-shadow: var(--gp-rim), var(--gp-drop);
 }
 
-body.glasspane.gp-r-menus.gp-blur :is(.menu, .suggestion-container, .popover.hover-popover, .notice:not(.gp-safe)) {
+body.glasspane.gp-r-menus.gp-blur :is(.menu, .suggestion-container, .popover.hover-popover:not(.hover-editor), .notice:not(.gp-safe)) {
 	backdrop-filter: blur(var(--gp-menus-blur)) saturate(var(--gp-saturate));
 }
 
@@ -1278,7 +1445,7 @@ body.glasspane.gp-r-dialogs.gp-blur .modal-container .modal:not(.mod-settings) {
 
 /* With a see-through window root, blur() lets the sharp original show through.
    These SVG filters lay an opaque base under the content before blurring it. */
-body.glasspane.gp-r-menus.gp-frost :is(.menu, .suggestion-container, .popover.hover-popover, .notice:not(.gp-safe)) {
+body.glasspane.gp-r-menus.gp-frost :is(.menu, .suggestion-container, .popover.hover-popover:not(.hover-editor), .notice:not(.gp-safe)) {
 	backdrop-filter: url("#gp-frost-menus");
 }
 
@@ -1319,7 +1486,7 @@ body.glasspane.gp-r-settings.gp-native.gp-frost:not(.is-popout-modal) .modal.mod
 
 /* ----------------------------------------------------------- Floating outline */
 
-body.glasspane.gp-glass :is(.menu, .suggestion-container, .prompt, .popover.hover-popover, .modal:not(.mod-settings)) {
+body.glasspane.gp-glass :is(.menu, .suggestion-container, .prompt, .popover.hover-popover:not(.hover-editor), .modal:not(.mod-settings)) {
 	border-width: var(--gp-outline, 1px);
 	border-color: var(--gp-line);
 }
@@ -1331,7 +1498,7 @@ body.glasspane.gp-glass :is(.menu, .suggestion-container, .prompt, .popover.hove
 	body.glasspane.gp-fade-ribbon .workspace-ribbon .side-dock-settings,
 	body.glasspane.gp-fade-status-bar .status-bar,
 	body.glasspane.gp-fade-view-header .workspace-split.mod-root .view-header,
-	body.glasspane.gp-fade-nav-buttons .mod-sidedock .nav-buttons-container,
+	body.glasspane.gp-fade-nav-buttons .mod-sidedock .workspace-leaf-content:not([data-type='advanced-tables-toolbar']) .nav-buttons-container,
 	body.glasspane.gp-fade-vault-profile .workspace-sidedock-vault-profile,
 	body.glasspane.gp-fade-tab-actions .workspace-tab-header-new-tab,
 	body.glasspane.gp-fade-tab-actions .workspace-tab-header-tab-list {
@@ -1345,7 +1512,7 @@ body.glasspane.gp-fade-ribbon .workspace-ribbon:focus-within .side-dock-actions,
 body.glasspane.gp-fade-ribbon .workspace-ribbon:focus-within .side-dock-settings,
 body.glasspane.gp-fade-status-bar .status-bar:is(:hover, :focus-within),
 body.glasspane.gp-fade-view-header .workspace-split.mod-root .view-header:is(:hover, :focus-within),
-body.glasspane.gp-fade-nav-buttons .mod-sidedock .nav-buttons-container:is(:hover, :focus-within),
+body.glasspane.gp-fade-nav-buttons .mod-sidedock .workspace-leaf-content:not([data-type='advanced-tables-toolbar']) .nav-buttons-container:is(:hover, :focus-within),
 body.glasspane.gp-fade-vault-profile .workspace-sidedock-vault-profile:is(:hover, :focus-within),
 body.glasspane.gp-fade-tab-actions .workspace-tab-header-container:is(:hover, :focus-within) .workspace-tab-header-new-tab,
 body.glasspane.gp-fade-tab-actions .workspace-tab-header-container:is(:hover, :focus-within) .workspace-tab-header-tab-list {
@@ -1364,6 +1531,34 @@ body.glasspane.styled-scrollbars.gp-fade-scrollbars .gp-page-halo:not(:hover) ::
 /* macOS uses the native bars, whose colour is settled on <body> and inherited. */
 body.glasspane.gp-fade-scrollbars:not(.styled-scrollbars) .workspace-leaf-content:not(:hover) {
 	scrollbar-color: transparent transparent;
+}
+
+/* ----------------------------------------------- Headers that hide themselves */
+
+/* The full page mode of the plugin Editing Toolbar pulls the header up beyond the window until the
+   pointer comes near. A page with glass has a margin, and its header has to go that much further. */
+body.glasspane.auto-hide-header .workspace-tab-header-container:not(:hover) + .workspace-tab-container .workspace-leaf .workspace-leaf-content.gp-page > .view-header:not(:hover) {
+	--gp-page-header: calc(var(--header-height) + var(--gp-page-margin));
+
+	margin-top: calc(var(--gp-page-header) * -1);
+	margin-bottom: var(--gp-page-margin);
+}
+
+body.glasspane.auto-hide-header .workspace-tab-header-container:not(:hover) + .workspace-tab-container .workspace-leaf .workspace-leaf-content.gp-page-capsules > .view-header:not(:hover) {
+	--gp-page-header: calc(48px + var(--gp-page-margin));
+
+	margin-bottom: calc(10px + var(--gp-page-margin));
+}
+
+/* A theme can do the same with a transform, which would move the text and leave the glass behind.
+   There the header stays, as it does when it is only faded. */
+body.glasspane.anp-autohide-titlebar:not(.is-mobile) .workspace-leaf-content.gp-page > :is(.view-header, .view-content) {
+	margin-top: 0;
+	transform: none;
+}
+
+body.glasspane.anp-autohide-titlebar:not(.is-mobile) .workspace-leaf-content.gp-page > .view-header > div {
+	visibility: visible;
 }
 
 /* --------------------------------------------------- Recovery and settings UI */

@@ -144,6 +144,8 @@ export function compileLook(look: Look, env: CompileEnv): CompiledLook {
 	return { mode, classes, vars, frost, raised };
 
 	function compileColors(): void {
+		// Colours are chosen for one scheme. Plugins that draw for both read them from a copy of the page in the other one.
+		if (colors.background || colors.surface || colors.text || colors.accent) classes.push(env.dark ? 'gp-for-dark' : 'gp-for-light');
 		if (colors.background) {
 			classes.push('gp-c-background');
 			vars['--gp-background'] = colors.background;

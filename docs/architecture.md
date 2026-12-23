@@ -69,6 +69,19 @@ One part of this is not a still picture: the shadow of the text, which is a `tex
 
 All four ran at 60 frames a second. A shadow filter on the icons of the title bar cost another 0.3 ms per frame, so icons get no shadow: they are looked after in other ways, described below. Drawing the picture once took about 0.15 seconds on the same laptop for a pane of 1.1 million device pixels, and takes longer in step with that number.
 
+### Other plugins in a note
+
+Plugins put toolbars, icons, drawings, coloured words and boxes into a note, and they colour them for the theme. On a page whose text has crossed to the other side that can mean dark on dark. Page glass was tried together with the plugins listed under [Compatibility notes](#compatibility-notes), and these are the rules that came of it:
+
+- A page names the base palette of the app again (`--color-base-00` to `--color-base-100`, `--mono-rgb-0`, `--mono-rgb-100`), and not only the names above it. In a note only plugins take their colours straight from there, and one rule settles it for all of them. The same goes for menus and dialogs that a plugin moves into a note.
+- The shadow of the text belongs to letters on bare glass. Words on a marker in a colour of its own go without it, and so does the text in a drawing. A line under words is a border, and words with a line through them have a plate instead of the shadow, because the line would carry the shadow too.
+- `<font color>` keeps its hue, but gets dark enough for pale glass or light enough for deep glass. A colour in a `style` attribute is left alone.
+- The glass follows what can be seen. Themes and plugins hide the header by pulling it up beyond the page or by folding it down to nothing, and capsules of a header that is hidden are not drawn.
+- A note in something that floats over the workspace has no glass (`isFloating`). Such windows are small, and a glance at a note should not have to wait for a picture to be drawn.
+- Colours that the user has chosen for the window are tied to the scheme they were made for (`gp-for-dark`, `gp-for-light`), because a plugin may read the colours of both schemes from a copy of the page.
+
+Rules for one plugin alone are the last resort. The few there are name what they are for.
+
 ### Two window glass modes that exclude each other
 
 | | Wallpaper | Native |
@@ -131,6 +144,7 @@ Performance level, battery saving and permission for native glass live in local 
 
 ## Compatibility notes
 
+- Tried together, all at once, on Obsidian 1.15.1 for Windows with the theme AnuPpuccin: Advanced Tables 0.23.2, Calendar 1.5.10, Claudian 2.3.52, Editing Toolbar 4.1.11, Excalidraw 2.26.4, Highlightr 1.2.2, Homepage 4.6.0, Hover Editor 0.11.30, Iconize 2.14.7, LaTeX Math 1.4.2, Linter 1.35.0, Spaced Repetition 1.15.4, Style Settings 1.0.9, Tag Wrangler 0.6.5 and Templater 2.27.0. An embedded drawing without a background keeps the colours of its own theme, so a drawing made for a dark theme does not show on pale glass.
 - The Electron version comes from the Obsidian installer, not from the app version. On Windows, native glass needs Electron 38 or later; this is checked at run time.
 - Structural selectors use descendants, not direct children, because Obsidian 1.16 adds wrappers around some views and settings tabs.
 - A `backdrop-filter` turns its element into the containing block for absolutely positioned children. The ribbon needed an explicit position for that reason, or its corner button dropped onto the first icon.
