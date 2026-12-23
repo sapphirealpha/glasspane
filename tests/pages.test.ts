@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { behindText, capsuleVeil, capsuleVeils, coloursBehind, haloCover, readableTint, reliefFor, underText, veilFor, type Behind, type PageVeil, type Veil, type VeilNeeds } from '../src/pages/bake';
-import { HALO_COVER as HALO } from '../src/pages/glass-pane';
+import { behindText, capsuleVeil, capsuleVeils, coloursBehind, dressPage, haloCover, lightBehindText, readableTint, reliefFor, underText, veilFor, withMargin, type BakeResult, type Behind, type GlassFinish, type PageVeil, type Veil, type VeilNeeds } from '../src/pages/bake';
+import { ADAPTED_CLASS, CROSSED_CLASS, FIRM_CLASS, HALO_COVER as HALO, LIGHT_TEXT_CLASS, drawnClasses, drawnColors, moodSubject, recalled } from '../src/pages/glass-pane';
+import { moodOf, type Mood } from '../src/pages/palette';
 import { followRename, ruleFor } from '../src/pages/page-rules';
 import { PAGE_STYLES, PAGE_STYLE_IDS, styleOf } from '../src/pages/page-styles';
 import { LIMITS, MAX_PAGE_RULES, defaultPageGlass, type PageGlass, type PageRule, type PageRuleKind, type Range } from '../src/settings/model';
 import { sanitizeData, sanitizePageGlass } from '../src/settings/sanitize';
-import { contrast, hexToRgb, luminance, mix, type Rgb } from '../src/style/color';
+import { contrast, hexToRgb, luminance, mix, rgbToHex, rgbToOklch, type Rgb } from '../src/style/color';
 import { USUAL_THEME } from './support/environment';
 
 const rule = (kind: PageRuleKind, path: string, glass: Partial<PageGlass> = {}): PageRule => ({
@@ -50,7 +51,7 @@ void test('a note that takes the place of another keeps its own glass', () => {
 });
 
 void test('page settings from a file are checked like everything else', () => {
-	const glass = sanitizePageGlass({ source: 'video', scene: 'nope', image: '../../secret.png', blur: 1e9, opacity: -5, tint: 'red', refraction: '50', highlight: null, shadow: [1], depth: 'deep', textShadow: 'yes', radius: Infinity, margin: Number.NaN, capsules: 'yes', cards: 1, extra: true });
+	const glass = sanitizePageGlass({ source: 'video', scene: 'nope', image: '../../secret.png', fit: 'stretch', zoom: '200', focusX: null, focusY: Number.NaN, fill: 'url(x)', fillColor: 'red', blur: 1e9, opacity: -5, tint: 'red', refraction: '50', highlight: null, shadow: [1], depth: 'deep', textShadow: 'yes', radius: Infinity, margin: Number.NaN, capsules: 'yes', cards: 1, extra: true });
 	assert.deepEqual(glass, { ...defaultPageGlass(), blur: 60, opacity: 0 });
 	const { pages } = sanitizeData({
 		pages: [
@@ -106,6 +107,9 @@ void test('every number of a page is held to its limits', () => {
 		depth: LIMITS.depth,
 		margin: LIMITS.pageMargin,
 		radius: LIMITS.pageRadius,
+		zoom: LIMITS.zoom,
+		focusX: LIMITS.focus,
+		focusY: LIMITS.focus,
 	};
 	const numbers = Object.entries(defaultPageGlass()).filter(([, value]) => typeof value === 'number');
 	assert.deepEqual(numbers.map(([key]) => key).sort(), Object.keys(ranges).sort());
@@ -681,19 +685,20 @@ void test('capsules side by side share one ink where that costs no veil', () => 
 void test('a small bright spot does not give the whole page a heavier shadow, but text still reads on it', () => {
 	const { text, background } = USUAL_THEME.dark;
 	const needs = { dark: true, text, background, ratio: 4.5, marks: 3, tint: null, veil: 0.12, halo: HALO, lift: 0, dim: 0 };
-	const night = (bright: number): Behind => strip(Array.from({ length: 100 }, (_, index) => (index < bright ? '#fff0cc' : '#141b4d')));
-	const [all, eased] = [veilFor(night(3), needs), veilFor(night(3), { ...needs, spared: 0.05 })];
+	const evening = (bright: number): Behind => strip(Array.from({ length: 100 }, (_, index) => (index < bright ? '#fff0cc' : '#6a4478')));
+	const [all, eased] = [veilFor(evening(3), needs), veilFor(evening(3), { ...needs, spared: 0.05 })];
 	assert.ok(eased.halo < all.halo - 0.1, `${eased.halo} ${all.halo}`);
 	assert.ok(eased.plate <= all.plate);
 	const sun = hexToRgb('#fff0cc');
 	assert.ok(reachedOn(sun, all, needs).text >= 4.5);
 	assert.ok(reachedOn(sun, eased, needs).text >= 3 && reachedOn(sun, eased, needs).mark >= 2, reachedOn(sun, eased, needs).text.toFixed(2));
-	assert.ok(reachedOn(NIGHT, eased, needs).text >= 4.5);
+	assert.ok(reachedOn(hexToRgb('#6a4478'), eased, needs).text >= 4.5);
 	// More than a spot counts in full.
-	assert.equal(veilFor(night(8), { ...needs, spared: 0.05 }).halo, all.halo);
+	assert.equal(veilFor(evening(8), { ...needs, spared: 0.05 }).halo, all.halo);
 	// In a capsule the whole title can lie on the spot, so there it always does.
-	const page = veilFor(night(3), needs);
-	assert.deepEqual(capsuleVeil(night(3), { ...needs, spared: 0.05 }, page), capsuleVeil(night(3), needs, page));
+	const lamp = strip(Array.from({ length: 100 }, (_, index) => (index < 3 ? '#fff0cc' : '#141b4d')));
+	const page = veilFor(lamp, needs);
+	assert.deepEqual(capsuleVeil(lamp, { ...needs, spared: 0.05 }, page), capsuleVeil(lamp, needs, page));
 });
 
 void test('a spot is not spared where the shadow hardly shows', () => {
@@ -703,10 +708,124 @@ void test('a spot is not spared where the shadow hardly shows', () => {
 	// The shadow has the colour of the night, so text may as well read on the moon too.
 	const moonlit = withSpot(['#141b4d', '#1b2250', '#0f1436'], '#e4e2d8');
 	assert.deepEqual(veilFor(moonlit, { ...night, spared: 0.05 }), veilFor(moonlit, night));
+	// Not at the price of a stronger veil, though, which lies on all of the picture.
+	const faint = { ...night, halo: { text: [0.1, 0.2], heading: [0.1, 0.2] } as const };
+	const [thin, thick] = [veilFor(moonlit, { ...faint, spared: 0.05 }).strength, veilFor(moonlit, faint).strength];
+	assert.ok(thin < thick - 0.1, `${thin} ${thick}`);
 	// Around letters on a red sky it is a line, and there every bit of it counts.
 	const sunset = withSpot(['#a8506a', '#8c4a78', '#b8604a'], '#ffe0a0');
 	const [eased, strict] = [veilFor(sunset, { ...dusk, spared: 0.05 }), veilFor(sunset, dusk)];
 	assert.ok(eased.halo < strict.halo, `${eased.halo} ${strict.halo}`);
+	// From one to the other it goes by steps, for a slider to move through.
+	const between = Array.from({ length: 21 }, (_, index) => veilFor(withSpot([rgbToHex(mix(hexToRgb('#a8506a'), hexToRgb('#1b2250'), index / 20))], '#e4e2d8'), { ...night, spared: 0.05 }).halo);
+	const jumps = between.slice(1).map((halo, index) => Math.abs(halo - (between[index] ?? halo)));
+	assert.ok(Math.max(...jumps) < 0.2 && Math.max(...between) - Math.min(...between) > 0.2, between.map((halo) => halo.toFixed(2)).join(' '));
+});
+
+void test('the short way to the light behind text gives what the layers give one by one', () => {
+	const shares = [0, 0.13, 0.5, 1];
+	const colors = ['#000000', '#ffffff', '#d0202a', '#1a2b3c'].map(hexToRgb);
+	for (const picture of colors) {
+		for (const veil of colors) {
+			for (const strength of shares) {
+				for (const cover of shares) {
+					for (const [lift, dim, relief] of [[0, 0, 1], [0.2, 0, 1], [0, 0.3, 0.5], [0.1, 0.25, 0.7]] as const) {
+						const on = { lift, dim, cover, shade: hexToRgb('#f8f5f9') };
+						const [short, long] = [lightBehindText(veil, strength, on, relief)(picture), luminance(behindText(picture, veil, strength, on, relief))];
+						assert.ok(Math.abs(short - long) < 1e-12, `${short} ${long}`);
+					}
+				}
+			}
+		}
+	}
+});
+
+void test('sparing a spot or not does not change the colour of tinted glass', () => {
+	const tint = hexToRgb('#d0202a');
+	const needs = { dark: false, text: hexToRgb('#23121a'), background: hexToRgb('#fbf5f7'), paper: hexToRgb('#fbf5f7'), ratio: 4.5, marks: 3, tint, veil: 0.38, halo: HALO, lift: 0, dim: 0, spared: 0.05 };
+	// From a picture on which the shadow is hardly seen to one on which it shows. A small dark part of it is what may be spared.
+	const pages = Array.from({ length: 25 }, (_, index) => {
+		const rest = mix(hexToRgb('#a08a90'), hexToRgb('#fdf6f6'), index / 24);
+		const veil = veilFor(strip(Array.from({ length: 100 }, (_, at) => (at < 4 ? '#1a2230' : rgbToHex(rest)))), needs);
+		return { picture: rest, page: mix(veil.color, rest, veil.strength), halo: veil.halo };
+	});
+	const far = (one: Rgb, other: Rgb): number => Math.hypot(one.r - other.r, one.g - other.g, one.b - other.b);
+	pages.slice(1).forEach(({ picture, page }, index) => {
+		const before = pages[index];
+		assert.ok(before && far(page, before.page) < far(picture, before.picture) + 6, `step ${index}: ${rgbToHex(before?.page ?? page)} to ${rgbToHex(page)}`);
+	});
+});
+
+void test('the wallpaper is judged with the space around the glass, so that space has no say', () => {
+	// A page of 900 by 700 below a header of 46 px or without one, in a window with a status bar, for which 34 px stay free, or without.
+	for (const header of [0, 46]) {
+		for (const status of [0, 34]) {
+			for (const margin of [0, 6, 18, 80]) {
+				const glass = { x: margin, y: header + margin, width: 900 - margin * 2, height: 700 - header - margin - Math.max(margin, status) };
+				assert.deepEqual(withMargin(glass, 700), { x: 0, y: header, width: 900, height: 700 - header }, `${header} ${status} ${margin}`);
+			}
+		}
+	}
+});
+
+void test('tinted glass takes the side of the text on which it can stay thin', () => {
+	const finish: GlassFinish = { blur: 32, veil: 0.25, tint: null, highlight: 0.45, shadow: 0.4, depth: 0.2, halo: null, adapt: true, dark: true, ...USUAL_THEME.dark, ratio: 4.5, marks: 3, spared: 0.05 };
+	const meadow = ['#7fb4e0', '#a9d2ec', '#3f7a4c', '#2f5f3c', '#8fb7a0'];
+	const picture = pictureOf(meadow.length, 1, (x) => hexToRgb(meadow[x] ?? '#000000'));
+	const behind = strip(meadow);
+	const box = [{ x: 0, y: 0, width: meadow.length, height: 1 }];
+	for (const color of ['#d0202a', '#101828', '#922452', '#ffffff']) {
+		const tint = hexToRgb(color);
+		for (const dark of [true, false]) {
+			const path = Array.from({ length: 19 }, (_, index) => {
+				const veil = 0.1 + index * 0.05;
+				const { finish: worn, page } = dressPage(behind, { ...finish, tint, veil, dark }, moodOf(picture, box, { tint, strength: veil }));
+				return { light: worn.dark, veil: page.strength };
+			});
+			const steps = `${color}: ${path.map((step) => `${step.light ? 'light' : 'dark'} ${step.veil.toFixed(2)}`).join(', ')}`;
+			// No more than what the other side has to save, and the step of the slider.
+			path.slice(1).forEach(({ veil }, index) => assert.ok(veil - (path[index]?.veil ?? veil) < 0.21, steps));
+			// Thin, the glass shows the meadow, and dark text does better on that. Solid, it is all tint, and on the first of these reds both do about as well.
+			assert.deepEqual([path[2]?.light, path.at(-1)?.light], [false, color === '#ffffff' ? false : color === '#d0202a' ? dark : true], steps);
+		}
+	}
+	// Without a tint the mood alone decides, whatever the veil, and with the theme's own colours the theme.
+	const mood = (brightness: number): Mood => ({ brightness, overall: { h: 0, c: 0 }, striking: { h: 0, c: 0 } });
+	assert.equal(dressPage(behind, { ...finish, dark: false }, mood(-2)).finish.dark, true);
+	assert.equal(dressPage(behind, finish, mood(-0.05)).finish.dark, true);
+	assert.ok(dressPage(behind, finish, mood(2)).page.strength < dressPage(behind, finish, mood(-0.05)).page.strength - 0.1, 'though dark text would need less');
+	assert.equal(dressPage(behind, { ...finish, dark: false }, null).finish.dark, false);
+});
+
+void test('a draft goes by what the last drawing found, as long as it is about the same picture', () => {
+	const [mood, picture] = [{ brightness: 1, overall: { h: 1, c: 0.1 }, striking: { h: 2, c: 0.1 } }, { scene: 'orbs', dark: true } as const];
+	const plain = moodSubject(picture, { tint: null, opacity: 20 });
+	assert.equal(recalled({ subject: plain, mood }, plain), mood);
+	assert.equal(recalled(null, plain), null);
+	// The strength of the veil has no say in it, unless the veil has a colour of its own.
+	assert.equal(moodSubject(picture, { tint: null, opacity: 60 }), plain);
+	const tinted = moodSubject(picture, { tint: '#ffffff', opacity: 20 });
+	for (const other of [tinted, moodSubject({ scene: 'orbs', dark: false }, { tint: null, opacity: 20 })]) assert.equal(recalled({ subject: plain, mood }, other), null);
+	assert.notEqual(moodSubject(picture, { tint: '#ffffff', opacity: 60 }), tinted);
+});
+
+void test('a page is told the colours and the side of its text', () => {
+	const { text, background } = USUAL_THEME.dark;
+	const ink = (hex: string): Rgb => hexToRgb(hex);
+	const result: BakeResult = { veil: 0.12, color: ink('#f8f5f9'), halo: 1.4, haloLarge: 0.5, plate: 0.25, dark: false, text: ink('#0d1926'), heading: ink('#003f71'), link: ink('#002e55'), turn: ink('#eef6ff'), mood: null, capsules: [] };
+	const colors = drawnColors(result, { text, background });
+	assert.deepEqual(
+		[colors['--gp-page-text'], colors['--gp-page-heading'], colors['--gp-page-link'], colors['--gp-page-paper'], colors['--gp-page-turn']],
+		['#0d1926', '#003f71', '#002e55', '#f8f5f9', '#eef6ff'],
+	);
+	assert.deepEqual([colors['--gp-page-theme-text'], colors['--gp-page-theme-paper']], [rgbToHex(text), rgbToHex(background)]);
+	assert.deepEqual([colors['--gp-page-halo'], colors['--gp-page-halo-more'], colors['--gp-page-halo-large'], colors['--gp-page-halo-large-more']], ['100%', '40%', '50%', '0%'].map((share) => `rgb(248 245 249 / ${share})`));
+	assert.equal(colors['--gp-page-plate'], 'rgb(248 245 249 / 25%)');
+	// Dark text in a dark theme has crossed over, and light text in a light one.
+	assert.deepEqual(drawnClasses(result, { dark: true }, true), [FIRM_CLASS, ADAPTED_CLASS, CROSSED_CLASS]);
+	assert.deepEqual(drawnClasses({ ...result, halo: 1 }, { dark: false }, true), [ADAPTED_CLASS]);
+	assert.deepEqual(drawnClasses({ dark: true, halo: 0.4 }, { dark: false }, true), [ADAPTED_CLASS, LIGHT_TEXT_CLASS, CROSSED_CLASS]);
+	assert.deepEqual(drawnClasses({ dark: true, halo: 0.4 }, { dark: true }, false), [LIGHT_TEXT_CLASS]);
 });
 
 void test('headings and links keep as much of the accent as reads', () => {
@@ -720,6 +839,8 @@ void test('headings and links keep as much of the accent as reads', () => {
 			const least = (ink: Rgb, cover: number): number =>
 				Math.min(...['#2b1a40', '#b0506a', '#f2b070'].map((picture) => contrast(ink, behindText(hexToRgb(picture), veil.color, veil.strength, { lift: 0, dim: 0, cover, shade: veil.natural }, veil.relief))));
 			const [heading, link] = [least(veil.heading, haloCover(HALO.heading, veil.large)), least(veil.link, haloCover(HALO.text, veil.halo))];
+			// It gets as dark or as light as the text before it gives up its colour.
+			if (ratio >= 4.5) for (const shown of [veil.heading, veil.link]) assert.ok(rgbToOklch(shown).c >= rgbToOklch(accent.firm).c - 1e-3, `${ratio}: ${rgbToHex(shown)}`);
 			assert.ok(heading >= Math.max(3, ratio / 1.5) - 0.05, `heading at ${ratio}: ${heading.toFixed(2)}`);
 			assert.ok(link >= Math.max(3, ratio * 0.8) - 0.05, `link at ${ratio}: ${link.toFixed(2)}`);
 			// What is left of it lies between the accent and the colour of the text. At the lowest level text is held to 3 itself, so a link can hardly differ there.

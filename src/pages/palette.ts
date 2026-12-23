@@ -37,8 +37,10 @@ export interface Inks {
 const SAMPLES = 12_000;
 /** Luminance, with the 0.05 that WCAG adds for stray light, on which black and white have the same contrast. */
 const EVEN = Math.sqrt(1.05 * 0.05);
-/** The picture has to be this much brighter or darker than even before the text takes the side that the theme does not. In between neither side has much of an advantage. */
-const LEAN = 0.2;
+/** Where light text and dark text need equally much shadow and veil, measured on twelve pictures at every exposure. It lies below even, because the pale shadow around dark text does more for it than the deep one around light text. */
+const BALANCE = -0.1;
+/** As close to that as this neither side has much of an advantage, and the text takes the side of the theme. */
+const LEAN = 0.1;
 /** One bin of the count of hues is ten degrees wide. */
 const HUES = 36;
 /** Below this chroma a colour is a grey, and its hue says nothing. */
@@ -110,7 +112,7 @@ function strikingHue(counted: readonly { weight: number; a: number; b: number; c
 
 /** Whether light text suits the picture. Where both do about equally well, the theme decides. */
 export function takesLightText({ brightness }: Mood, darkTheme: boolean): boolean {
-	return brightness < (darkTheme ? LEAN : -LEAN);
+	return brightness < BALANCE + (darkTheme ? LEAN : -LEAN);
 }
 
 /**

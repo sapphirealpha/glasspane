@@ -324,9 +324,10 @@ body.glasspane .workspace-leaf-content.gp-page {
 	--code-normal: var(--text-normal);
 	--caret-color: var(--text-normal);
 
+	/* This ground shows until the drawing has faded in, so it keeps the colour of the theme. */
 	isolation: isolate;
 	padding: var(--gp-page-margin);
-	background-color: var(--background-primary);
+	background-color: var(--gp-page-theme-paper, var(--background-primary));
 }
 
 /* The thumb of the scrollbar as a thin pill well inside the glass. At its usual place it lies on
@@ -361,8 +362,9 @@ body.glasspane.theme-light .workspace-leaf-content.gp-page {
 body.glasspane .workspace-leaf-content.gp-page-ready {
 	--text-normal: var(--gp-page-text);
 
-	/* Lightness and most chroma of any other hue that has to be read on this glass. */
-	--gp-page-shade: 38%;
+	/* Lightness and most chroma of any other hue that has to be read on this glass. It is near that
+	   of the text, because shadow and plates are only as strong as text calls for. */
+	--gp-page-shade: 25%;
 	--gp-page-vivid: 0.13;
 
 	color: var(--text-normal);
@@ -420,8 +422,12 @@ body.glasspane .workspace-leaf-content.gp-page.gp-page-adapted {
 	--icon-color-focused: var(--text-normal);
 	--interactive-accent: var(--gp-page-heading);
 	--interactive-accent-hover: var(--gp-page-heading);
-	--interactive-normal: color-mix(in srgb, var(--text-normal) 11%, transparent);
-	--interactive-hover: color-mix(in srgb, var(--text-normal) 18%, transparent);
+	--interactive-normal: color-mix(in srgb, var(--text-normal) 11%, color-mix(in srgb, var(--gp-page-paper) 50%, transparent));
+	--interactive-hover: color-mix(in srgb, var(--text-normal) 18%, color-mix(in srgb, var(--gp-page-paper) 50%, transparent));
+	--background-modifier-error: var(--text-error);
+	--background-modifier-error-hover: var(--text-error);
+	--background-modifier-border-hover: color-mix(in srgb, var(--text-normal) 30%, transparent);
+	--toggle-thumb-color: var(--gp-page-paper);
 	--text-on-accent: var(--gp-page-paper);
 	--dropdown-background: var(--interactive-normal);
 	--dropdown-background-hover: var(--interactive-hover);
@@ -478,6 +484,8 @@ body.glasspane .workspace-leaf-content.gp-page.gp-page-adapted {
 	--pdf-background: var(--background-primary);
 	--pdf-sidebar-background: var(--background-primary);
 	--search-result-background: var(--background-primary);
+	--drag-item-background: var(--background-primary);
+	--table-selection-blend-mode: var(--highlight-mix-blend-mode);
 }
 
 /* A marker pen darkens pale glass and lights up deep glass. */
@@ -509,18 +517,44 @@ body.glasspane .gp-page-adapted > .view-content :is(h3, h4, h5, h6, .cm-header-3
 }
 
 /* HTML in the editor has the marker of the browser, black on yellow, and the shadow of light text
-   would smear that. */
-body.glasspane .gp-page > .view-content .cm-line mark {
+   would smear that. One with a colour of its own keeps it, and goes without the shadow. */
+body.glasspane .gp-page > .view-content :is(.cm-line, .cm-html-embed) mark:not([class], [style]) {
 	background-color: var(--highlight-background);
 	color: inherit;
+}
+
+body.glasspane .gp-page > .view-content :is(.cm-line, .cm-html-embed) mark:is([class], [style]) {
+	text-shadow: none;
 }
 
 /* A thin line under every link. On pale glass the accent has to be so dark that its hue alone does
    not tell a link from the text, and some themes have no line there. It is a border, because the
    underline of the text would carry the shadow of the text and turn into a bar. */
-body.glasspane .gp-page-adapted > .view-content :is(.internal-link, .external-link, .cm-hmd-internal-link .cm-underline, .cm-link .cm-underline, .cm-url .cm-underline) {
+body.glasspane .gp-page-adapted > .view-content :is(.internal-link, .markdown-rendered .external-link, .cm-url:not(.external-link), .cm-link:not(.cm-url) .cm-underline, .cm-hmd-internal-link .cm-underline) {
 	border-bottom: 1px solid color-mix(in srgb, currentcolor 55%, transparent);
 	text-decoration: none;
+}
+
+/* The editor builds links in two layers, and underlines the outer one too, some of them only under
+   the pointer. */
+body.glasspane .gp-page-adapted > .view-content :is(.cm-hmd-internal-link, .cm-link, .cm-url, .cm-url .cm-underline) {
+	text-decoration: none;
+}
+
+/* The mark of a footnote is no link there. */
+body.glasspane .gp-page-adapted > .view-content .cm-line .cm-hmd-footnote .cm-underline {
+	border-bottom: 0;
+}
+
+/* A picture that is a link has no line under it. It reaches down over that. */
+body.glasspane .gp-page-adapted > .view-content :is(.internal-link, .external-link) > :is(img, .image-embed) {
+	margin-bottom: -1px;
+	vertical-align: text-bottom;
+}
+
+/* These have a ground of their own colour, which needs the glass under it like that of other buttons. */
+body.glasspane .gp-page-adapted > .view-content button.mod-destructive:not(.mod-cta) {
+	background-color: color-mix(in srgb, var(--text-error) 10%, color-mix(in srgb, var(--gp-page-paper) 50%, transparent));
 }
 
 /* Code and diagrams have more colours than could be fitted to the glass. On such a page they keep
@@ -534,14 +568,31 @@ body.glasspane .gp-page-crossed > .view-content :is(pre, [class*='HyperMD-codebl
 	--code-comment: var(--text-faint);
 	--code-punctuation: var(--text-muted);
 	--code-background: var(--gp-page-theme-paper);
+	--link-color: color-mix(in oklab, var(--color-accent) 50%, var(--text-normal));
+	--text-selection: color-mix(in srgb, var(--text-normal) 25%, transparent);
 
 	color: var(--text-normal);
+	caret-color: var(--text-normal);
 	text-shadow: none;
 }
 
 body.glasspane .gp-page-crossed > .view-content .mermaid {
 	border-radius: 10px;
 	background-color: var(--gp-page-theme-paper);
+}
+
+/* The match that the search in a note has reached. Some themes draw it in fixed colours. */
+body.glasspane .gp-page-crossed > .view-content :is(.cm-line .obsidian-search-match-highlight, .search-highlight > .is-active) {
+	box-shadow: 0 0 0 2px var(--gp-page-link);
+}
+
+/* The arrow of a dropdown is a picture, and that of the app is made for the side of the theme. */
+body.glasspane .gp-page-crossed > .view-content .dropdown {
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 6.2 8 3.2l3 3M5 9.8l3 3 3-3'/%3E%3C/svg%3E");
+}
+
+body.glasspane .gp-page-crossed.gp-page-light-text > .view-content .dropdown {
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 6.2 8 3.2l3 3M5 9.8l3 3 3-3'/%3E%3C/svg%3E");
 }
 
 /* HTML and formulas in the editor are code as well, but they stand on the bare glass. */
@@ -554,6 +605,11 @@ body.glasspane .gp-page-crossed > .view-content .cm-line:not([class*='HyperMD-co
 	--code-string: oklch(from var(--color-green) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
 	--code-tag: oklch(from var(--color-red) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
 	--code-value: oklch(from var(--color-purple) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
+}
+
+/* The app keeps room for a scrollbar beside the rows of a database. It belongs to the table. */
+body.glasspane .gp-page > .view-content .bases-view[data-view-type='table'] {
+	background-color: var(--background-primary);
 }
 
 /* Leaves room for the status bar, which floats over the bottom right corner. */
@@ -753,8 +809,8 @@ body.glasspane .gp-page-halo .cm-editor.cm-focused .gp-page-caret {
 
 /* Icons, checkboxes and bullets have no shadow. Where the wallpaper calls for it, they get a little
    of the colour of the glass around them instead: the buttons of a header without capsules as one
-   plate for each group, a checkbox as a fill and a ring, a bullet as a ring, any other icon and a
-   fold arrow as a small round plate. In capsules the glass itself does that. Their own colour is
+   plate for each group, a checkbox as a fill and a ring, a bullet as a ring, most other icons and
+   fold arrows as a small round plate. In capsules the glass itself does that. Their own colour is
    the full colour of the text here, which is what the drawing reckons with. */
 body.glasspane .workspace-leaf-content.gp-page-halo {
 	--checkbox-border-color: var(--text-normal);
@@ -804,7 +860,7 @@ body.glasspane .gp-page-halo .markdown-rendered :is(thead th, tbody tr:not(:last
 	box-shadow: 0 0 0 1.5px var(--gp-page-plate, transparent);
 }
 
-body.glasspane .gp-page-halo > .view-content :is(.callout-icon, .callout-fold, .collapse-indicator, .metadata-property-icon, .bases-toolbar, .internal-query-header-icon) .svg-icon {
+body.glasspane .gp-page-halo > .view-content :is(.callout-icon, .callout-fold, .collapse-indicator, .metadata-property-icon, .metadata-property-warning-icon, .metadata-add-button, .multi-select-pill-remove-button, .markdown-embed-link, .nav-buttons-container, .bases-toolbar, .internal-query-header-icon) .svg-icon {
 	border-radius: 999px;
 	background-color: var(--gp-page-plate, transparent);
 	box-shadow: 0 0 0 2px var(--gp-page-plate, transparent);
@@ -896,6 +952,31 @@ body.glasspane .gp-page .markdown-rendered tbody tr:last-child > td {
 	width: 400px;
 	max-height: calc(100% - 96px);
 	margin-inline: 24px;
+}
+
+/* A small view of the page with the wallpaper around it. What moves in it follows the pointer. */
+.gp-page-framer {
+	display: block;
+	width: 100%;
+	height: 250px;
+	margin-block: 0 12px;
+	border-radius: var(--radius-m);
+	background-color: var(--background-secondary);
+	cursor: grab;
+	touch-action: none;
+}
+
+.gp-page-framer:active {
+	cursor: grabbing;
+}
+
+.gp-page-framer.is-fixed {
+	cursor: default;
+}
+
+.gp-page-framer:focus-visible {
+	outline: 2px solid var(--background-modifier-border-focus);
+	outline-offset: 1px;
 }
 
 /* ----------------------------------------------------------- Ribbon placement */

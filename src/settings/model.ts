@@ -139,12 +139,29 @@ export type PageScene = (typeof PAGE_SCENES)[number];
 export const PAGE_SOURCES = ['scene', 'image'] as const;
 export type PageSource = (typeof PAGE_SOURCES)[number];
 
+/** A picture of the user's own covers the page, which cuts something of it off, or shows whole, which leaves room beside it. */
+export const PAGE_FITS = ['cover', 'contain'] as const;
+export type PageFit = (typeof PAGE_FITS)[number];
+
+/** What goes into the room beside it. */
+export const PAGE_FILLS = ['extend', 'mirror', 'color'] as const;
+export type PageFill = (typeof PAGE_FILLS)[number];
+
 /** Glass on the notes the user picks. It is drawn once per page and size, never live. */
 export interface PageGlass {
 	source: PageSource;
 	scene: PageScene;
 	/** Vault-relative path. */
 	image: string;
+	fit: PageFit;
+	/** Size of the picture in percent of what `fit` gives. */
+	zoom: number;
+	/** Which part of the picture shows, or where on the page it lies, percent: 0 is all the way to the left or up. */
+	focusX: number;
+	focusY: number;
+	fill: PageFill;
+	/** Null takes a color from the edge of the picture. */
+	fillColor: OptionalColor;
 	/** Blur behind the glass in px. */
 	blur: number;
 	/** Strength of the veil under the text, percent. */
@@ -240,6 +257,8 @@ export const LIMITS = {
 	depth: { min: 0, max: 100, step: 5 },
 	pageMargin: { min: 0, max: 80, step: 2 },
 	pageRadius: { min: 0, max: 60, step: 2 },
+	zoom: { min: 100, max: 400, step: 5 },
+	focus: { min: 0, max: 100, step: 1 },
 } as const satisfies Record<string, Range>;
 
 function region(opacity: number, blur: number, enabled = true): RegionLook {
@@ -256,6 +275,12 @@ export function defaultPageGlass(): PageGlass {
 		source: 'scene',
 		scene: 'ribbons',
 		image: '',
+		fit: 'cover',
+		zoom: 100,
+		focusX: 50,
+		focusY: 50,
+		fill: 'extend',
+		fillColor: null,
 		blur: 0,
 		opacity: 12,
 		tint: null,

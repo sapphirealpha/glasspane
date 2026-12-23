@@ -1,4 +1,4 @@
-import { BLACK, WHITE, contrast, contrastWith, luminance, mix, rgbToHex, type Rgb } from '../style/color';
+import { BLACK, WHITE, contrast, contrastAgainst, contrastWith, linear, luminance, mix, rgbToHex, type Rgb } from '../style/color';
 import { LIGHT, bendTable, edgeAt, glint, smoothstep, type LensShape } from './lens';
 import { inksFor, moodOf, takesLightText, type Mood } from './palette';
 
@@ -64,12 +64,12 @@ export interface BakeJob {
 	finish: GlassFinish;
 	/** A draft that is replaced within a moment. It may save time where that costs sharpness. */
 	rough: boolean;
-	/** What an earlier drawing of the same picture has found out about it. A draft looks at half the pixels, and must not come to another choice of colours. */
+	/** What an earlier drawing of the same picture has found out about it. A draft looks at a quarter of the pixels, and must not come to another choice of colours. */
 	mood?: Mood | null;
 }
 
 export interface CapsuleInk {
-	/** The capsule shows the theme's background colour as its ink, because that suits the picture behind it better. */
+	/** The capsule shows the other ink, because that suits the picture behind it better: the one for the other side of the text, or the theme's background colour where the theme has the say. */
 	turned: boolean;
 	/** Colour of the shadow of its title. */
 	color: Rgb;
@@ -148,13 +148,13 @@ const STRONGEST_HALO = HALO_STEPS * 2;
 const LARGE_RATIO = 3;
 /** Where text may fall short on a small part of the picture, it still has to reach this much of its target there. */
 const EASED = 2 / 3;
-/** A shadow that differs from the picture by less than this on the whole, in lightness from 0 to 1, is hardly seen. Nothing is gained by making it weaker still. */
-const HARDLY_SEEN = 0.045;
+/** How much a shadow differs from the picture on the whole, in lightness from 0 to 1. Up to the first it is hardly seen, and nothing is gained by making it weaker still. From the second on every bit of it counts. */
+const HARDLY_SEEN = [0.04, 0.06] as const;
 /** Headings take their colour at this share of the shadow that the text has, where one will do there. Otherwise the accent would use up all of it and leave them the same heavy outline. */
 const HEADING_HALO = 0.9;
 /** Links get along with a little less than the text around them. Held to all of it they would have hardly any colour of their own. */
 const LINK_SHARE = 0.8;
-/** The other ink has to save a capsule this much veil before it turns of its own accord. Where a neighbour has turned, it follows for less. */
+/** The other ink has to save this much veil before a capsule turns of its own accord, or the text of a page with a tint. A capsule beside one that has turned follows for less. */
 const TURN_GAIN = 0.15;
 /** Shades of a tint that are told apart on its way to black or white. */
 const TINT_STEPS = 32;
@@ -183,7 +183,7 @@ function softScale(blur: number): number {
 }
 
 /** A blurred copy whose edges stay as bright as the picture, instead of fading out. */
-function soften(source: HTMLCanvasElement, blur: number, vivid: number): CanvasRenderingContext2D {
+export function soften(source: HTMLCanvasElement, blur: number, vivid: number): CanvasRenderingContext2D {
 	const scale = softScale(blur);
 	const width = Math.max(1, Math.round(source.width * scale));
 	const height = Math.max(1, Math.round(source.height * scale));
@@ -243,7 +243,7 @@ export interface PageVeil extends Veil {
 }
 
 export interface CapsuleVeil extends Veil {
-	/** The ink is the theme's background colour, and the veil comes from the other end of the scale. */
+	/** The ink is the other one, and the veil comes from the other end of the scale. */
 	turned: boolean;
 	/** As for the page. */
 	natural: Rgb;
@@ -301,6 +301,8 @@ export interface VeilNeeds extends Pick<GlassFinish, 'veil' | 'tint' | 'halo' | 
 	other?: { text: Rgb; paper: Rgb };
 	/** Nothing unless said. */
 	spared?: number;
+	/** What is left of a target there. */
+	eased?: number;
 }
 
 /** What lies on the veil where text stands. */
@@ -317,6 +319,21 @@ export interface OnVeil extends Pick<VeilNeeds, 'lift' | 'dim'> {
  */
 export function behindText(picture: Rgb, veil: Rgb, strength: number, { lift, dim, cover, shade }: OnVeil, relief = 1): Rgb {
 	return mix(shade, mix(WHITE, mix(BLACK, mix(veil, picture, strength), dim * relief), lift * relief), cover);
+}
+
+/**
+ * The luminance of what `behindText` gives, for one veil and any colour of the
+ * picture. The layers on the picture all blend in a straight line, so together
+ * they are one factor and one sum a channel. A drawing asks this so often that
+ * going through the layers one by one takes most of the time.
+ */
+export function lightBehindText(veil: Rgb, strength: number, { lift, dim, cover, shade }: OnVeil, relief = 1): (picture: Rgb) => number {
+	const [lifted, dimmed] = [lift * relief, dim * relief];
+	const kept = (1 - cover) * (1 - lifted) * (1 - dimmed);
+	const added = (channel: keyof Rgb): number => shade[channel] * cover + 255 * lifted * (1 - cover) + veil[channel] * strength * kept;
+	const [red, green, blue] = [added('r'), added('g'), added('b')];
+	const share = kept * (1 - strength);
+	return ({ r, g, b }) => 0.2126 * linear(red + r * share) + 0.7152 * linear(green + g * share) + 0.0722 * linear(blue + b * share);
 }
 
 /** Share of the picture that a shadow of the given strength hides. Both sets of layers add up in a straight line, one after the other. */
@@ -352,6 +369,19 @@ export function coloursBehind({ data, width, height }: Pick<ImageData, 'data' | 
 	const steps: number[] = [];
 	const times = new Uint32Array(32 ** 3);
 	let [red, green, blue, count] = [0, 0, 0, 0];
+	const add = (r: number, g: number, b: number): void => {
+		red += r;
+		green += g;
+		blue += b;
+		count += 1;
+		const [stepR, stepG, stepB] = [(r + 0.5) >> 3, (g + 0.5) >> 3, (b + 0.5) >> 3];
+		const step = (stepR << 10) | (stepG << 5) | stepB;
+		const before = times[step] ?? 0;
+		times[step] = before + 1;
+		if (before > 0) return;
+		steps.push(step);
+		colors.push({ r: stepR * 8, g: stepG * 8, b: stepB * 8 }, { r: stepR * 8 + 7, g: stepG * 8 + 7, b: stepB * 8 + 7 });
+	};
 	// Weights are whole numbers of sixteenths, so the running sums below stay free of rounding errors.
 	const side = Math.max(16, Math.round(cell * 16));
 	for (const box of boxes) {
@@ -360,6 +390,14 @@ export function coloursBehind({ data, width, height }: Pick<ImageData, 'data' | 
 		const top = Math.min(height - 1, Math.max(0, Math.floor(box.y)));
 		const across = Math.max(1, Math.min(width, Math.ceil(box.x + box.width)) - left);
 		const down = Math.max(1, Math.min(height, Math.ceil(box.y + box.height)) - top);
+		if (side === 16) {
+			// A square of one pixel is that pixel.
+			for (let y = top; y < top + down; y++) {
+				const end = (y * width + left + across) * 4;
+				for (let at = (y * width + left) * 4; at < end; at += 4) add(data[at] ?? 0, data[at + 1] ?? 0, data[at + 2] ?? 0);
+			}
+			continue;
+		}
 		const [wide, high] = [Math.min(side, across * 16), Math.min(side, down * 16)];
 		// How many columns and rows the square covers whole, and how much of the next one.
 		const [columnsWhole, columnPart] = [wide >> 4, wide & 15];
@@ -396,18 +434,7 @@ export function coloursBehind({ data, width, height }: Pick<ImageData, 'data' | 
 					g -= (columns[gone + 1] ?? 0) * columnPart;
 					b -= (columns[gone + 2] ?? 0) * columnPart;
 				}
-				if (x * 16 + 16 < wide) continue;
-				red += r * share;
-				green += g * share;
-				blue += b * share;
-				count += 1;
-				const [stepR, stepG, stepB] = [(r * share + 0.5) >> 3, (g * share + 0.5) >> 3, (b * share + 0.5) >> 3];
-				const step = (stepR << 10) | (stepG << 5) | stepB;
-				const before = times[step] ?? 0;
-				times[step] = before + 1;
-				if (before > 0) continue;
-				steps.push(step);
-				colors.push({ r: stepR * 8, g: stepG * 8, b: stepB * 8 }, { r: stepR * 8 + 7, g: stepG * 8 + 7, b: stepB * 8 + 7 });
+				if (x * 16 + 16 >= wide) add(r * share, g * share, b * share);
 			}
 		}
 	}
@@ -416,14 +443,14 @@ export function coloursBehind({ data, width, height }: Pick<ImageData, 'data' | 
 
 /**
  * Asks how well something reads on every colour of the picture. Nowhere may it
- * fall below the target, or, where a share of the picture is spared, not by more
- * than `EASED` allows and not on more than that share.
+ * fall below the target, or, where a share of the picture is spared, not below
+ * the `eased` part of it and not on more than that share.
  */
-function asker({ colors, shares }: Behind, spared = 0): (reads: (picture: Rgb) => number, target: number) => boolean {
+function asker({ colors, shares }: Behind, spared = 0, eased = EASED): (reads: (picture: Rgb) => number, target: number) => boolean {
 	// Those that fell short last time are asked first, since they are likely to fall short again.
 	let suspects: number[] = [];
 	return (reads, target) => {
-		const floor = spared > 0 ? target * EASED : target;
+		const floor = spared > 0 ? target * eased : target;
 		const short: number[] = [];
 		let area = 0;
 		const passes = (step: number): boolean => {
@@ -455,11 +482,18 @@ function weakest(from: number, passes: (strength: number) => boolean): number {
  * right beside a letter; the veil rises where even the full shadow is not enough.
  */
 export function veilFor(behind: Behind, needs: VeilNeeds): PageVeil {
-	const eased = tintedVeil(behind, needs);
-	if (!needs.spared || !needs.halo) return eased;
+	const sparing = tintedVeil(behind, needs);
+	// To spare nothing makes the shadow stronger, never weaker, so one that shows already is settled.
+	if (!needs.spared || !needs.halo || prominence(behind, sparing, needs) >= HARDLY_SEEN[1]) return sparing;
+	// On the same glass. A tint would give way again for the sake of that small part, and the whole page would change its colour.
+	const again = (change: Pick<VeilNeeds, 'spared' | 'eased'>): PageVeil => settle(behind, { ...needs, ...change }, sparing.color, sparing.natural);
+	const strict = again({ spared: 0 });
+	if (strict.strength > sparing.strength) return sparing;
 	// Behind a night sky the shadow is as good as invisible, so there text can just as well read on the moon too.
-	const strict = tintedVeil(behind, { ...needs, spared: 0 });
-	return strict.strength <= eased.strength && prominence(behind, strict, needs) < HARDLY_SEEN ? strict : eased;
+	// The way from one to the other is a gradual one, or the shadow would jump while a slider moves.
+	const seen = smoothstep(...HARDLY_SEEN, prominence(behind, strict, needs));
+	if (seen === 0) return strict;
+	return seen === 1 ? sparing : again({ spared: needs.spared, eased: 1 - (1 - EASED) * seen });
 }
 
 /** How much the shadow of the text differs from what lies around it, on the whole of the page. */
@@ -482,11 +516,14 @@ function tintedVeil(behind: Behind, needs: VeilNeeds): PageVeil {
 	// veil can be about as thin as in the picture's own colour, and the shadow about as weak.
 	const least = settle(behind, { ...needs, veil: roomFrom(needs) }, natural, natural);
 	const strength = tintLimit(needs, least.strength);
-	const everywhere = asker(behind, needs.spared);
-	const reads = contrastWith(text);
-	const reading = Math.min(needs.ratio, reads(natural)) - 1e-9;
+	const everywhere = asker(behind, needs.spared, needs.eased);
+	const reads = contrastAgainst(text);
+	const reading = Math.min(needs.ratio, contrast(text, natural)) - 1e-9;
 	const cover = haloCover(halo?.text, Math.max(least.halo, Math.min(1, least.halo + TINT_HALO)));
-	const passes = (color: Rgb): boolean => everywhere((picture) => reads(behindText(picture, color, strength, { lift, dim, cover, shade: natural }, least.relief)), reading);
+	const passes = (color: Rgb): boolean => {
+		const light = lightBehindText(color, strength, { lift, dim, cover, shade: natural }, least.relief);
+		return everywhere((picture) => reads(light(picture)), reading);
+	};
 	return settle(behind, needs, closestTint(tint, dark ? BLACK : WHITE, passes), natural);
 }
 
@@ -495,21 +532,21 @@ function settle(behind: Behind, needs: VeilNeeds, color: Rgb, natural: Rgb): Pag
 	const shadowed = needs.halo !== null;
 	const { wanted, firm } = needs.accent ?? { wanted: needs.text, firm: needs.text };
 	if (needs.ratio === 0) return { color, strength: needs.veil, halo: shadowed ? 1 : 0, large: shadowed ? 1 : 0, plate: 0, relief: 1, natural, heading: wanted, link: wanted };
-	const contrastOf = contrastWith(needs.text);
 	// Whatever was asked for, a theme cannot have more than it has on this colour.
-	const most = contrastOf(natural);
+	const most = contrast(needs.text, natural);
 	const [reading, marks] = [Math.min(needs.ratio, most) - 1e-9, Math.min(needs.marks, most) - 1e-9];
 	const { lift, dim } = needs;
-	const reached = (picture: Rgb, strength: number, cover: number, share: number): number =>
-		contrastOf(behindText(picture, color, strength, { lift, dim, cover, shade: natural }, share));
 	// Every colour counts, not only the darkest and the lightest: mixed with a coloured veil, one in between can come out worse.
-	const everywhere = asker(behind, needs.spared);
+	const everywhere = asker(behind, needs.spared, needs.eased);
+	/** Whether an ink reaches the target in front of all of the picture. */
+	const carried = (against: (light: number) => number, strength: number, cover: number, target: number, relief: number): boolean => {
+		const light = lightBehindText(color, strength, { lift, dim, cover, shade: natural }, relief);
+		return everywhere((picture) => against(light(picture)), target);
+	};
+	const text = contrastAgainst(needs.text);
 	/** The shadow comes first and the veil second, for a given share of the relief. */
 	const solve = (share: number): Pick<Veil, 'halo' | 'strength'> & { stands: boolean } => {
-		const reads = (strength: number, halo: number): boolean => {
-			const cover = haloCover(needs.halo?.text, halo);
-			return everywhere((picture) => reached(picture, strength, cover, share), reading);
-		};
+		const reads = (strength: number, halo: number): boolean => carried(text, strength, haloCover(needs.halo?.text, halo), reading, share);
 		let step = shadowed ? SOFTEST_HALO : 0;
 		while (shadowed && step < STRONGEST_HALO && !reads(needs.veil, step / HALO_STEPS)) step += 1;
 		const halo = step / HALO_STEPS;
@@ -531,15 +568,10 @@ function settle(behind: Behind, needs: VeilNeeds, color: Rgb, natural: Rgb): Pag
 	const relief = tenths / 10;
 	const { halo, strength } = solved;
 	// Marks have no shadow. Without one for the text they are safe already, because they never need more than text does.
-	const marked = (share: number): boolean =>
-		everywhere((picture) => contrastOf(behindText(picture, color, strength, { lift, dim, cover: share, shade: natural }, relief)), marks);
 	let plate = 0;
-	while (shadowed && plate < HALO_STEPS && !marked(plate / HALO_STEPS)) plate += 1;
+	while (shadowed && plate < HALO_STEPS && !carried(text, strength, plate / HALO_STEPS, marks, relief)) plate += 1;
 	// The accent gets as dark or as light as the text as far as it has to. Whatever carries the text carries that too.
-	const inked = (shade: Rgb, cover: number, target: number): boolean => {
-		const on = contrastWith(shade);
-		return everywhere((picture) => on(behindText(picture, color, strength, { lift, dim, cover, shade: natural }, relief)), target);
-	};
+	const inked = (shade: Rgb, cover: number, target: number): boolean => carried(contrastAgainst(shade), strength, cover, target, relief);
 	const accented = (cover: number, goal: number): Rgb => {
 		const passes = (shade: Rgb): boolean => inked(shade, cover, goal);
 		return passes(firm) ? closestTint(wanted, firm, passes) : closestTint(firm, needs.text, passes);
@@ -558,9 +590,9 @@ function settle(behind: Behind, needs: VeilNeeds, color: Rgb, natural: Rgb): Pag
 
 /**
  * The veil of a capsule. Its icons have no shadow, so the veil alone has to carry
- * them. A capsule over a part of the picture that the theme's ink does not suit
- * shows the other ink instead, the theme's background colour on a veil from the
- * other end of the scale, and stays clear that way.
+ * them. A capsule over a part of the picture that the ink of the page does not suit
+ * shows the other one instead, on a veil from the other end of the scale, and stays
+ * clear that way.
  */
 export function capsuleVeil(behind: Behind, needs: VeilNeeds, page: PageVeil, gain = TURN_GAIN): CapsuleVeil {
 	const { tint, text, background, dark, ratio } = needs;
@@ -619,16 +651,50 @@ export function capsuleVeils(behind: readonly Behind[], needs: VeilNeeds, page: 
 	});
 }
 
+/**
+ * The page with the space around its glass, down to the end of the picture. That does not change with the space, so the
+ * wallpaper is judged by all of it, and the glass can be made smaller without a change of colours. The glass alone would
+ * not tell where it ends, because more is left free below it where the status bar lies.
+ */
+export function withMargin({ x, y, width }: Pick<LensShape, 'x' | 'y' | 'width'>, end: number): Pick<LensShape, 'x' | 'y' | 'width' | 'height'> {
+	return { x: 0, y: y - x, width: width + x * 2, height: end - y + x };
+}
+
 /** Where these panels lie in a picture that has `perX` and `perY` pixels to one of CSS. */
-function boxesOf(panels: readonly GlassPanel[], perX: number, perY = perX): Pick<LensShape, 'x' | 'y' | 'width' | 'height'>[] {
+function boxesOf(panels: readonly Pick<LensShape, 'x' | 'y' | 'width' | 'height'>[], perX: number, perY = perX): Pick<LensShape, 'x' | 'y' | 'width' | 'height'>[] {
 	return panels.map(({ x, y, width, height }) => ({ x: x * perX, y: y * perY, width: width * perX, height: height * perY }));
 }
 
 /** The colours that take the place of the theme's. */
-function adapted(mood: Mood, { tint, dark }: GlassFinish): Pick<GlassFinish, 'dark' | 'text' | 'background'> & Pick<VeilNeeds, 'accent' | 'paper' | 'other'> {
-	const lightText = takesLightText(mood, dark);
+function adapted(mood: Mood, tint: Rgb | null, lightText: boolean): Pick<GlassFinish, 'dark' | 'text' | 'background'> & Pick<VeilNeeds, 'accent' | 'paper' | 'other'> {
 	const [own, other] = [inksFor(mood, tint, lightText), inksFor(mood, tint, !lightText)];
 	return { dark: lightText, text: own.text, accent: { wanted: own.accent, firm: own.firm }, background: own.paper, paper: own.paper, other: { text: other.text, paper: other.paper } };
+}
+
+/** What the glass and the text of a page look like, and the veil that goes with it. */
+export interface PageDress {
+	finish: GlassFinish;
+	needs: VeilNeeds;
+	page: PageVeil;
+}
+
+/**
+ * Gives the text of a page its side. The mood of the wallpaper says which. That
+ * is not enough for tinted glass without a shadow of the text: a tint gives way by
+ * a different amount under light and under dark text, and on the wrong side it can
+ * end as a slab on which the chosen veil has no say. So there both are tried.
+ */
+export function dressPage(behind: Behind, finish: GlassFinish, mood: Mood | null): PageDress {
+	const wear = (own: GlassFinish): PageDress => {
+		const needs: VeilNeeds = { ...own, ...underText(reliefFor(own), own) };
+		return { finish: own, needs, page: veilFor(behind, needs) };
+	};
+	if (!mood) return wear(finish);
+	const on = (lightText: boolean): PageDress => wear({ ...finish, ...adapted(mood, finish.tint, lightText) });
+	const usual = on(takesLightText(mood, finish.dark));
+	if (!finish.tint || finish.halo) return usual;
+	const other = on(!usual.finish.dark);
+	return other.page.strength + TURN_GAIN <= usual.page.strength ? other : usual;
 }
 
 /** Moves a color towards the theme's background until text can be read on it. */
@@ -717,21 +783,21 @@ export function bakeGlass(target: HTMLCanvasElement, job: BakeJob): BakeResult {
 	const [pages, capsules] = [panels.filter(({ capsule }) => !capsule), panels.filter(({ capsule }) => capsule)];
 	// A layout without a page of its own is judged by all that there is.
 	const main = pages.length > 0 ? pages : panels;
-	// From the picture without its blur, so that no slider of the glass can change the answer. Only a tint has a say,
-	// with the veil that it lies in.
-	const { adapt, tint, veil } = job.finish;
-	const mood = adapt ? (job.mood ?? moodOf(light, boxesOf(main, density), tint && { tint, strength: veil })) : null;
-	const finish = mood ? { ...job.finish, ...adapted(mood, job.finish) } : job.finish;
-	const vivid = vividFor(finish.blur);
-	const soft = soften(result.canvas, finish.blur * density, vivid);
-	const sharp = 1 - smoothstep(0, SOFT_FROM, finish.blur);
+	// From the picture without its blur, so that no slider of the glass can change the answer. Only where the glass has
+	// a tint do veil and blur have a say.
+	const { adapt, tint, veil, blur } = job.finish;
+	const mood = adapt ? (job.mood ?? moodOf(light, boxesOf(main.map((panel) => withMargin(panel, height / density)), density), tint && { tint, strength: veil })) : null;
+	const vivid = vividFor(blur);
+	const soft = soften(result.canvas, blur * density, vivid);
+	const sharp = 1 - smoothstep(0, SOFT_FROM, blur);
 	const blurred = sharp < 1 ? soft.getImageData(0, 0, soft.canvas.width, soft.canvas.height) : null;
 	// Without blur the middle of a panel shows the picture as it is.
 	const through = blurred ?? light;
 	const [perX, perY] = [(through.width / width) * density, (through.height / height) * density];
-	const behind = (shapes: readonly GlassPanel[]): Behind => coloursBehind(through, boxesOf(shapes, perX, perY), PROBE_CELL * perX);
-	const needs: VeilNeeds = { ...finish, ...underText(reliefFor(finish), finish) };
-	const page = veilFor(behind(main), needs);
+	// The pixels of a draft are half as wide as the squares or more, and taking them one by one is several times as fast.
+	// It sees fine lines a little too well for it, the more so the sharper the screen, until the finished drawing comes.
+	const behind = (shapes: readonly GlassPanel[]): Behind => coloursBehind(through, boxesOf(shapes, perX, perY), rough ? 1 : PROBE_CELL * perX);
+	const { finish, needs, page } = dressPage(behind(main), job.finish, mood);
 	const inks = capsuleVeils(capsules.map((capsule) => behind([capsule])), needs, page);
 	const veilOf = (panel: GlassPanel): Veil => inks[capsules.indexOf(panel)] ?? page;
 	const relief = sheet(Math.ceil(width * RELIEF_SCALE), Math.ceil(height * RELIEF_SCALE));
@@ -743,7 +809,7 @@ export function bakeGlass(target: HTMLCanvasElement, job: BakeJob): BakeResult {
 	const shaded = finish.shadow > 0 ? result.getImageData(0, 0, width, height) : light;
 	for (const panel of panels) paintBody(result, soft.canvas, relief.canvas, panel, density, veilOf(panel), rough);
 	const lying = relief.getImageData(0, 0, relief.canvas.width, relief.canvas.height);
-	const edge = { light, blurred, shaded, lying, density, vivid, highlight: finish.highlight, dark: finish.dark, sharp };
+	const edge = { light, blurred, shaded, lying, density, vivid, highlight: finish.highlight, dark: finish.dark, sharp, rough };
 	for (const panel of panels) paintEdge(result, panel, veilOf(panel), edge);
 
 	target.width = width;
@@ -874,10 +940,12 @@ interface EdgePaint {
 	dark: boolean;
 	/** 1 where the flat part shows the picture without blur, so that the edge has to meet it line for line. 0 where it is soft enough for the edge to fade into it. */
 	sharp: number;
+	/** A draft goes without the colour fringe. */
+	rough: boolean;
 }
 
 /** Bends the picture in the outer band of a panel and lights its rim, pixel by pixel. */
-function paintEdge(paint: CanvasRenderingContext2D, panel: GlassPanel, veil: Veil, { light, blurred, shaded, lying, density, vivid, highlight, dark, sharp }: EdgePaint): void {
+function paintEdge(paint: CanvasRenderingContext2D, panel: GlassPanel, veil: Veil, { light, blurred, shaded, lying, density, vivid, highlight, dark, sharp, rough }: EdgePaint): void {
 	const { width, height, data: around } = shaded;
 	const bezel = Math.max(1, Math.min(panel.bezel, panel.width / 2, panel.height / 2));
 	// Text begins a little inside the panel, and the veil has to be whole by then, whether the edge keeps its own or fades into the middle.
@@ -923,7 +991,7 @@ function paintEdge(paint: CanvasRenderingContext2D, panel: GlassPanel, veil: Vei
 				const origin = (y * width + x) * 4;
 				const fromX = centerX + (x - centerX) * shrink;
 				const fromY = centerY + (y - centerY) * shrink;
-				if (shift > FRINGE_FROM) {
+				if (shift > FRINGE_FROM && !rough) {
 					for (let channel = 0; channel < 3; channel++) {
 						const travel = shift * (DISPERSION[channel] ?? 1);
 						bentHere[channel] = sample(light, fromX - nx * travel, fromY - ny * travel, channel);

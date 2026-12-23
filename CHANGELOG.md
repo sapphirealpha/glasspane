@@ -11,6 +11,7 @@ First version.
 - Page glass for single notes and folders, with a wallpaper of its own, refraction and highlights along the edge, a floating title bar and callouts as cards. It is drawn once and does not blur live.
 - Depth for page glass, and a style without any blur: the wallpaper looks a little larger through the glass, the edge throws a shadow onto it, and text can carry a soft outline of its own, only as strong as each wallpaper calls for, so that the wallpaper stays visible and keeps its colors.
 - Text in the colors of the wallpaper: dark on a bright one, light on a dark one, whatever the theme, with headings and links in the color that catches the eye.
+- Your own picture fits a page of any shape: drag to choose the part that shows, or show all of it and have the room beside it filled from its edges, with a blurred copy or with a solid color.
 - Capsules of the floating title bar pick light or dark for their title and icons by what lies behind them.
 - Glass over the whole window, off by default, in two modes: a wallpaper drawn by the plugin on every desktop system, and experimental native glass on Windows 11 22H2 or later and on macOS.
 - Opacity, blur and tint for ten regions of the interface.

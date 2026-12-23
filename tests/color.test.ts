@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BLACK, WHITE, contrast, hexToRgb, mix, opacityFloor, readableOn, rgbToHex, rgbToHsl, type Rgb } from '../src/style/color';
+import { BLACK, WHITE, contrast, hexToRgb, linear, mix, opacityFloor, readableOn, rgbToHex, rgbToHsl, type Rgb } from '../src/style/color';
 
 /** An even spread through the colour cube. */
 const CUBE: Rgb[] = [0, 51, 102, 153, 204, 255].flatMap((r) => [0, 51, 102, 153, 204, 255].flatMap((g) => [0, 51, 102, 153, 204, 255].map((b) => ({ r, g, b }))));
@@ -27,6 +27,12 @@ void test('contrast matches published WCAG values', () => {
 		assert.ok(Math.abs(contrast(hexToRgb(a), hexToRgb(b)) - expected) < 0.006, `${a} on ${b}`);
 		assert.equal(contrast(hexToRgb(a), hexToRgb(b)), contrast(hexToRgb(b), hexToRgb(a)));
 	}
+});
+
+void test('light from the table is as good as worked out', () => {
+	const exact = (channel: number): number => (channel / 255 <= 0.04045 ? channel / 255 / 12.92 : ((channel / 255 + 0.055) / 1.055) ** 2.4);
+	for (let channel = 0; channel <= 255; channel += 0.0371) assert.ok(Math.abs(linear(channel) - exact(channel)) < 1e-6, String(channel));
+	assert.deepEqual([linear(0), linear(255), linear(-3), linear(300)], [0, 1, 0, 1]);
 });
 
 void test('hex colours survive the round trip', () => {

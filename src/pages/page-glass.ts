@@ -2,6 +2,7 @@ import { Component, MarkdownView, normalizePath, type App, type TAbstractFile } 
 import type { PageGlass, PageRule } from '../settings/model';
 import type { BakeResult } from './bake';
 import { GlassPane, type PageTone, type PaneLook } from './glass-pane';
+import type { Size } from './framing';
 import { ruleFor } from './page-rules';
 import { PictureStore, pictureSource } from './picture-store';
 
@@ -81,12 +82,27 @@ export class PageGlassLayer extends Component {
 		return shown.length > 0 ? Math.max(...shown) : null;
 	}
 
+	/** The size of an open page of a rule, or null while none is open. Of several it is the one used last. */
+	shownSize(ruleId: string): Size | null {
+		const pages = this.shownPages(ruleId);
+		const recent = this.app.workspace.getMostRecentLeaf()?.view.containerEl;
+		const host = pages.find((page) => page === recent) ?? pages[0];
+		return host ? { width: host.clientWidth, height: host.clientHeight } : null;
+	}
+
+	/** The picture that a page has as its wallpaper, as it is in its file. Null when it has none, or one that cannot be shown. */
+	async pictureOf(glass: PageGlass): Promise<HTMLImageElement | null> {
+		const url = this.imageUrl(glass);
+		return url === null ? null : this.pictures.load(url);
+	}
+
+	/** Without tabs in the background, which are not drawn again. What they last showed says nothing about the rule as it is now. */
+	private shownPages(ruleId: string): HTMLElement[] {
+		return Array.from(this.openPages(this.state().rules)).flatMap(([host, { id }]) => (id === ruleId && host.isShown() ? [host] : []));
+	}
+
 	private resultsOf(ruleId: string): BakeResult[] {
-		return Array.from(this.openPages(this.state().rules)).flatMap(([host, rule]) => {
-			// A tab in the background is not drawn again, so what it last showed says nothing about the rule as it is now.
-			const result = rule.id === ruleId && host.isShown() ? this.results.get(host) : undefined;
-			return result ? [result] : [];
-		});
+		return this.shownPages(ruleId).flatMap((host) => this.results.get(host) ?? []);
 	}
 
 	imageMissing(glass: PageGlass): boolean {

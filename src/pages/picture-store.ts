@@ -1,8 +1,9 @@
 import type { PageGlass, PageScene } from '../settings/model';
 import { sheet } from './bake';
+import { framePicture, type Framing } from './framing';
 import { SCENES } from './scenes';
 
-export type PictureSource = { scene: PageScene; dark: boolean } | { url: string };
+export type PictureSource = { scene: PageScene; dark: boolean } | { url: string; framing: Framing };
 
 /** Loads and draws wallpapers at the size of a page. Keeps the last few, because a slider asks for the same one again and again. */
 
@@ -11,23 +12,21 @@ const KEPT_IMAGES = 2;
 /** After this time without a drawing their memory is given back. */
 const RELEASE_AFTER_MS = 15_000;
 
-function cropped(image: HTMLImageElement, width: number, height: number): HTMLCanvasElement {
-	const paint = sheet(width, height);
-	const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
-	const drawnWidth = image.naturalWidth * scale;
-	const drawnHeight = image.naturalHeight * scale;
-	paint.imageSmoothingQuality = 'high';
-	paint.drawImage(image, (width - drawnWidth) / 2, (height - drawnHeight) / 2, drawnWidth, drawnHeight);
-	return paint.canvas;
+/** Only what the drawing depends on, so that settings without a say in it do not ask for a new one. */
+export function framingOf({ fit, zoom, focusX, focusY, fill, fillColor }: PageGlass): Framing {
+	const beside = fit === 'contain' ? { fill, fillColor: fill === 'color' ? fillColor : null } : { fill: 'extend' as const, fillColor: null };
+	return { fit, zoom, focusX, focusY, ...beside };
 }
 
 export function pictureSource(glass: PageGlass, url: string | null, dark: boolean): PictureSource {
-	return glass.source === 'image' && url !== null ? { url } : { scene: glass.scene, dark };
+	return glass.source === 'image' && url !== null ? { url, framing: framingOf(glass) } : { scene: glass.scene, dark };
 }
 
 export class PictureStore {
 	private readonly sheets = new Map<string, HTMLCanvasElement>();
 	private readonly images = new Map<string, Promise<HTMLImageElement | null>>();
+	/** Files whose failure is in the console already. */
+	private readonly reported = new Set<string>();
 	private releaseTimer: number | null = null;
 
 	/** Resolves to null when an image cannot be shown. */
@@ -46,7 +45,7 @@ export class PictureStore {
 		} else {
 			const image = await this.load(source.url);
 			if (!image) return null;
-			drawn = cropped(image, width, height);
+			drawn = framePicture(image, width, height, source.framing);
 		}
 		this.keep(this.sheets, key, drawn, KEPT_SHEETS);
 		return drawn;
@@ -59,7 +58,8 @@ export class PictureStore {
 		this.images.clear();
 	}
 
-	private load(url: string): Promise<HTMLImageElement | null> {
+	/** The picture as it is in its file. Null when it cannot be shown. */
+	load(url: string): Promise<HTMLImageElement | null> {
 		const known = this.images.get(url);
 		if (known) return known;
 		const loading = this.decode(url);
@@ -80,10 +80,12 @@ export class PictureStore {
 			const probe = sheet(1, 1);
 			probe.drawImage(image, 0, 0, 1, 1);
 			probe.getImageData(0, 0, 1, 1);
-			// An SVG without a size of its own cannot be cropped to the page.
+			// Without a size there is no telling where on the page it would lie.
 			return image.naturalWidth > 0 && image.naturalHeight > 0 ? image : null;
 		} catch (error) {
-			console.warn('Glasspane: the page wallpaper could not be read', error);
+			// Every drawing tries again, and there are many while a slider is dragged.
+			if (!this.reported.has(url)) console.warn('Glasspane: the page wallpaper could not be read', error);
+			this.reported.add(url);
 			return null;
 		}
 	}

@@ -56,7 +56,7 @@ const DRAWN_VARS = [
 	'--gp-page-plate',
 	'--gp-page-turn',
 ] as const;
-const DRAWN_CLASSES = [READY_CLASS, FIRM_CLASS, ADAPTED_CLASS, LIGHT_TEXT_CLASS, CROSSED_CLASS] as const;
+const DRAWN_CLASSES = [FIRM_CLASS, ADAPTED_CLASS, LIGHT_TEXT_CLASS, CROSSED_CLASS] as const;
 export const PAGE_VARS = [...LAYOUT_VARS, ...DRAWN_VARS] as const;
 /**
  * How far the theme's text moves towards white in a dark theme, and towards black
@@ -87,7 +87,9 @@ const FIRST_DRAW_MS = 50;
 const SETTLE_MS = 180;
 /** Changes that come faster than this are part of one drag. */
 const DRAG_MS = 400;
-const DRAFT_DENSITY = 0.5;
+/** How sharp a draft is, and how sharp on a computer that takes longer than this for one. What is dragged should follow the pointer, and the sharp version comes when it rests. */
+const DRAFT_DENSITY = { usual: 0.5, slow: 0.36 } as const;
+const SLOW_DRAFT_MS = 32;
 /** A tab that stays in the background this long gives its pixels back. */
 const RELEASE_AFTER_MS = 5000;
 /** Beyond this the canvas costs more memory than its sharpness is worth. */
@@ -105,9 +107,10 @@ export class GlassPane {
 	private drawnDensity = 0;
 	/** The picture could not be read, so another one stands in for it. */
 	private incomplete = false;
-	/** What the last finished drawing found out about its picture, for the drafts that follow. */
-	private known: { subject: string; mood: Mood | null } | null = null;
+	private known: KnownMood | null = null;
 	private lastChange = 0;
+	/** One slow draft can have other reasons. Two in a row count. */
+	private slowDrafts = 0;
 	private timer: number | null = null;
 	private draftFrame: number | null = null;
 	private releaseTimer: number | null = null;
@@ -192,33 +195,15 @@ export class GlassPane {
 	}
 
 	/** Gives the page the colours that go with the drawing. They come and go together with it: text that suits the glass may not show at all on the plain background of the theme. */
-	private wear({ color, halo, haloLarge, plate, dark, text, heading, link, turn }: BakeResult, { glass, tone }: PaneLook): void {
-		this.host.setCssProps({
-			'--gp-page-text': rgbToHex(text),
-			'--gp-page-heading': rgbToHex(heading),
-			'--gp-page-link': rgbToHex(link),
-			'--gp-page-paper': rgbToHex(color),
-			'--gp-page-theme-text': rgbToHex(tone.text),
-			'--gp-page-theme-paper': rgbToHex(tone.background),
-			// No more strength than this picture asks for.
-			'--gp-page-halo': translucent(color, Math.min(1, halo)),
-			'--gp-page-halo-more': translucent(color, Math.max(0, halo - 1)),
-			'--gp-page-halo-large': translucent(color, Math.min(1, haloLarge)),
-			'--gp-page-halo-large-more': translucent(color, Math.max(0, haloLarge - 1)),
-			'--gp-page-plate': translucent(color, plate),
-			'--gp-page-turn': rgbToHex(turn),
-		});
-		const { classList } = this.host;
-		// The second eight layers cost time while the page scrolls, so they are there only for a wallpaper that needs them.
-		classList.toggle(FIRM_CLASS, halo > 1);
-		classList.toggle(ADAPTED_CLASS, glass.adaptText);
-		classList.toggle(LIGHT_TEXT_CLASS, dark);
-		classList.toggle(CROSSED_CLASS, dark !== tone.dark);
-		classList.add(READY_CLASS);
+	private wear(result: BakeResult, { glass, tone }: PaneLook): void {
+		this.host.setCssProps(drawnColors(result, tone));
+		const wanted = drawnClasses(result, tone, glass.adaptText);
+		for (const name of DRAWN_CLASSES) this.host.classList.toggle(name, wanted.includes(name));
+		this.host.classList.add(READY_CLASS);
 	}
 
 	private undress(): void {
-		this.host.classList.remove(...DRAWN_CLASSES);
+		this.host.classList.remove(READY_CLASS, ...DRAWN_CLASSES);
 		for (const name of DRAWN_VARS) this.host.style.removeProperty(name);
 		this.dress([], []);
 	}
@@ -277,7 +262,7 @@ export class GlassPane {
 		this.keepPixels();
 		const view = this.doc.defaultView ?? window;
 		const sharp = Math.min(view.devicePixelRatio, Math.sqrt(MAX_PIXELS / (width * height)));
-		const density = draft ? sharp * DRAFT_DENSITY : sharp;
+		const density = draft ? sharp * DRAFT_DENSITY[this.slowDrafts < 2 ? 'usual' : 'slow'] : sharp;
 		const { panels, capsules } = this.measure(look.glass);
 		const key = JSON.stringify([look, width, height, panels]);
 		// Drafts are dropped while an earlier drawing still loads its picture.
@@ -292,14 +277,14 @@ export class GlassPane {
 			const picture = wanted ?? (await this.pictures.get(look.fallback, ...size));
 			if (!picture || this.removed || turn !== this.latest) return;
 			const { glass, tone } = look;
-			// With a tint the strength of the veil has a say in whether text is light or dark.
-			const subject = JSON.stringify([wanted ? look.picture : look.fallback, glass.tint, glass.tint === null ? null : glass.opacity]);
+			const started = performance.now();
+			const subject = moodSubject(wanted ? look.picture : look.fallback, glass);
 			const result = bakeGlass(this.canvas, {
 				picture,
 				density,
 				panels,
 				rough: draft,
-				mood: draft && this.known?.subject === subject ? this.known.mood : null,
+				mood: draft ? recalled(this.known, subject) : null,
 				finish: {
 					blur: glass.blur,
 					veil: glass.opacity / 100,
@@ -314,6 +299,7 @@ export class GlassPane {
 				},
 			});
 			if (!draft) this.known = { subject, mood: result.mood };
+			else if (this.slowDrafts < 2) this.slowDrafts = performance.now() - started > SLOW_DRAFT_MS ? this.slowDrafts + 1 : 0;
 			this.wear(result, look);
 			this.dress(capsules, result.capsules);
 			this.drawnKey = key;
@@ -357,6 +343,53 @@ export class GlassPane {
 		}
 		return { panels, capsules };
 	}
+}
+
+/** What the last finished drawing found out about its picture, for the drafts that follow. */
+export interface KnownMood {
+	subject: string;
+	mood: Mood | null;
+}
+
+/** All that the mood of a page depends on. With a tint the strength of the veil has a say in whether text is light or dark. */
+export function moodSubject(picture: PictureSource, { tint, opacity }: Pick<PageGlass, 'tint' | 'opacity'>): string {
+	return JSON.stringify([picture, tint, tint === null ? null : opacity]);
+}
+
+/** What is known, as long as it is about the same thing. */
+export function recalled(known: KnownMood | null, subject: string): Mood | null {
+	return known?.subject === subject ? known.mood : null;
+}
+
+/** The colours of a drawing as styles.css wants them. */
+export function drawnColors({ color, halo, haloLarge, plate, text, heading, link, turn }: BakeResult, tone: Pick<PageTone, 'text' | 'background'>): Record<(typeof DRAWN_VARS)[number], string> {
+	return {
+		'--gp-page-text': rgbToHex(text),
+		'--gp-page-heading': rgbToHex(heading),
+		'--gp-page-link': rgbToHex(link),
+		'--gp-page-paper': rgbToHex(color),
+		'--gp-page-theme-text': rgbToHex(tone.text),
+		'--gp-page-theme-paper': rgbToHex(tone.background),
+		// No more strength than this picture asks for.
+		'--gp-page-halo': translucent(color, Math.min(1, halo)),
+		'--gp-page-halo-more': translucent(color, Math.max(0, halo - 1)),
+		'--gp-page-halo-large': translucent(color, Math.min(1, haloLarge)),
+		'--gp-page-halo-large-more': translucent(color, Math.max(0, haloLarge - 1)),
+		'--gp-page-plate': translucent(color, plate),
+		'--gp-page-turn': rgbToHex(turn),
+	};
+}
+
+/** And what it has to know besides. */
+export function drawnClasses({ dark, halo }: Pick<BakeResult, 'dark' | 'halo'>, tone: Pick<PageTone, 'dark'>, adapted: boolean): string[] {
+	const classes: Record<(typeof DRAWN_CLASSES)[number], boolean> = {
+		// The second eight layers cost time while the page scrolls, so they are there only for a wallpaper that needs them.
+		[FIRM_CLASS]: halo > 1,
+		[ADAPTED_CLASS]: adapted,
+		[LIGHT_TEXT_CLASS]: dark,
+		[CROSSED_CLASS]: dark !== tone.dark,
+	};
+	return DRAWN_CLASSES.filter((name) => classes[name]);
 }
 
 /** The theme's colour of text, or a stronger one where text carries a shadow. */

@@ -1,20 +1,43 @@
-import { ButtonComponent, FuzzySuggestModal, Modal, Setting, type App, type EventRef, type TFile, type TFolder } from 'obsidian';
+import { ButtonComponent, FuzzySuggestModal, Modal, Setting, type App, type EventRef, type TFile, type TFolder, type ValueComponent } from 'obsidian';
 import { t } from '../i18n';
 import type GlasspanePlugin from '../main';
+import { firstFocus, sizeOf, switchFocus, type Focus, type Size } from '../pages/framing';
 import { PAGE_STYLES, PAGE_STYLE_IDS, styleOf } from '../pages/page-styles';
 import { ruleFor } from '../pages/page-rules';
-import { LIMITS, PAGE_SCENES, type PageGlass, type PageRule, type PageScene, type Range } from '../settings/model';
+import { framingOf } from '../pages/picture-store';
+import { LIMITS, PAGE_FILLS, PAGE_FITS, PAGE_SCENES, defaultPageGlass, type PageFill, type PageFit, type PageGlass, type PageRule, type PageScene, type Range } from '../settings/model';
 import { isImage } from './images';
+import { PictureFramer } from './picture-framer';
 import { percent, pixels } from './rows';
 
 const IMAGE_OPTION = 'image';
-/** What the picker shows while the color comes from the wallpaper. */
-const NEUTRAL_TINT = '#808080';
+/** What a picker shows while the color comes from the wallpaper and is not known. */
+const NEUTRAL_COLOR = '#808080';
+/** The shape of a page while none is open that could tell. */
+const USUAL_PAGE = { width: 1200, height: 800 };
 
-type NumberKey = 'blur' | 'opacity' | 'refraction' | 'highlight' | 'shadow' | 'depth' | 'margin' | 'radius';
+type NumberKey = 'zoom' | 'blur' | 'opacity' | 'refraction' | 'highlight' | 'shadow' | 'depth' | 'margin' | 'radius';
 type ToggleKey = 'adaptText' | 'textShadow' | 'capsules' | 'cards';
+type ColorKey = 'tint' | 'fillColor';
 
-const SLIDERS: readonly { key: NumberKey; range: Range; format: (value: number) => string }[] = [
+/** What the view of the picture has found out about it, which takes a moment. */
+interface Findings {
+	image: string;
+	isReadable: boolean;
+	hint: string;
+	/** The color that the filling takes from it. */
+	color: string | null;
+	/** Where it lies before anyone has moved it. */
+	start: Focus | null;
+}
+
+interface SliderRow {
+	key: NumberKey;
+	range: Range;
+	format: (value: number) => string;
+}
+
+const SLIDERS: readonly SliderRow[] = [
 	{ key: 'opacity', range: LIMITS.opacity, format: percent },
 	{ key: 'blur', range: LIMITS.blur, format: pixels },
 	{ key: 'refraction', range: LIMITS.refraction, format: percent },
@@ -61,6 +84,12 @@ export class PageGlassModal extends Modal {
 	private readonly syncs: (() => void)[] = [];
 	private stopWatching: (() => void) | null = null;
 	private renamed: EventRef | null = null;
+	private framer: PictureFramer | null = null;
+	private found: Findings | null = null;
+	/** The image that was picked last, while it loads. */
+	private picked = '';
+	/** Where the picture lay in a way of showing when that was left, so that the two can be compared. */
+	private readonly left = new Map<PageFit, { image: string; focus: Focus }>();
 	private filling = false;
 	/** The rule as it was last seen. Its path changes when the note is renamed meanwhile. */
 	private rule: PageRule;
@@ -91,8 +120,9 @@ export class PageGlassModal extends Modal {
 		this.addTransparency();
 		this.addStyles();
 		this.addWallpaper();
+		this.addFraming();
 		for (const slider of SLIDERS) this.addSlider(slider);
-		this.addTint();
+		this.addColor('tint');
 		this.addToggle('adaptText');
 		this.addToggle('textShadow');
 		this.addToggle('capsules');
@@ -108,6 +138,8 @@ export class PageGlassModal extends Modal {
 	override onClose(): void {
 		this.stopWatching?.();
 		if (this.renamed) this.app.vault.offref(this.renamed);
+		this.framer?.remove();
+		this.framer = null;
 		if (this.isCopyOfFolder) this.plugin.removePageRule(this.rule.id);
 		this.syncs.length = 0;
 		this.contentEl.empty();
@@ -115,6 +147,8 @@ export class PageGlassModal extends Modal {
 
 	private change(values: Partial<PageGlass>): void {
 		this.isCopyOfFolder = false;
+		// A picture that is still loading does not take the place of what was chosen after it.
+		if ('source' in values) this.picked = '';
 		this.plugin.changePageGlass(this.rule.id, { ...this.glass, ...values });
 		this.sync();
 	}
@@ -133,6 +167,16 @@ export class PageGlassModal extends Modal {
 		this.filling = true;
 		for (const sync of this.syncs) sync();
 		this.filling = false;
+	}
+
+	/**
+	 * Keeps a control at the current value. Setting one makes the app measure it, which would slow down every step of a
+	 * drag. A list in a hidden row would be measured as nothing and stay that narrow, so it has to wait until it shows.
+	 */
+	private keepShown<T>(control: ValueComponent<T>, value: () => T, isShown = (): boolean => true): void {
+		this.syncs.push(() => {
+			if (isShown() && control.getValue() !== value()) control.setValue(value());
+		});
 	}
 
 	/** A change made by the user in one of the controls. */
@@ -179,10 +223,7 @@ export class PageGlassModal extends Modal {
 				else this.pickImage();
 			});
 			dropdown.selectEl.setAttribute('aria-label', t('pages.wallpaper'));
-			this.syncs.push(() => {
-				const { source, scene } = this.glass;
-				dropdown.setValue(source === 'image' ? IMAGE_OPTION : scene);
-			});
+			this.keepShown(dropdown, () => (this.glass.source === 'image' ? IMAGE_OPTION : this.glass.scene));
 		});
 		const row = new Setting(this.contentEl).setName(t('pages.image')).addButton((button) => {
 			button.setButtonText(t('pages.image.button')).onClick(() => this.pickImage());
@@ -190,19 +231,127 @@ export class PageGlassModal extends Modal {
 		this.syncs.push(() => {
 			const { glass } = this;
 			row.settingEl.toggle(glass.source === 'image');
-			row.setDesc(this.plugin.pages.imageMissing(glass) ? t('pages.image.missing', { path: glass.image }) : glass.image);
+			if (this.plugin.pages.imageMissing(glass)) row.setDesc(t('pages.image.missing', { path: glass.image }));
+			else row.setDesc(this.isUnreadable() ? t('pages.image.unreadable', { path: glass.image }) : glass.image);
 		});
+	}
+
+	/** True once the file was tried and is not an image that can be shown. */
+	private isUnreadable(): boolean {
+		return this.found?.image === this.glass.image && !this.found.isReadable;
 	}
 
 	private pickImage(): void {
 		const images = this.app.vault.getFiles().filter(isImage);
-		const picker = new VaultPicker(this.app, images, t('pages.pick.image'), (file) => this.change({ source: 'image', image: file.path }));
+		const picker = new VaultPicker(this.app, images, t('pages.pick.image'), (file) => void this.useImage(file.path));
 		// Closed without a choice, the list goes back to the wallpaper that is in use.
 		picker.setCloseCallback(() => this.sync());
 		picker.open();
 	}
 
-	private addSlider({ key, range, format }: (typeof SLIDERS)[number]): void {
+	/** Another picture starts anew. The part that was chosen of the last one says nothing about it. */
+	private async useImage(image: string): Promise<void> {
+		this.isCopyOfFolder = false;
+		this.picked = image;
+		if (image === this.glass.image) {
+			this.change({ source: 'image' });
+			return;
+		}
+		const picture = await this.plugin.pages.pictureOf({ ...this.glass, source: 'image', image });
+		// Another one may have been picked while the file was read.
+		if (this.picked !== image) return;
+		const { zoom, focusX, focusY } = defaultPageGlass();
+		this.change({ source: 'image', image, zoom, ...(picture ? firstFocus(sizeOf(picture), this.pageSize(), this.glass.fit) : { focusX, focusY }) });
+	}
+
+	private pageSize(): Size {
+		return this.plugin.pages.shownSize(this.rule.id) ?? USUAL_PAGE;
+	}
+
+	private useFit(fit: PageFit): void {
+		const { framer } = this;
+		const { image, focusX, focusY, fit: before } = this.glass;
+		const now = { focusX, focusY };
+		this.left.set(before, { image, focus: now });
+		const last = this.left.get(fit);
+		const [from, to] = [framer?.start(before) ?? now, framer?.start(fit) ?? now];
+		this.choose({ fit, ...switchFocus(now, from, to, last?.image === image ? last.focus : null) });
+	}
+
+	/** How a picture of the user's own lies on the page. The wallpapers of the plugin are drawn to fit. */
+	private addFraming(): void {
+		const hasFile = (): boolean => this.glass.source === 'image' && this.glass.image !== '' && !this.plugin.pages.imageMissing(this.glass);
+		const hasPicture = (): boolean => hasFile() && !this.isUnreadable();
+		const leavesRoom = (): boolean => hasPicture() && this.glass.fit === 'contain';
+		const fit = new Setting(this.contentEl).setName(t('pages.fit'));
+		this.syncs.push(() => {
+			fit.settingEl.toggle(hasPicture());
+			fit.setDesc(t(`pages.fit.${this.glass.fit}.desc`));
+		});
+		fit.addDropdown((dropdown) => {
+			for (const id of PAGE_FITS) dropdown.addOption(id, t(`pages.fit.${id}`));
+			dropdown.onChange((value) => this.useFit(value as PageFit));
+			dropdown.selectEl.setAttribute('aria-label', t('pages.fit'));
+			this.keepShown(dropdown, () => this.glass.fit, hasPicture);
+		});
+
+		/** A figure that was cut out. Nothing is filled in beside it but a color of the user's own. */
+		const isFigure = (): boolean => this.found?.image === this.glass.image && this.found.isReadable && this.found.color === null;
+		const fill = new Setting(this.contentEl).setName(t('pages.fill'));
+		this.syncs.push(() => {
+			fill.settingEl.toggle(leavesRoom());
+			fill.setDesc(isFigure() && this.glass.fill !== 'color' ? t('pages.fill.none') : '');
+		});
+		fill.addDropdown((dropdown) => {
+			for (const id of PAGE_FILLS) dropdown.addOption(id, t(`pages.fill.${id}`));
+			dropdown.onChange((value) => this.choose({ fill: value as PageFill }));
+			dropdown.selectEl.setAttribute('aria-label', t('pages.fill'));
+			this.keepShown(dropdown, () => this.glass.fill, leavesRoom);
+		});
+		const color = this.addColor('fillColor', () => this.found?.color ?? null);
+		this.syncs.push(() => {
+			color.settingEl.toggle(leavesRoom() && this.glass.fill === 'color');
+			if (isFigure() && this.glass.fillColor === null) color.setDesc(t('pages.fillColor.none'));
+		});
+
+		const area = new Setting(this.contentEl).addExtraButton((button) => {
+			const { zoom, focusX, focusY } = defaultPageGlass();
+			const start = (): Partial<PageGlass> => ({ zoom, ...(this.found?.start ?? { focusX, focusY }) });
+			button
+				.setIcon('rotate-ccw')
+				.setTooltip(t('pages.area.reset'))
+				.onClick(() => this.change(start()));
+			this.syncs.push(() => {
+				const wanted = start();
+				button.setDisabled(this.glass.zoom === wanted.zoom && this.glass.focusX === wanted.focusX && this.glass.focusY === wanted.focusY);
+			});
+		});
+		const view = this.contentEl.createDiv();
+		const framer = new PictureFramer(view, (focus) => this.choose(focus));
+		this.framer = framer;
+		this.syncs.push(() => {
+			area.settingEl.toggle(hasPicture());
+			area.setName(t(`pages.area.${this.glass.fit}`)).setDesc(this.found?.hint ?? t(`pages.area.${this.glass.fit}.desc`));
+			view.toggle(hasPicture());
+			if (hasFile()) void this.showPicture(framer);
+		});
+		const zoom = this.addSlider({ key: 'zoom', range: LIMITS.zoom, format: percent });
+		this.syncs.push(() => zoom.settingEl.toggle(hasPicture()));
+	}
+
+	private async showPicture(framer: PictureFramer): Promise<void> {
+		const { glass } = this;
+		const picture = await this.plugin.pages.pictureOf(glass);
+		// Something else may have been chosen while the file was read.
+		if (framer !== this.framer || this.glass.image !== glass.image) return;
+		if (picture) framer.show(picture, this.pageSize(), framingOf(this.glass));
+		const found: Findings = { image: glass.image, isReadable: picture !== null, hint: framer.hint(), color: framer.color(), start: framer.start(this.glass.fit) };
+		if (JSON.stringify(found) === JSON.stringify(this.found)) return;
+		this.found = found;
+		this.sync();
+	}
+
+	private addSlider({ key, range, format }: SliderRow): Setting {
 		const row = new Setting(this.contentEl).setName(t(`pages.${key}`));
 		row.addSlider((slider) => {
 			slider
@@ -211,38 +360,36 @@ export class PageGlassModal extends Modal {
 				.setDisplayFormat(format)
 				.onChange((value) => this.choose({ [key]: value }));
 			slider.sliderEl.setAttribute('aria-label', t(`pages.${key}`));
-			this.syncs.push(() => {
-				if (slider.getValue() !== this.glass[key]) slider.setValue(this.glass[key]);
-			});
+			this.keepShown(slider, () => this.glass[key]);
 		});
 		if (key === 'depth') row.setDesc(t('pages.depth.desc'));
-		if (key !== 'opacity') return;
+		if (key !== 'opacity') return row;
 		// Says so when the page shows a stronger veil than the slider asks for.
 		this.syncs.push(() => {
 			const shown = this.plugin.pages.shownOpacity(this.rule.id);
 			const raised = shown !== null && shown > this.glass.opacity;
 			row.setDesc(raised ? t('pages.opacity.raised', { value: shown }) : t('pages.opacity.desc'));
 		});
+		return row;
 	}
 
-	private addTint(): void {
-		const row = new Setting(this.contentEl).setName(t('pages.tint'));
+	/** A color of the user's own, or the one that the drawing finds by itself, which the picker shows where it is known. */
+	private addColor(key: ColorKey, found: () => string | null = () => null): Setting {
+		const row = new Setting(this.contentEl).setName(t(`pages.${key}`));
 		row.addColorPicker((picker) => {
-			picker.onChange((value) => this.choose({ tint: value }));
-			this.syncs.push(() => {
-				const color = this.glass.tint ?? NEUTRAL_TINT;
-				if (picker.getValue() !== color) picker.setValue(color);
-			});
+			picker.onChange((value) => this.choose({ [key]: value }));
+			this.keepShown(picker, () => this.glass[key] ?? found() ?? NEUTRAL_COLOR);
 		});
-		row.controlEl.querySelector('input')?.setAttribute('aria-label', t('pages.tint'));
+		row.controlEl.querySelector('input')?.setAttribute('aria-label', t(`pages.${key}`));
 		row.addExtraButton((button) => {
 			button
 				.setIcon('rotate-ccw')
-				.setTooltip(t('pages.tint.reset'))
-				.onClick(() => this.change({ tint: null }));
-			this.syncs.push(() => button.setDisabled(this.glass.tint === null));
+				.setTooltip(t(`pages.${key}.reset`))
+				.onClick(() => this.change({ [key]: null }));
+			this.syncs.push(() => button.setDisabled(this.glass[key] === null));
 		});
-		this.syncs.push(() => row.setDesc(t(this.glass.tint === null ? 'pages.tint.auto' : 'pages.tint.own')));
+		this.syncs.push(() => row.setDesc(t(this.glass[key] === null ? `pages.${key}.auto` : `pages.${key}.own`)));
+		return row;
 	}
 
 	private addToggle(key: ToggleKey): void {
@@ -252,9 +399,7 @@ export class PageGlassModal extends Modal {
 			.addToggle((toggle) => {
 				toggle.onChange((value) => this.choose({ [key]: value }));
 				toggle.toggleEl.querySelector('input')?.setAttribute('aria-label', t(`pages.${key}`));
-				this.syncs.push(() => {
-					if (toggle.getValue() !== this.glass[key]) toggle.setValue(this.glass[key]);
-				});
+				this.keepShown(toggle, () => this.glass[key]);
 			});
 	}
 

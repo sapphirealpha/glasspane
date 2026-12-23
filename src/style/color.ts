@@ -22,10 +22,19 @@ export function mix(top: Rgb, bottom: Rgb, amount: number): Rgb {
 	return { r: blend(top.r, bottom.r), g: blend(top.g, bottom.g), b: blend(top.b, bottom.b) };
 }
 
+/** Every colour of a wallpaper is asked about many times over, and a power takes long. Between two of these steps a straight line is less than one part in a million off. */
+const LINEAR_STEPS = 4;
+const LINEAR = Float64Array.from({ length: 255 * LINEAR_STEPS + 1 }, (_, step) => {
+	const value = step / LINEAR_STEPS / 255;
+	return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+});
+
 /** Light of a channel, 0 to 1, on a scale where twice the number is twice the light. */
 export function linear(channel: number): number {
-	const value = channel / 255;
-	return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+	const at = Math.min(255, Math.max(0, channel)) * LINEAR_STEPS;
+	const step = Math.trunc(at);
+	const from = LINEAR[step] ?? 0;
+	return from + ((LINEAR[step + 1] ?? 1) - from) * (at - step);
 }
 
 /**
@@ -93,11 +102,14 @@ export function luminance({ r, g, b }: Rgb): number {
 
 /** The contrast of many colours with one that stays the same, whose luminance is worked out only once. */
 export function contrastWith(fixed: Rgb): (color: Rgb) => number {
+	const against = contrastAgainst(fixed);
+	return (color) => against(luminance(color));
+}
+
+/** The same for the luminance of the other colour. */
+export function contrastAgainst(fixed: Rgb): (light: number) => number {
 	const own = luminance(fixed) + 0.05;
-	return (color) => {
-		const other = luminance(color) + 0.05;
-		return Math.max(own, other) / Math.min(own, other);
-	};
+	return (light) => (light + 0.05 > own ? (light + 0.05) / own : own / (light + 0.05));
 }
 
 export function contrast(a: Rgb, b: Rgb): number {
