@@ -516,6 +516,12 @@ body.glasspane .workspace-leaf-content.gp-page.gp-page-adapted {
 	--prompt-background: var(--background-primary);
 	--prompt-border-color: var(--background-modifier-border-hover);
 	--suggestion-background: var(--background-primary);
+	--setting-item-name-color: var(--text-normal);
+	--setting-group-heading-color: var(--text-normal);
+	--setting-items-background: var(--background-primary-alt);
+	--tooltip-background: var(--background-secondary);
+	--tooltip-color: var(--text-normal);
+	--background-modifier-message: var(--background-secondary);
 
 	/* The palette below all of these names. In a note only plugins take their colours straight from it. */
 	--color-base-00: var(--background-primary);
@@ -589,37 +595,56 @@ body.glasspane .gp-page > .view-content :is(.cm-line, .cm-html-embed) mark[style
 /* A marker in a colour of its own, from HTML or from a plugin, is a ground for letters. They are
    black on it, as they always are in the editor, because these colours are pale, and they go without
    the shadow, which would smear it. A mere hint of a colour is no ground: there everything stays as
-   it is beside it. */
+   it is beside it. Links and tags have rules of more weight for their shadow, and an id that nothing
+   has makes up for that. */
 body.glasspane .gp-page > .view-content mark:is([class], [style*='background']:not([style*='rgba('])) {
 	color: #000;
 }
 
 body.glasspane .gp-page > .view-content :is(mark[class], :is(mark, span, font)[style*='background']:not([style*='rgba('])),
-body.glasspane .gp-page > .view-content mark:is([class], [style*='background']:not([style*='rgba('])) :is(.internal-link, .external-link) {
+body.glasspane .gp-page > .view-content mark:is([class], [style*='background']:not([style*='rgba('])) :is(.internal-link, .external-link, .footnote-link, .tag, #gp-same-weight) {
 	text-shadow: none;
 }
 
-body.glasspane .gp-page > .view-content mark:is([class], [style*='background']:not([style*='rgba('])) :is(.internal-link, .external-link) {
+body.glasspane .gp-page > .view-content mark:is([class], [style*='background']:not([style*='rgba('])) :is(.internal-link, .external-link, .footnote-link, .tag, #gp-same-weight) {
 	color: inherit;
 }
 
-/* Letters in a colour that somebody has picked for the side of the theme. They keep their hue, but
-   get dark enough for pale glass, or light enough for deep glass. */
-body.glasspane .gp-page-crossed > .view-content font[color] {
+body.glasspane .gp-page-adapted > .view-content font[color] {
+	--gp-page-word: attr(color type(<color>), currentcolor);
+}
+
+/* Words that somebody has given a colour. They keep its hue, but get dark enough for pale glass, or
+   light enough for deep glass. On a ground of its own a word stays as it was chosen for that. Pale
+   glass shows through half-clear pens, though, and there the words need to be dark as well. Those of
+   Highlightr end in A6 and those of Editing Toolbar in 8C. A selector cannot tell that from a solid
+   colour that ends in the same two digits. */
+body.glasspane .gp-page-adapted:not(.gp-page-light-text) > .view-content font[color]:not([style*='background']:not([style*='rgba(']), :is(mark, span, font)[style*='background']:not([style*='rgba('], [style$='A6;' i], [style$='8C' i]) font) {
 	color: oklch(from attr(color type(<color>), currentcolor) min(l, 0.45) c h);
 }
 
-body.glasspane .gp-page-crossed.gp-page-light-text > .view-content font[color] {
-	color: oklch(from attr(color type(<color>), currentcolor) max(l, 0.82) c h);
+body.glasspane .gp-page-adapted.gp-page-light-text > .view-content font[color]:not([style*='background']:not([style*='rgba(']), mark[class] font, :is(mark, span, font)[style*='background']:not([style*='rgba(']) font) {
+	color: oklch(from attr(color type(<color>), currentcolor) max(l, 0.78) c h);
 }
 
-/* The counts under a change that the plugin Claudian proposes. */
+/* The ground can also lie inside the word. */
+body.glasspane .gp-page-adapted:not(.gp-page-light-text) > .view-content font[color] :is(span, font:not([color]))[style*='background']:not([style*='rgba('], [style$='A6;' i], [style$='8C' i]),
+body.glasspane .gp-page-adapted.gp-page-light-text > .view-content font[color] :is(span, font:not([color]))[style*='background']:not([style*='rgba(']) {
+	color: var(--gp-page-word);
+}
+
+/* The counts under a change that the plugin Claudian proposes, on a surface in the colour of the page. */
 body.glasspane .gp-page-crossed > .view-content [class*='diff-stat-del'] {
 	color: var(--text-error);
 }
 
 body.glasspane .gp-page-crossed > .view-content [class*='diff-stat-ins'] {
 	color: var(--text-success);
+}
+
+/* A command of the plugin Templater is code in a line of text, and gets the ground that code has there. */
+body.glasspane .gp-page > .view-content .templater-inline .cm-templater-command {
+	background-color: var(--code-background);
 }
 
 /* Some themes give formulas a colour of their own. */
@@ -945,20 +970,27 @@ body.glasspane .gp-page-halo :is(.pdf-container, .excalidraw-svg) {
 	text-shadow: none;
 }
 
-/* A line under the words would carry their shadow and turn into a bar, so it is a border. A line
-   through them cannot be one. These words do without the shadow and get a plate as icons do. */
+/* A line under the words would carry their shadow and turn into a bar, so it is a border, with a
+   line in the colour of the glass below it as in a table. A line through them cannot be one. These
+   words do without the shadow and get a plate as icons do. */
 body.glasspane .gp-page-halo > .view-content :is(u, ins) {
 	border-bottom: 1px solid currentcolor;
 	text-decoration: none;
+	box-shadow: 0 1px 0 var(--gp-page-plate, transparent);
 }
 
-body.glasspane .gp-page-halo > .view-content :is(del, s, .cm-strikethrough, [class*='diff-del']) {
+body.glasspane .gp-page-halo > .view-content :is(del, s, del *, s *, .cm-strikethrough, #gp-same-weight) {
 	text-shadow: none;
 }
 
 body.glasspane .gp-page-halo > .view-content :is(del, s, .cm-strikethrough) {
 	border-radius: 4px;
 	background-color: var(--gp-page-plate, transparent);
+}
+
+/* The lines that the plugin Claudian would delete have a red film and a red bar, which say enough. */
+body.glasspane .gp-page-halo > .view-content [class*='diff-del'] {
+	text-decoration: none;
 }
 
 /* Marks that live preview hides by making them see-through would still throw their shadow, and
@@ -1089,7 +1121,8 @@ body.glasspane.theme-dark .gp-page-cards:not(.gp-page-ready) .callout:not([data-
    card, well inside the round corners, and takes a second row where the page is narrow. The plate
    behind other icons may fall short on a small part of the wallpaper, and half of this bar can lie
    on that part, so it has the ground that form fields have. The plugin places it by its id, so an
-   id that nothing has lends these rules the same weight. */
+   id that nothing has lends these rules the same weight. The row with the buttons that do not fit
+   opens right below, wherever the bar ends. */
 body.glasspane .gp-page > .view-content :is([id='editingToolbarModalBar'], #gp-same-weight).top {
 	flex-wrap: wrap;
 	height: auto;
@@ -1099,6 +1132,7 @@ body.glasspane .gp-page > .view-content :is([id='editingToolbarModalBar'], #gp-s
 	border: 0;
 	border-radius: 18px;
 	background-color: color-mix(in srgb, var(--gp-page-paper) 50%, transparent);
+	anchor-name: --gp-toolbar;
 	box-shadow:
 		inset 0 0 0 1px rgb(255 255 255 / 50%),
 		inset 0 1px 0 rgb(255 255 255 / 70%),
@@ -1110,6 +1144,30 @@ body.glasspane .gp-page-deep > .view-content :is([id='editingToolbarModalBar'], 
 		inset 0 0 0 1px rgb(255 255 255 / 14%),
 		inset 0 1px 0 rgb(255 255 255 / 24%),
 		0 0 0 1px rgb(0 0 0 / 22%);
+}
+
+@supports (anchor-name: --gp-toolbar) {
+	body.glasspane .gp-page > .view-content :is([id='editingToolbarModalBar'], #gp-same-weight).top ~ [id='editingToolbarPopoverBar'] {
+		position-anchor: --gp-toolbar;
+		top: anchor(bottom);
+		margin-top: 4px;
+	}
+}
+
+/* Its ready-made looks colour the icons for a ground that this bar does not have here. */
+body.glasspane .gp-page > .view-content :is([id='editingToolbarModalBar'], #gp-same-weight).top[class*='CustomAesthetic'] > button > svg {
+	color: var(--text-normal);
+}
+
+/* One of its buttons has a word in the accent. A colour that the user has chosen for headings reads there
+   thanks to its shadow, which this bar does not have. */
+body.glasspane .gp-page-own-accent > .view-content :is([id='editingToolbarModalBar'], [id='editingToolbarPopoverBar']) {
+	--text-accent: var(--text-normal);
+}
+
+/* The arrow for the second row has a grey of its own, which is hardly seen on any glass. */
+body.glasspane .gp-page > .view-content :is([id='editingToolbarModalBar'], #gp-same-weight).top > .more-menu > button > svg path {
+	fill: var(--text-normal);
 }
 
 /* Its pointer for the format brush is made for the side of the theme. */
