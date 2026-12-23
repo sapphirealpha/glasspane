@@ -14,6 +14,13 @@ export interface Mood {
 	striking: Hue;
 }
 
+/** What the rest of a window has to know about the page that its wallpaper belongs to. */
+export interface Lead {
+	mood: Mood | null;
+	/** Its text is light. */
+	dark: boolean;
+}
+
 /** Radians, and OKLab chroma. */
 export interface Hue {
 	h: number;
@@ -41,6 +48,8 @@ const EVEN = Math.sqrt(1.05 * 0.05);
 const BALANCE = -0.1;
 /** As close to that as this neither side has much of an advantage, and the text takes the side of the theme. */
 const LEAN = 0.1;
+/** How far what lies beside a page goes along with that before it takes the other side. The parts of a window should not differ for nothing. */
+const ALONG = 0.25;
 /** One bin of the count of hues is ten degrees wide. */
 const HUES = 36;
 /** Below this chroma a colour is a grey, and its hue says nothing. */
@@ -113,6 +122,11 @@ function strikingHue(counted: readonly { weight: number; a: number; b: number; c
 /** Whether light text suits the picture. Where both do about equally well, the theme decides. */
 export function takesLightText({ brightness }: Mood, darkTheme: boolean): boolean {
 	return brightness < BALANCE + (darkTheme ? LEAN : -LEAN);
+}
+
+/** What lies beside a page has its hues, so that a window has one set of colours. Only light or dark is asked anew, because the wallpaper there can be of the other kind. */
+export function moodBeside(own: Mood, { mood, dark }: Lead): Mood {
+	return { ...(mood ?? own), brightness: own.brightness + (dark ? -ALONG : ALONG) };
 }
 
 /**

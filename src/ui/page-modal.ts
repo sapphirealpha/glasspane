@@ -19,7 +19,7 @@ const NEUTRAL_COLOR = '#808080';
 const USUAL_PAGE = { width: 1200, height: 800 };
 
 type NumberKey = 'zoom' | 'blur' | 'opacity' | 'refraction' | 'highlight' | 'shadow' | 'depth' | 'margin' | 'radius';
-type ToggleKey = 'adaptText' | 'textShadow' | 'capsules' | 'cards';
+type ToggleKey = 'sidebars' | 'adaptText' | 'textShadow' | 'capsules' | 'cards';
 type InkKey = 'textColor' | 'accentColor';
 type ColorKey = 'tint' | 'fillColor' | InkKey;
 
@@ -57,6 +57,9 @@ const SLIDERS: readonly SliderRow[] = [
 	{ key: 'margin', range: LIMITS.pageMargin, format: pixels },
 	{ key: 'radius', range: LIMITS.pageRadius, format: pixels },
 ];
+
+/** For a row of several buttons, which do not fit beside its name in every language. */
+const BUTTON_ROW = 'gp-button-row';
 
 /** Lets the user pick one file or folder of the vault. */
 export class VaultPicker<T extends TFile | TFolder> extends FuzzySuggestModal<T> {
@@ -131,6 +134,7 @@ export class PageGlassModal extends Modal {
 		this.addTransparency();
 		this.addUnseen();
 		this.addStyles();
+		this.addToggle('sidebars');
 		this.addWallpaper();
 		this.addFraming();
 		for (const slider of SLIDERS) this.addSlider(slider);
@@ -226,7 +230,7 @@ export class PageGlassModal extends Modal {
 	}
 
 	private addStyles(): void {
-		const row = new Setting(this.contentEl).setName(t('pages.style')).setDesc(t('pages.style.desc'));
+		const row = new Setting(this.contentEl).setClass(BUTTON_ROW).setName(t('pages.style')).setDesc(t('pages.style.desc'));
 		for (const id of PAGE_STYLE_IDS) {
 			const button = new ButtonComponent(row.controlEl).setButtonText(t(`pages.style.${id}`)).onClick(() => this.change(PAGE_STYLES[id]));
 			this.syncs.push(() => {
@@ -417,9 +421,9 @@ export class PageGlassModal extends Modal {
 
 	/** A color for text, or for headings and links. The picker shows the one that the text or the headings have, also when it was found automatically. */
 	private addInk(key: InkKey, part: 'text' | 'accent'): void {
-		const shown = (): { color: Rgb; reads: boolean } | null => {
+		const shown = (): { color: Rgb; reads: boolean; isFitted: boolean; isLight: boolean } | null => {
 			const { inks } = this.shown;
-			return inks && { color: part === 'text' ? inks.text : inks.heading, reads: inks.legible[part] };
+			return inks && { color: part === 'text' ? inks.text : inks.heading, reads: inks.legible[part], isFitted: inks.sides?.fitted[part] ?? false, isLight: inks.deep };
 		};
 		const row = this.addColor(key, () => {
 			const inks = shown();
@@ -428,7 +432,9 @@ export class PageGlassModal extends Modal {
 		this.syncs.push(() => {
 			const { glass } = this;
 			if (glass[key] !== null) {
-				if (shown()?.reads === false) row.setDesc(t(glass.textShadow ? 'pages.ink.faint' : 'pages.ink.plain'));
+				const ink = shown();
+				if (ink?.reads === false) row.setDesc(t(glass.textShadow ? 'pages.ink.faint' : 'pages.ink.plain'));
+				else if (ink?.isFitted) row.setDesc(t(ink.isLight ? 'pages.ink.lighter' : 'pages.ink.darker'));
 			} else if (!glass.adaptText && glass.textColor === null) row.setDesc(t('pages.ink.theme'));
 		});
 	}
@@ -446,6 +452,7 @@ export class PageGlassModal extends Modal {
 
 	private addActions(): void {
 		const row = new Setting(this.contentEl)
+			.setClass(BUTTON_ROW)
 			.addButton((button) => {
 				button
 					.setButtonText(t('pages.done'))

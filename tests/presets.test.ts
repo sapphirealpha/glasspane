@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { en } from '../src/i18n/en';
-import { zhTw } from '../src/i18n/zh-tw';
+import { LANGUAGES } from '../src/i18n';
 import { isRisky } from '../src/safety/risk';
 import { REGION_IDS, VISIBILITY_TARGETS, defaultLook } from '../src/settings/model';
 import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS } from '../src/settings/presets';
@@ -92,7 +91,7 @@ void test('looks appear as designed, without help from the readability guard', (
 });
 
 void test('every look has a name and a description in every language', () => {
-	const tables: Record<string, Partial<Record<string, string>>> = { en, zhTw };
+	const tables = Object.fromEntries<Partial<Record<string, string>>>(LANGUAGES);
 	for (const [language, table] of Object.entries(tables)) {
 		for (const id of BUILTIN_LOOK_IDS) {
 			for (const key of [`look.${id}`, `look.${id}.desc`]) assert.ok(table[key]?.trim(), `${language} lacks ${key}`);

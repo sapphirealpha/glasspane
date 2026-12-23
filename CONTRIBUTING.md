@@ -45,7 +45,7 @@ The Obsidian community directory reviews every plugin, and some of these rules c
 - Only `src/native/window-material.ts` touches Electron. Do not use other undocumented APIs.
 - Everything that comes from a file, an import or sync passes through `src/settings/sanitize.ts`.
 - `src/style/compile.ts` stays a pure function without access to the page, so that it can be tested.
-- Text for users goes through `src/i18n`, in every language. The type check reports missing keys.
+- Text for users goes through `src/i18n`, in every language. The type check reports missing keys, and the tests look for lost placeholders and for texts that call a page by another name than its title. For a new language, copy `en.ts` to a file named after the code that Obsidian has for it, translate the texts and add it to `LANGUAGES` in `index.ts`.
 - A change that could lock someone out of the interface has to count as risky in `src/safety/risk.ts`.
 - No new dependencies without a good reason, and no comments that switch off a lint rule.
 

@@ -178,7 +178,7 @@ export interface PageGlass {
 	depth: number;
 	/** Text is light or dark as the wallpaper calls for, and has its colors. Otherwise it has those of the theme. */
 	adaptText: boolean;
-	/** Used as it is. Null leaves the choice to the wallpaper or the theme. */
+	/** With `adaptText` it gets lighter or darker where it could not be read. Null leaves the choice to the wallpaper or the theme. */
 	textColor: OptionalColor;
 	/** The same for headings and links. */
 	accentColor: OptionalColor;
@@ -191,6 +191,8 @@ export interface PageGlass {
 	capsules: boolean;
 	/** Callouts look like cards that lie on the glass. */
 	cards: boolean;
+	/** The wallpaper fills the main window, and what lies around the notes has glass as well. */
+	sidebars: boolean;
 }
 
 export const PAGE_RULE_KINDS = ['note', 'folder'] as const;
@@ -300,6 +302,7 @@ export function defaultPageGlass(): PageGlass {
 		radius: 30,
 		capsules: true,
 		cards: true,
+		sidebars: false,
 	};
 }
 

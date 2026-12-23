@@ -1,7 +1,9 @@
 import type { PageGlass } from '../settings/model';
 import { BLACK, WHITE, hexToRgb, mix, rgbToHex, type Rgb } from '../style/color';
-import { bakeGlass, type BakeJob, type BakeResult, type CapsuleInk, type GlassFinish, type GlassPanel } from './bake';
-import type { PictureSource, PictureStore } from './picture-store';
+import type { BakeJob, BakeResult, CapsuleInk, Dress, GlassFinish, GlassPanel } from './bake';
+import type { Box } from './framing';
+import type { Lead } from './palette';
+import type { PictureSource } from './picture-store';
 
 /** What the page around the glass looks like. */
 export interface PageTone {
@@ -28,6 +30,14 @@ export interface PaneLook {
 export const PAGE_CLASS = 'gp-page';
 export const READY_CLASS = 'gp-page-ready';
 export const OPTION_CLASSES = { capsules: 'gp-page-capsules', cards: 'gp-page-cards', textShadow: 'gp-page-halo' } as const;
+/** What stands on a capsule. */
+export const CAPSULE_CLASS = 'gp-page-capsule';
+/** The wallpaper of a page fills the window, on the element that holds everything in it. */
+export const WINDOW_CLASS = 'gp-page-window';
+/** A part of the window with glass that is no note, such as a sidebar or the bar of tabs. */
+export const PART_CLASS = 'gp-page-part';
+/** What a sidebar shows. It has the colours of a page, and lies on the glass of the sidebar. */
+export const SIDE_CLASS = 'gp-page-side';
 /** A capsule that shows the other ink. */
 export const TURNED_CLASS = 'gp-page-turned';
 /** The colours of the text come from the wallpaper. */
@@ -43,7 +53,7 @@ export const FIRM_CLASS = 'gp-page-firm';
 /** Headings and links have a colour of the user's own, and with it a shadow of their own. */
 export const OWN_ACCENT_CLASS = 'gp-page-own-accent';
 /** What the layout needs, and it has it before the first drawing. */
-const LAYOUT_VARS = ['--gp-page-margin', '--gp-page-radius'] as const;
+export const LAYOUT_VARS = ['--gp-page-margin', '--gp-page-radius'] as const;
 /** What the drawing finds out. Without it a page has the theme's text on the theme's background. */
 const DRAWN_VARS = [
 	'--gp-page-text',
@@ -63,8 +73,10 @@ const DRAWN_VARS = [
 ] as const;
 /** What a capsule has for itself: the shadow of its title, and the ink of one that has turned. */
 const CAPSULE_VARS = ['--gp-page-halo', '--gp-page-turn'] as const;
+/** Where the canvas of a part of the window lies. */
+const PLACE_VARS = ['--gp-page-x', '--gp-page-y', '--gp-page-width', '--gp-page-height'] as const;
 const DRAWN_CLASSES = [FIRM_CLASS, ADAPTED_CLASS, LIGHT_TEXT_CLASS, DEEP_CLASS, CROSSED_CLASS, OWN_ACCENT_CLASS] as const;
-export const PAGE_VARS = [...LAYOUT_VARS, ...DRAWN_VARS, ...CAPSULE_VARS] as const;
+export const PAGE_VARS = [...LAYOUT_VARS, ...DRAWN_VARS, ...CAPSULE_VARS, ...PLACE_VARS] as const;
 /**
  * How far the theme's text moves towards white in a dark theme, and towards black
  * in a light one, where it has a shadow. Text on a picture reads by its distance
@@ -84,295 +96,135 @@ const INK_PUSH = { dark: 0.5, light: 0.65 } as const;
 export const HALO_COVER = { text: [0.65, 0.88], heading: [0.78, 0.95] } as const satisfies GlassFinish['halo'];
 /** How much larger the wallpaper looks through the main panel at full depth. */
 const DEEPEST_ZOOM = 0.05;
-
-/** Header parts that get a capsule each. */
-const CAPSULES = ['.view-header-nav-buttons', '.view-header-title-container', '.view-actions'] as const;
-
-/** A note that just opened gets its title a moment later, and the capsule around it has to fit. */
-const FIRST_DRAW_MS = 50;
-/** Wait this long after the last change before drawing at full sharpness. */
-const SETTLE_MS = 180;
-/** Changes that come faster than this are part of one drag. */
-const DRAG_MS = 400;
-/** How sharp a draft is, and how sharp on a computer that takes longer than this for one. What is dragged should follow the pointer, and the sharp version comes when it rests. */
-const DRAFT_DENSITY = { usual: 0.5, slow: 0.36 } as const;
-const SLOW_DRAFT_MS = 32;
-/** A tab that stays in the background this long gives its pixels back. */
+/** A pane that stays out of sight this long gives its pixels back. */
 const RELEASE_AFTER_MS = 5000;
-/** Beyond this the canvas costs more memory than its sharpness is worth. */
-const MAX_PIXELS = 9_000_000;
 
-/** The glass behind one open note: a canvas under the content, and a few classes for the layout. */
-export class GlassPane {
-	private readonly doc: Document;
-	private readonly backdrop: HTMLElement;
-	private readonly canvas: HTMLCanvasElement;
-	private readonly observer: ResizeObserver;
-	private look: PaneLook | null = null;
+/** Where a pane lies on the wallpaper, and what glass there is on it, all in CSS px from the corner of the wallpaper. */
+export interface PaneLayout {
+	area: Box;
+	panels: GlassPanel[];
+	/** What stands on each of the small panels, in their order. */
+	capsules: HTMLElement[][];
+}
+
+/** A large panel, for a page or for a sidebar. */
+export function panelOn(box: Box, { refraction, depth }: PageGlass, radius: number): GlassPanel {
+	return { ...box, radius, bezel: 14 + refraction * 0.2, thickness: refraction * 0.66, zoom: 1 + (depth / 100) * DEEPEST_ZOOM, capsule: false };
+}
+
+/** A small one, round at both ends. Its glass is half as thick. */
+export function capsuleOn(box: Box, glass: PageGlass): GlassPanel {
+	const { bezel, thickness, zoom } = panelOn(box, glass, 0);
+	return { ...box, radius: Math.min(box.width, box.height) / 2, bezel: bezel * 0.5, thickness: thickness * 0.5, zoom: 1 + (zoom - 1) * 0.5, capsule: true };
+}
+
+/** One part of the window with glass behind it: a canvas, and a few classes and colours for what lies on the glass. What is drawn there, and when, is up to a `GlassPicture`. */
+export abstract class GlassPane {
+	abstract readonly canvas: HTMLCanvasElement;
 	/** What the canvas shows, apart from its density. */
-	private drawnKey = '';
-	private drawnDensity = 0;
-	/** The picture could not be read, so another one stands in for it. */
-	private incomplete = false;
-	private known: Known | null = null;
-	private lastChange = 0;
-	/** One slow draft can have other reasons. Two in a row count. */
-	private slowDrafts = 0;
-	private timer: number | null = null;
-	private draftFrame: number | null = null;
-	private releaseTimer: number | null = null;
-	private drawing = 0;
+	drawnKey = '';
+	drawnDensity = 0;
+	/** What the last finished drawing has found out. */
+	known: Known | null = null;
+	/** All of it, and the look that it is about. */
+	settled: { look: PaneLook; dress: Dress } | null = null;
+	/** The same for the panes beside it. */
+	lead: Lead | null = null;
+	/** Called when the canvas has lost its content. */
+	onLost: (() => void) | null = null;
+	/** It lies over the others, and its shadow ends with its own canvas. They need not be drawn again when it gets wider. */
+	readonly floats: boolean = false;
+	/** The classes that go with the last drawing. */
+	protected drawn: readonly string[] = [];
 	/** Capsules that carry a class or a colour from the last drawing. */
 	private readonly dressed = new Set<HTMLElement>();
-	/** Number of the newest drawing. Older ones that still wait for a picture give way to it. */
-	private latest = 0;
-	private removed = false;
+	private releaseTimer: number | null = null;
 
-	constructor(
-		readonly host: HTMLElement,
-		private readonly pictures: PictureStore,
-		private readonly onDrawn: (result: BakeResult) => void,
-	) {
-		this.doc = host.ownerDocument;
-		this.backdrop = host.createDiv({ cls: 'gp-page-backdrop', attr: { 'aria-hidden': 'true' } });
-		this.canvas = this.backdrop.createEl('canvas');
-		host.classList.add(PAGE_CLASS);
-		const view = this.doc.defaultView ?? window;
-		// The observer belongs to the pane's own window, whose layout it reports.
-		this.observer = new view.ResizeObserver(() => this.changed());
-		// In device pixels, so that moving to a screen with another scale counts as a change.
-		this.observer.observe(host, { box: 'device-pixel-content-box' });
-		this.canvas.addEventListener('contextrestored', () => {
-			this.drawnKey = '';
-			this.changed();
-		});
-		for (const part of this.parts()) this.observer.observe(part);
-	}
+	constructor(readonly host: HTMLElement) {}
 
-	/** False once the note was dragged to another window, which needs a new pane. */
-	get isUsable(): boolean {
-		return this.host.ownerDocument === this.doc && this.backdrop.parentElement === this.host;
-	}
+	/** False once it can no longer be drawn, for example because its host was moved to another window. */
+	abstract get isUsable(): boolean;
 
-	update(look: PaneLook): void {
-		if (JSON.stringify(look) === JSON.stringify(this.look)) return;
-		this.look = look;
-		const { glass } = look;
-		this.host.setCssProps({ '--gp-page-margin': `${glass.margin}px`, '--gp-page-radius': `${glass.radius}px` });
-		for (const [option, name] of Object.entries(OPTION_CLASSES)) this.host.classList.toggle(name, glass[option as keyof typeof OPTION_CLASSES]);
-		this.changed();
-	}
+	/** What the layout needs, also before the first drawing. */
+	abstract prepare(glass: PageGlass): void;
 
-	remove(): void {
-		this.removed = true;
-		this.dropTimer();
-		this.dropDraft();
-		this.keepPixels();
-		this.observer.disconnect();
-		this.backdrop.remove();
-		this.host.classList.remove(PAGE_CLASS, ...Object.values(OPTION_CLASSES));
-		for (const name of LAYOUT_VARS) this.host.style.removeProperty(name);
-		this.undress();
-		// Frees the pixels now instead of whenever the element is collected.
-		this.clearCanvas();
-	}
+	/** Everything whose size has a say in where the glass lies. */
+	abstract watched(): Element[];
 
-	private clearCanvas(): void {
-		this.canvas.width = 0;
-		this.canvas.height = 0;
-	}
+	/** The glass follows the real layout, so themes may give everything any size they like. Null for a pane that cannot be seen. */
+	abstract measure(glass: PageGlass, origin: Pick<Box, 'x' | 'y'>): PaneLayout | null;
 
-	private dropTimer(): void {
-		if (this.timer !== null) window.clearTimeout(this.timer);
-		this.timer = null;
-	}
-
-	private drawIn(delay: number): void {
-		this.timer = window.setTimeout(() => {
-			this.timer = null;
-			void this.draw(false);
-		}, delay);
-	}
-
-	private dropDraft(): void {
-		if (this.draftFrame !== null) window.cancelAnimationFrame(this.draftFrame);
-		this.draftFrame = null;
-	}
-
-	private keepPixels(): void {
-		if (this.releaseTimer !== null) window.clearTimeout(this.releaseTimer);
-		this.releaseTimer = null;
-	}
-
-	private releaseSoon(): void {
-		this.releaseTimer ??= window.setTimeout(() => {
-			this.releaseTimer = null;
-			this.drawnKey = '';
-			this.undress();
-			this.clearCanvas();
-		}, RELEASE_AFTER_MS);
-	}
-
-	/** Gives the page the colours that go with the drawing. They come and go together with it: text that suits the glass may not show at all on the plain background of the theme. */
-	private wear(result: BakeResult, { glass, tone }: PaneLook): void {
+	/** Gives the pane the colours that go with the drawing. They come and go together with it: text that suits the glass may not show at all on the plain background of the theme. */
+	wear(result: BakeResult, { glass, tone }: PaneLook, { capsules }: PaneLayout): void {
+		this.lead = { mood: result.mood, dark: result.deep };
+		this.drawn = [READY_CLASS, ...drawnClasses(result, tone, glass)];
 		this.host.setCssProps(drawnColors(result, tone));
-		const wanted = drawnClasses(result, tone, glass);
-		for (const name of DRAWN_CLASSES) this.host.classList.toggle(name, wanted.includes(name));
+		for (const name of DRAWN_CLASSES) this.host.classList.toggle(name, this.drawn.includes(name));
 		this.host.classList.add(READY_CLASS);
+		this.dress(capsules, result.capsules);
 	}
 
-	private undress(): void {
+	undress(): void {
+		this.drawn = [];
 		this.host.classList.remove(READY_CLASS, ...DRAWN_CLASSES);
 		for (const name of DRAWN_VARS) this.host.style.removeProperty(name);
 		this.dress([], []);
 	}
 
+	remove(): void {
+		this.keepPixels();
+		this.undress();
+		// Frees the pixels now instead of whenever the element is collected.
+		this.clearCanvas();
+	}
+
+	keepPixels(): void {
+		if (this.releaseTimer !== null) window.clearTimeout(this.releaseTimer);
+		this.releaseTimer = null;
+	}
+
+	releaseSoon(): void {
+		this.releaseTimer ??= window.setTimeout(() => {
+			this.releaseTimer = null;
+			this.undress();
+			this.clearCanvas();
+		}, RELEASE_AFTER_MS);
+	}
+
+	private clearCanvas(): void {
+		this.drawnKey = '';
+		this.canvas.width = 0;
+		this.canvas.height = 0;
+	}
+
 	/** Gives every capsule the ink that the drawing chose for it, and takes it from those that are capsules no longer. */
-	private dress(capsules: readonly HTMLElement[], inks: readonly CapsuleInk[]): void {
-		for (const capsule of this.dressed) {
-			if (capsules.includes(capsule)) continue;
-			capsule.classList.remove(TURNED_CLASS);
-			for (const name of CAPSULE_VARS) capsule.style.removeProperty(name);
-			this.dressed.delete(capsule);
+	private dress(capsules: readonly (readonly HTMLElement[])[], inks: readonly CapsuleInk[]): void {
+		const standing = new Set(capsules.flat());
+		for (const element of this.dressed) {
+			if (standing.has(element)) continue;
+			element.classList.remove(CAPSULE_CLASS, TURNED_CLASS);
+			for (const name of CAPSULE_VARS) element.style.removeProperty(name);
+			this.dressed.delete(element);
 		}
-		capsules.forEach((capsule, index) => {
+		capsules.forEach((elements, index) => {
 			const ink = inks[index];
 			if (!ink) return;
-			capsule.classList.toggle(TURNED_CLASS, ink.turned);
-			// The title of a capsule has a shadow of its own strength, in the colour of its own glass.
-			capsule.setCssProps({ '--gp-page-halo': translucent(ink.color, ink.halo), '--gp-page-turn': rgbToHex(ink.ink) });
-			this.dressed.add(capsule);
+			for (const element of elements) {
+				element.classList.add(CAPSULE_CLASS);
+				element.classList.toggle(TURNED_CLASS, ink.turned);
+				// What stands on a capsule has a shadow of its own strength, in the colour of its own glass.
+				element.setCssProps({ '--gp-page-halo': translucent(ink.color, ink.halo), '--gp-page-turn': rgbToHex(ink.ink) });
+				this.dressed.add(element);
+			}
 		});
 	}
+}
 
-	private parts(): HTMLElement[] {
-		return ['.view-content', ...CAPSULES].flatMap((selector) => Array.from(this.host.querySelectorAll<HTMLElement>(selector)).slice(0, 1));
-	}
-
-	/** Draws a rough version at once while something is being dragged, and the sharp one when it rests. */
-	private changed(): void {
-		if (this.removed || !this.look) return;
-		const now = performance.now();
-		const isFirst = this.drawnKey === '';
-		// A change while the button is down is the beginning of a drag. What a click does comes after it is released.
-		const isHeld = activeDocument.documentElement.matches(':active');
-		const dragging = !isFirst && (isHeld || now - this.lastChange < DRAG_MS);
-		this.lastChange = now;
-		// A page that opens while something slides into place still gets its glass at once. What changes after that is drawn like a drag.
-		if (isFirst && this.timer !== null) return;
-		this.dropTimer();
-		if (!dragging) {
-			this.drawIn(isFirst ? FIRST_DRAW_MS : 0);
-			return;
-		}
-		this.drawIn(SETTLE_MS);
-		// Not in this call: it can come from the observer, which must not touch what it measures.
-		this.draftFrame ??= window.requestAnimationFrame(() => {
-			this.draftFrame = null;
-			void this.draw(true);
-		});
-	}
-
-	private async draw(draft: boolean): Promise<void> {
-		const { look } = this;
-		if (!look || this.removed) return;
-		if (!draft) this.dropDraft();
-		const { width, height } = this.host.getBoundingClientRect();
-		// Tabs in the background have no size. The observer reports back when they are shown.
-		if (width < 1 || height < 1) {
-			this.releaseSoon();
-			return;
-		}
-		this.keepPixels();
-		const view = this.doc.defaultView ?? window;
-		const sharp = Math.min(view.devicePixelRatio, Math.sqrt(MAX_PIXELS / (width * height)));
-		const density = draft ? sharp * DRAFT_DENSITY[this.slowDrafts < 2 ? 'usual' : 'slow'] : sharp;
-		const { panels, capsules } = this.measure(look.glass);
-		// Folded down to nothing, a page keeps its last picture and with it the colours that go with that.
-		if (panels.length === 0) return;
-		const key = JSON.stringify([look, width, height, panels]);
-		// Drafts are dropped while an earlier drawing still loads its picture.
-		if (draft && this.drawing > 0) return;
-		const turn = ++this.latest;
-		if (key === this.drawnKey && this.drawnDensity >= density && !this.incomplete) return;
-
-		this.drawing += 1;
-		try {
-			const size = [Math.max(1, Math.round(width * density)), Math.max(1, Math.round(height * density))] as const;
-			const wanted = await this.pictures.get(look.picture, ...size);
-			const picture = wanted ?? (await this.pictures.get(look.fallback, ...size));
-			if (!picture || this.removed || turn !== this.latest) return;
-			const { glass, tone } = look;
-			const started = performance.now();
-			const subject = moodSubject(wanted ? look.picture : look.fallback, glass);
-			const chosen = sidesSubject(glass);
-			const result = bakeGlass(this.canvas, {
-				picture,
-				density,
-				panels,
-				rough: draft,
-				...(draft ? recalled(this.known, subject, chosen) : {}),
-				finish: {
-					blur: glass.blur,
-					veil: glass.opacity / 100,
-					tint: glass.tint === null ? null : hexToRgb(glass.tint),
-					highlight: glass.highlight / 100,
-					shadow: glass.shadow / 100,
-					depth: glass.depth / 100,
-					halo: glass.textShadow ? HALO_COVER : null,
-					adapt: glass.adaptText,
-					own: { text: glass.textColor === null ? null : hexToRgb(glass.textColor), accent: glass.accentColor === null ? null : hexToRgb(glass.accentColor) },
-					...tone,
-					text: inkOf(look),
-				},
-			});
-			if (!draft) this.known = { subject, chosen, mood: result.mood, sides: result.sides };
-			else if (this.slowDrafts < 2) this.slowDrafts = performance.now() - started > SLOW_DRAFT_MS ? this.slowDrafts + 1 : 0;
-			this.wear(result, look);
-			this.dress(capsules, result.capsules);
-			this.drawnKey = key;
-			this.drawnDensity = density;
-			this.incomplete = wanted === null;
-			this.onDrawn(result);
-		} catch (error) {
-			console.error('Glasspane: the page glass could not be drawn', error);
-		} finally {
-			this.drawing -= 1;
-		}
-	}
-
-	/** The glass follows the real layout, so themes may give the header any size they like. */
-	private measure(glass: PageGlass): { panels: GlassPanel[]; capsules: HTMLElement[] } {
-		const origin = this.host.getBoundingClientRect();
-		const bezel = 14 + glass.refraction * 0.2;
-		const thickness = glass.refraction * 0.66;
-		const zoom = (glass.depth / 100) * DEEPEST_ZOOM;
-		/** Null for what cannot be seen. That is also how other plugins and themes hide the header: they pull it up beyond the page, or fold it down to nothing around parts that keep their size. */
-		const boxOf = (element: Element | null): Pick<GlassPanel, 'x' | 'y' | 'width' | 'height'> | null => {
-			const box = element?.getBoundingClientRect();
-			if (!box || box.width < 1 || box.height < 1 || box.bottom <= origin.y) return null;
-			return { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height };
-		};
-		const content = boxOf(this.host.querySelector('.view-content'));
-		if (!content) return { panels: [], capsules: [] };
-		const page = { radius: glass.radius, bezel, thickness, zoom: 1 + zoom, capsule: false };
-		const header = boxOf(this.host.querySelector('.view-header'));
-		if (!glass.capsules) {
-			const top = header ? Math.min(header.y, content.y) : content.y;
-			return { panels: [{ ...content, ...page, y: top, height: content.y + content.height - top }], capsules: [] };
-		}
-		const panels: GlassPanel[] = [{ ...content, ...page }];
-		const capsules: HTMLElement[] = [];
-		if (!header) return { panels, capsules };
-		for (const selector of CAPSULES) {
-			const element = this.host.querySelector<HTMLElement>(selector);
-			const box = boxOf(element);
-			if (!element || !box) continue;
-			panels.push({ ...box, radius: box.height / 2, bezel: bezel * 0.5, thickness: thickness * 0.5, zoom: 1 + zoom * 0.5, capsule: true });
-			capsules.push(element);
-		}
-		return { panels, capsules };
-	}
+/** The box of an element, or null for one that cannot be seen. That is also how other plugins and themes hide the header of a note: they pull it up beyond the page, or fold it down to nothing around parts that keep their size. */
+export function boxOf(element: Element | null, origin: Pick<Box, 'x' | 'y'>): Box | null {
+	const box = element?.getBoundingClientRect();
+	if (!box || box.width < 1 || box.height < 1 || box.bottom <= origin.y) return null;
+	return { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height };
 }
 
 /** What the last finished drawing found out about its picture, for the drafts that follow. */
@@ -388,9 +240,9 @@ export function moodSubject(picture: PictureSource, { tint, opacity }: Pick<Page
 	return JSON.stringify([picture, tint, tint === null ? null : opacity]);
 }
 
-/** The user's own colors and the wallpaper. Nothing that is dragged has a say in the sides, neither the place of the picture nor the strength or the tint of the veil, as long as the glass does not turn. */
-export function sidesSubject({ source, scene, image, textColor, accentColor }: Pick<PageGlass, 'source' | 'scene' | 'image' | 'textColor' | 'accentColor'>): string {
-	return JSON.stringify([source, source === 'scene' ? scene : image, textColor, accentColor]);
+/** The user's own colors, whether they are used exactly, and the wallpaper. Nothing that is dragged has a say in the sides, neither the place of the picture nor the strength or the tint of the veil, as long as the glass does not turn. */
+export function sidesSubject({ source, scene, image, adaptText, textColor, accentColor }: Pick<PageGlass, 'source' | 'scene' | 'image' | 'adaptText' | 'textColor' | 'accentColor'>): string {
+	return JSON.stringify([source, source === 'scene' ? scene : image, adaptText, textColor, accentColor]);
 }
 
 /** What is known, as long as it is about the same thing. */
@@ -399,7 +251,7 @@ export function recalled(known: Known | null, subject: string, chosen: string): 
 }
 
 /** The colours of a drawing as styles.css wants them. */
-export function drawnColors({ color, halo, haloLarge, haloLink, accentShade, plate, text, heading, link }: BakeResult, tone: Pick<PageTone, 'text' | 'background'>): Record<(typeof DRAWN_VARS)[number], string> {
+export function drawnColors({ color, halo, haloLarge, haloLink, accentShade, plate, text, heading, link }: Omit<BakeResult, 'dress'>, tone: Pick<PageTone, 'text' | 'background'>): Record<(typeof DRAWN_VARS)[number], string> {
 	return {
 		'--gp-page-text': rgbToHex(text),
 		'--gp-page-heading': rgbToHex(heading),
@@ -436,6 +288,25 @@ export function drawnClasses(
 		[OWN_ACCENT_CLASS]: accentColor !== null,
 	};
 	return DRAWN_CLASSES.filter((name) => classes[name]);
+}
+
+/** The look of a pane as the drawing wants it. */
+export function finishOf(look: PaneLook): GlassFinish {
+	const { glass, tone } = look;
+	const own = (color: string | null): Rgb | null => (color === null ? null : hexToRgb(color));
+	return {
+		blur: glass.blur,
+		veil: glass.opacity / 100,
+		tint: own(glass.tint),
+		highlight: glass.highlight / 100,
+		shadow: glass.shadow / 100,
+		depth: glass.depth / 100,
+		halo: glass.textShadow ? HALO_COVER : null,
+		adapt: glass.adaptText,
+		own: { text: own(glass.textColor), accent: own(glass.accentColor), exact: !glass.adaptText },
+		...tone,
+		text: inkOf(look),
+	};
 }
 
 /** The theme's colour of text, or a stronger one where text carries a shadow. */

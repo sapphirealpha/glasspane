@@ -217,6 +217,7 @@ export function sanitizePageGlass(value: unknown): PageGlass {
 		radius: clampNumber(raw.radius, LIMITS.pageRadius, base.radius),
 		capsules: bool(raw.capsules, base.capsules),
 		cards: bool(raw.cards, base.cards),
+		sidebars: bool(raw.sidebars, base.sidebars),
 	};
 }
 

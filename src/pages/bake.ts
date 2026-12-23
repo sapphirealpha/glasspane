@@ -1,6 +1,6 @@
-import { BLACK, WHITE, contrast, contrastAgainst, contrastWith, linear, luminance, mix, rgbToHex, type Rgb } from '../style/color';
+import { BLACK, WHITE, contrast, contrastAgainst, contrastWith, linear, luminance, mix, oklchToRgb, rgbToHex, rgbToOklch, type Rgb } from '../style/color';
 import { LIGHT, bendTable, edgeAt, glint, smoothstep, type LensShape } from './lens';
-import { inksFor, moodOf, takesLightText, type Mood } from './palette';
+import { inksFor, moodBeside, moodOf, takesLightText, type Lead, type Mood } from './palette';
 
 /**
  * Draws a wallpaper with glass panels lying on it into one canvas. Nothing here
@@ -39,8 +39,8 @@ export interface GlassFinish {
 	halo: { readonly text: LayerCover; readonly heading: LayerCover } | null;
 	/** The colours of the text and of the glass come from the wallpaper or the tint, and so does the choice between light and dark text. Otherwise the theme has the say. */
 	adapt: boolean;
-	/** Colours that the user has chosen for the text, and for headings and links. They are used as they are. */
-	own?: { readonly text: Rgb | null; readonly accent: Rgb | null };
+	/** Colours that the user has chosen for the text, and for headings and links. */
+	own?: OwnColors;
 	/** The theme has light text on a dark background. */
 	dark: boolean;
 	/** Text on the glass must reach `ratio`. */
@@ -57,6 +57,13 @@ export interface GlassFinish {
 	spared: number;
 }
 
+export interface OwnColors {
+	readonly text: Rgb | null;
+	readonly accent: Rgb | null;
+	/** They are used as they were chosen, and an outline makes them read. Otherwise they keep their hue, and get lighter or darker as far as they have to. */
+	readonly exact: boolean;
+}
+
 export interface BakeJob {
 	/** The wallpaper in canvas pixels, already cropped to the page. */
 	picture: HTMLCanvasElement;
@@ -70,6 +77,21 @@ export interface BakeJob {
 	mood?: Mood | null;
 	/** The same for the colours of the user's own. Close to the limit, the outline around them would go back and forth between dark and pale while a slider moves. */
 	sides?: OwnSides | null;
+	/** Panels on the rest of the same wallpaper, of which only the shadow can reach into this part of it. */
+	beside?: readonly GlassPanel[];
+	/** The page that this part lies beside. */
+	lead?: Lead | null;
+	/** What the last drawing of the same look came to. While only the size of something is dragged, there is no need to ask again, and the colours stay what they are. */
+	dress?: Dress | null;
+}
+
+/** All that a drawing has to find out about its picture before it can begin. */
+export interface Dress extends Pick<PageDress, 'finish' | 'needs' | 'page'> {
+	deep: boolean;
+	mood: Mood | null;
+	sides: OwnSides | null;
+	/** One for every capsule. */
+	inks: readonly CapsuleVeil[];
 }
 
 /** Whether the user's own colours count as light, with a dark shadow around them. */
@@ -78,6 +100,8 @@ export interface OwnSides {
 	accent: boolean;
 	/** Whether the glass was deep. With a tint it can turn while its veil gets stronger, and then the colours have to choose anew. */
 	glass: boolean;
+	/** Which of them had to get lighter or darker to be read. */
+	fitted: Readonly<Record<keyof Legible, boolean>>;
 }
 
 export interface CapsuleInk {
@@ -123,6 +147,8 @@ export interface BakeResult {
 	sides: OwnSides | null;
 	/** One for every capsule, in the order of the panels. */
 	capsules: CapsuleInk[];
+	/** For the next one. */
+	dress: Dress;
 }
 
 /**
@@ -162,6 +188,8 @@ const GLOW_OFFSET = 0.3;
 const TEXT_INSET = 10;
 /** The relief has no fine detail, so it is drawn at half the size and stretched. Its shadows cost a quarter that way. */
 const RELIEF_SCALE = 0.5;
+/** Pixels per CSS pixel where shadows are drawn by themselves. */
+const SHADOW_SCALE = 0.35;
 /** Strength of the shadow of the text, in twentieths of one set of layers. Below the first it would not show as a shadow at all. */
 const HALO_STEPS = 20;
 const SOFTEST_HALO = 4;
@@ -182,6 +210,8 @@ const TURN_GAIN = 0.15;
 const TINT_STEPS = 32;
 /** A colour of the user's own can be one that hardly reads on anything. It asks for no more than this part of the contrast that it has on the colour of its shadow, or the shadow would have to hide the picture completely. */
 const OWN_PART = 0.75;
+/** How far in lightness, from 0 to 1, a colour of the user's own has to be from the shadow of the glass to stay as it is, and how far it goes when it has to change. Just far enough would look dull, and need a heavy shadow. */
+const OWN_DISTANCE = { least: 0.36, goal: 0.47 } as const;
 /** With this much contrast it keeps the shadow that goes with the glass, also where the other one would give it more. A little more than large text needs, because some of the picture shows through the strongest shadow. */
 const OWN_SIDE = 3.3;
 /** On glass without a shadow of the text the veil alone carries the text, and a tint may take this much more of it than the picture's own colour needs. With any less, hardly a hint of the tint would be left. */
@@ -214,6 +244,11 @@ export function soften(source: HTMLCanvasElement, blur: number, vivid: number): 
 	const width = Math.max(1, Math.round(source.width * scale));
 	const height = Math.max(1, Math.round(source.height * scale));
 	const radius = blur * scale;
+	if (radius === 0 && vivid === 1) {
+		const copy = sheet(width, height);
+		copy.drawImage(source, 0, 0);
+		return copy;
+	}
 	const margin = Math.ceil(radius * 3) + 1;
 	const padded = sheet(width + margin * 2, height + margin * 2);
 	padded.imageSmoothingQuality = 'high';
@@ -812,17 +847,27 @@ function usualDress(behind: Behind, finish: GlassFinish, mood: Mood | null): Pag
 /**
  * The colours of a page, and `usual`, which is the same page without those that the user
  * has chosen. Such a colour is used as it is, and the glass stays what it is without it,
- * so that the choice of a colour never covers more of the wallpaper. It can be light on a
- * bright picture, or dark on a dark one. What makes it read there is its shadow. `deep`
+ * so that the choice of a colour never covers more of the wallpaper. As it was chosen, it
+ * can be light on a bright picture, or dark on a dark one. What makes it read there is a
+ * shadow of the other kind, which looks like a sticker. So it is used as it is only where
+ * the user has asked for that. Otherwise it goes along with the glass (`fitting`). `deep`
  * says whether the glass shows more of the dark end of the scale. A draft gives the
  * colours the `known` sides as long as the glass has not turned, whatever that costs them
  * for a moment.
  */
 export function dressPage(behind: Behind, finish: GlassFinish, mood: Mood | null, known: OwnSides | null = null): PageDress & { usual: PageDress; deep: boolean; sides: OwnSides | null } {
 	const usual = usualDress(behind, finish, finish.adapt ? mood : null);
-	const { text = null, accent = null } = finish.own ?? {};
+	const own = finish.own ?? { text: null, accent: null, exact: false };
 	const { dark } = usual.needs;
-	if (!text && !accent) return { ...usual, usual, deep: dark, sides: null };
+	if (!own.text && !own.accent) return { ...usual, usual, deep: dark, sides: null };
+	const kept = known?.glass === dark ? known : null;
+	const reading = finish.ratio || LARGE_RATIO;
+	const asked = (part: keyof Legible, least: number): Rgb | null => {
+		const color = own[part];
+		return color && !own.exact ? fitting(behind, usual, color, least, kept?.fitted[part]) : color;
+	};
+	const [text, accent] = [asked('text', reading), asked('accent', Math.max(LARGE_RATIO, reading * LINK_SHARE))];
+	const fitted = { text: text !== own.text, accent: accent !== own.accent };
 	const inks = mood && { light: adapted(mood, finish.tint, true), dark: adapted(mood, finish.tint, false) };
 	/** The colour of a shadow around light or around dark text. On the side of the page's own text it is that of its glass. */
 	const shadeAround = (light: boolean): Rgb => {
@@ -838,7 +883,7 @@ export function dressPage(behind: Behind, finish: GlassFinish, mood: Mood | null
 	 * the middle of the scale would otherwise get a black outline on a bright picture.
 	 */
 	const isLight = (ink: Rgb): boolean => {
-		if (contrast(ink, shadeAround(deep)) >= OWN_SIDE) return deep;
+		if (!own.exact || contrast(ink, shadeAround(deep)) >= OWN_SIDE) return deep;
 		return contrast(ink, shadeAround(true)) > contrast(ink, shadeAround(false));
 	};
 	/** The page with each of the two colours as light text or as dark. */
@@ -846,19 +891,18 @@ export function dressPage(behind: Behind, finish: GlassFinish, mood: Mood | null
 		let { needs } = usual;
 		if (text) {
 			const paper = shadeAround(light);
-			const { accent: own } = (inks ?? { light: needs, dark: needs })[light ? 'light' : 'dark'];
-			needs = { ...needs, dark: light, text, background: paper, paper, accent: own, ...underText(reliefFor(usual.finish), { depth: finish.depth, dark: light }), glass: usual.page };
+			const { accent: suited } = (inks ?? { light: needs, dark: needs })[light ? 'light' : 'dark'];
+			needs = { ...needs, dark: light, text, background: paper, paper, accent: suited, ...underText(reliefFor(usual.finish), { depth: finish.depth, dark: light }), glass: usual.page };
 		}
 		if (accent) needs = { ...needs, ownAccent: { color: accent, shade: shadeAround(lightAccent) } };
-		return { needs, page: veilFor(behind, needs), sides: { text: light, accent: lightAccent, glass: dark } };
+		return { needs, page: veilFor(behind, needs), sides: { text: light, accent: lightAccent, glass: dark, fitted } };
 	};
-	const kept = known?.glass === dark ? known : null;
 	const { text: light, accent: lightAccent } = kept ?? { text: text ? isLight(text) : dark, accent: accent ? isLight(accent) : dark };
 	let worn = wearing(light, lightAccent);
 	/** Whether a colour that is lost in its shadow could do better in the other one. */
 	const isLostIn = (ink: Rgb | null, side: boolean, reads: boolean): boolean => ink !== null && !reads && contrast(ink, shadeAround(!side)) > contrast(ink, shadeAround(side));
 	const [turnText, turnAccent] = [isLostIn(text, light, worn.page.legible.text), isLostIn(accent, lightAccent, worn.page.legible.accent)];
-	if (finish.halo && !kept && (turnText || turnAccent)) {
+	if (finish.halo && own.exact && !kept && (turnText || turnAccent)) {
 		const turned = wearing(light !== turnText, lightAccent !== turnAccent);
 		const [helpsText, helpsAccent] = [turnText && turned.page.legible.text, turnAccent && turned.page.legible.accent];
 		worn = helpsText === turnText && helpsAccent === turnAccent ? turned : wearing(light !== helpsText, lightAccent !== helpsAccent);
@@ -867,6 +911,30 @@ export function dressPage(behind: Behind, finish: GlassFinish, mood: Mood | null
 	// Without a shadow nothing helps a text that does not read, and headings that follow it would be lost as well. What lies on their colour, like the tick in a box, goes with them.
 	if (!finish.halo && !accent && !page.legible.text) Object.assign(page, { heading: usual.page.heading, link: usual.page.link, accentShade: usual.page.accentShade });
 	return { finish: usual.finish, needs, page, usual, deep, sides };
+}
+
+/**
+ * A colour of the user's own as this glass can do with it. One that reads in the shadow
+ * of the glass, which is hardly seen, stays as it is. Any other keeps its hue, and gets
+ * light or dark enough to read well, but no more than the text of the page is. Where it is
+ * `known` which of the two it was, it stays that while something is dragged.
+ */
+function fitting(behind: Behind, { needs, page }: PageDress, asked: Rgb, least: number, known?: boolean): Rgb {
+	const { lift, dim, halo, ratio, dark } = needs;
+	const { l, c, h } = rgbToOklch(asked);
+	const [end, shade] = [rgbToOklch(needs.text).l, rgbToOklch(page.natural).l];
+	if (known === false || (dark ? l >= end : l <= end)) return asked;
+	// Without a guard no shadow gets its second eight layers.
+	const cover = haloCover(halo?.text, ratio === 0 ? 1 : STRONGEST_HALO / HALO_STEPS);
+	const light = lightBehindText(page.color, page.strength, { lift, dim, cover, shade: page.natural }, page.relief);
+	const everywhere = asker(behind, needs.spared, needs.eased);
+	const reads = (ink: Rgb, distance: number): boolean => {
+		if (Math.abs(rgbToOklch(ink).l - shade) < distance || contrast(ink, page.natural) < least) return false;
+		const against = contrastAgainst(ink);
+		// Without a shadow the glass alone has to do.
+		return everywhere((picture) => against(light(picture)), halo ? Math.min(least, LARGE_RATIO) : least);
+	};
+	return known === undefined && reads(asked, OWN_DISTANCE.least) ? asked : closestOn((share) => oklchToRgb({ l: l + (end - l) * share, c, h }), (ink) => reads(ink, OWN_DISTANCE.goal));
 }
 
 /** Moves a color towards the theme's background until text can be read on it. */
@@ -897,14 +965,18 @@ function tintLimit(needs: Pick<VeilNeeds, 'halo' | 'veil'>, needed: number): num
 
 /** The shade closest to the colour that was asked for that passes, on the way to `limit`, which is black or white. */
 function closestTint(asked: Rgb, limit: Rgb, passes: (color: Rgb) => boolean): Rgb {
-	if (passes(asked)) return asked;
+	return passes(asked) ? asked : closestOn((share) => mix(limit, asked, share), passes);
+}
+
+/** The first color that passes on a way from 0, where none does, to 1. */
+function closestOn(way: (share: number) => Rgb, passes: (color: Rgb) => boolean): Rgb {
 	let [fails, works] = [0, TINT_STEPS];
 	while (works - fails > 1) {
 		const middle = Math.floor((fails + works) / 2);
-		if (passes(mix(limit, asked, middle / TINT_STEPS))) works = middle;
+		if (passes(way(middle / TINT_STEPS))) works = middle;
 		else fails = middle;
 	}
-	return mix(limit, asked, works / TINT_STEPS);
+	return way(works / TINT_STEPS);
 }
 
 function trace(path: CanvasPath, shape: LensShape, inset: number, density: number): void {
@@ -953,34 +1025,22 @@ export function bakeGlass(target: HTMLCanvasElement, job: BakeJob): BakeResult {
 	result.drawImage(job.picture, 0, 0);
 	const light = result.getImageData(0, 0, width, height);
 	const [pages, capsules] = [panels.filter(({ capsule }) => !capsule), panels.filter(({ capsule }) => capsule)];
-	// A layout without a page of its own is judged by all that there is.
-	const main = pages.length > 0 ? pages : panels;
-	// From the picture without its blur, so that no slider of the glass can change the answer. Only where the glass has
-	// a tint do veil and blur have a say. A colour of the user's own for the text asks for it too, whoever has the say in
-	// the glass: headings and links take theirs from it.
-	const { adapt, tint, veil, blur } = job.finish;
-	const mood = adapt || job.finish.own?.text ? (job.mood ?? moodOf(light, boxesOf(main.map((panel) => withMargin(panel, height / density)), density), tint && { tint, strength: veil })) : null;
+	const { blur } = job.finish;
 	const vivid = vividFor(blur);
 	const soft = soften(result.canvas, blur * density, vivid);
 	const sharp = 1 - smoothstep(0, SOFT_FROM, blur);
 	const blurred = sharp < 1 ? soft.getImageData(0, 0, soft.canvas.width, soft.canvas.height) : null;
 	// Without blur the middle of a panel shows the picture as it is.
 	const through = blurred ?? light;
-	const [perX, perY] = [(through.width / width) * density, (through.height / height) * density];
-	// The pixels of a draft are half as wide as the squares or more, and taking them one by one is several times as fast.
-	// It sees fine lines a little too well for it, the more so the sharper the screen, until the finished drawing comes.
-	const behind = (shapes: readonly GlassPanel[]): Behind => coloursBehind(through, boxesOf(shapes, perX, perY), rough ? 1 : PROBE_CELL * perX);
-	const { finish, needs, page, usual, deep, sides } = dressPage(behind(main), job.finish, mood, job.sides);
-	const behindEach = capsules.map((capsule) => behind([capsule]));
-	const plain = capsuleVeils(behindEach, usual.needs, usual.page);
-	const inks = needs.glass ? capsulesInOwn(behindEach, plain, needs) : plain;
+	const dress = job.dress?.inks.length === capsules.length ? job.dress : dressFor(job, light, through);
+	const { finish, needs, page, deep, mood, sides, inks } = dress;
 	const veilOf = (panel: GlassPanel): Veil => inks[capsules.indexOf(panel)] ?? page;
 	const relief = sheet(Math.ceil(width * RELIEF_SCALE), Math.ceil(height * RELIEF_SCALE));
 	const kept = reliefFor(finish, page.relief);
 	// A capsule is too thin for any of this: its relief would be two pixels of noise along its edge.
 	for (const panel of pages) paintRelief(relief, panel, density * RELIEF_SCALE, finish.depth, kept);
 
-	if (finish.shadow > 0) for (const panel of panels) paintShadow(result, panel, density, finish);
+	if (finish.shadow > 0) for (const panel of [...(job.beside ?? []), ...panels]) paintShadow(result, panel, density, finish);
 	const shaded = finish.shadow > 0 ? result.getImageData(0, 0, width, height) : light;
 	for (const panel of panels) paintBody(result, soft.canvas, relief.canvas, panel, density, veilOf(panel), rough);
 	const lying = relief.getImageData(0, 0, relief.canvas.width, relief.canvas.height);
@@ -1007,15 +1067,58 @@ export function bakeGlass(target: HTMLCanvasElement, job: BakeJob): BakeResult {
 		mood,
 		sides,
 		capsules: inks.map(({ turned, ink, natural, halo }) => ({ turned, ink, color: natural, halo })),
+		dress,
 	};
 }
 
-/** Leaves a black shape where the panel goes, which the body covers. The further the picture lies behind the glass, the further the shadow falls. */
-function paintShadow(paint: CanvasRenderingContext2D, panel: GlassPanel, density: number, { shadow, depth }: GlassFinish): void {
-	const drop = Math.min(16, panel.height * 0.1) * (0.75 + 0.85 * depth);
+/** Looks at the picture behind the panels, as it is (`light`) and as it shows through the glass, and works out all the colours. */
+function dressFor(job: BakeJob, light: ImageData, through: ImageData): Dress {
+	const { density, panels, rough, lead } = job;
+	const { width, height } = light;
+	const [pages, capsules] = [panels.filter(({ capsule }) => !capsule), panels.filter(({ capsule }) => capsule)];
+	// A layout without a page of its own is judged by all that there is.
+	const main = pages.length > 0 ? pages : panels;
+	// From the picture without its blur, so that no slider of the glass can change the answer. Only where the glass has
+	// a tint do veil and blur have a say. A colour of the user's own for the text asks for it too, whoever has the say in
+	// the glass: headings and links take theirs from it.
+	const { adapt, tint, veil } = job.finish;
+	const own = adapt || job.finish.own?.text ? (job.mood ?? moodOf(light, boxesOf(main.map((panel) => withMargin(panel, height / density)), density), tint && { tint, strength: veil })) : null;
+	const mood = own && lead?.mood ? moodBeside(own, lead) : own;
+	const [perX, perY] = [(through.width / width) * density, (through.height / height) * density];
+	// The pixels of a draft are half as wide as the squares or more, and taking them one by one is several times as fast.
+	// It sees fine lines a little too well for it, the more so the sharper the screen, until the finished drawing comes.
+	const behind = (shapes: readonly GlassPanel[]): Behind => coloursBehind(through, boxesOf(shapes, perX, perY), rough ? 1 : PROBE_CELL * perX);
+	const { finish, needs, page, usual, deep, sides } = dressPage(behind(main), adapt && lead ? { ...job.finish, dark: lead.dark } : job.finish, mood, job.sides);
+	const behindEach = capsules.map((capsule) => behind([capsule]));
+	const plain = capsuleVeils(behindEach, usual.needs, usual.page);
+	return { finish, needs, page, deep, mood: own, sides, inks: needs.glass ? capsulesInOwn(behindEach, plain, needs) : plain };
+}
+
+/** The wide shadow of a panel: how far it falls, and how soft it is, px. The further the picture lies behind the glass, the more of both. */
+function wideShadow({ height }: Pick<LensShape, 'height'>, depth: number): { drop: number; blur: number } {
+	return { drop: Math.min(16, height * 0.1) * (0.75 + 0.85 * depth), blur: Math.min(60, height * 0.35) * (0.85 + 0.5 * depth) };
+}
+
+/** How far around a panel its shadow can be seen, px. */
+export function shadowReach(panel: Pick<LensShape, 'height'>, { shadow, depth }: Pick<GlassFinish, 'shadow' | 'depth'>): number {
+	const { drop, blur } = wideShadow(panel, depth);
+	return shadow > 0 ? drop + blur : 0;
+}
+
+/** Draws nothing but the shadows of panels, for wallpaper that lies between two parts of a window. They are so soft that a sheet of few pixels will do. */
+export function paintShadows(target: HTMLCanvasElement, { width, height }: Pick<LensShape, 'width' | 'height'>, panels: readonly GlassPanel[], finish: Pick<GlassFinish, 'shadow' | 'depth'>): void {
+	target.width = Math.max(1, Math.round(width * SHADOW_SCALE));
+	target.height = Math.max(1, Math.round(height * SHADOW_SCALE));
+	const paint = target.getContext('2d');
+	if (paint && finish.shadow > 0) for (const panel of panels) paintShadow(paint, panel, SHADOW_SCALE, finish);
+}
+
+/** Leaves a black shape where the panel goes, which the body covers. */
+function paintShadow(paint: CanvasRenderingContext2D, panel: GlassPanel, density: number, { shadow, depth }: Pick<GlassFinish, 'shadow' | 'depth'>): void {
+	const { drop, blur } = wideShadow(panel, depth);
 	paint.save();
 	paint.shadowColor = `rgb(0 0 0 / ${shadow * 30}%)`;
-	paint.shadowBlur = Math.min(60, panel.height * 0.35) * (0.85 + 0.5 * depth) * density;
+	paint.shadowBlur = blur * density;
 	paint.shadowOffsetX = drop * 0.6 * depth * density;
 	paint.shadowOffsetY = drop * density;
 	paint.fillStyle = '#000';

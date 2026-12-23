@@ -64,7 +64,7 @@ Electron comes with the Obsidian installer, and updates inside the app do not re
 - **Looks.** Nine ready-made looks for the window, up to 50 of your own, and import and export as JSON. An export leaves out the path of your wallpaper image. Page glass is not part of a look.
 - **Readability guard.** Raises the opacity of a region or the veil of a page when text would get too little contrast against what shines through.
 - **Performance.** A light level without live blur, used on battery power by default. This choice stays on the device and is not synced.
-- **Languages.** English and Traditional Chinese, following the language of Obsidian.
+- **Languages.** English, Traditional and Simplified Chinese, Japanese, Korean, German, French and Spanish, following the language of Obsidian. In any other language the plugin speaks English. The six from Simplified Chinese on were translated by an AI and checked by another, with the words that Obsidian itself uses, but not by native speakers yet: corrections are welcome.
 
 ## Install
 

@@ -33,6 +33,8 @@ const context = await esbuild.context({
 		...builtinModules,
 	],
 	format: 'cjs',
+	// Written out in escapes, texts in Chinese, Japanese and Korean would take twice the room.
+	charset: 'utf8',
 	target: 'es2022',
 	logLevel: 'info',
 	sourcemap: prod ? false : 'inline',

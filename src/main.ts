@@ -21,6 +21,7 @@ import {
 } from './settings/model';
 import { withPath } from './settings/path';
 import { sanitizeData, sanitizeDevicePrefs, sanitizeLook, sanitizePageGlass } from './settings/sanitize';
+import { ICON, lendIcon } from './ui/icon';
 import { LookPicker } from './ui/look-picker';
 import { addPageGlassItems, ruleKindOf } from './ui/page-menu';
 import { PageGlassModal } from './ui/page-modal';
@@ -84,6 +85,12 @@ export default class GlasspanePlugin extends Plugin {
 		this.registerEvent(
 			this.app.vault.on('rename', (file, oldPath) => this.replacePages(followRename(this.data.pages, oldPath, file.path))),
 		);
+		this.register(lendIcon());
+		this.addRibbonIcon(ICON, t('command.pageGlass'), () => {
+			const note = this.currentNote();
+			if (note) this.editPageGlass('note', note.path);
+			else new Notice(t('pages.noNote'));
+		});
 		this.settingTab = new GlasspaneSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
 		this.addCommands();
@@ -301,11 +308,12 @@ export default class GlasspanePlugin extends Plugin {
 		}
 	}
 
-	/** The note in use. A pane beside it can be the active one, for example when a plugin opens its own there at the start. */
+	/** The note in use, if it can have glass. A pane beside it can be the active one, for example when a plugin opens its own there at the start. */
 	private currentNote(): TFile | null {
 		const { workspace } = this.app;
 		const view = workspace.getActiveViewOfType(MarkdownView) ?? workspace.getMostRecentLeaf()?.view;
-		return view instanceof MarkdownView ? view.file : null;
+		const file = view instanceof MarkdownView ? view.file : null;
+		return file && ruleKindOf(file) === 'note' ? file : null;
 	}
 
 	private addCommands(): void {
@@ -314,11 +322,11 @@ export default class GlasspanePlugin extends Plugin {
 		this.addCommand({
 			id: 'page-glass',
 			name: t('command.pageGlass'),
+			icon: ICON,
 			checkCallback: (checking) => {
-				const file = this.currentNote();
-				if (!file || ruleKindOf(file) !== 'note') return false;
-				if (!checking) this.editPageGlass('note', file.path);
-				return true;
+				const note = this.currentNote();
+				if (!checking && note) this.editPageGlass('note', note.path);
+				return note !== null;
 			},
 		});
 		this.addCommand({ id: 'choose-look', name: t('command.choose'), callback: () => new LookPicker(this.app, this).open() });

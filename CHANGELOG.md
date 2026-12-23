@@ -24,4 +24,4 @@ First version.
 - A readability guard that raises the opacity when text would lose contrast.
 - Ways back from a look that went wrong: a 15 second trial for risky changes, a pause after two unfinished starts, commands and command line handlers.
 - A light performance level, also used on battery power.
-- English and Traditional Chinese.
+- English, Traditional and Simplified Chinese, Japanese, Korean, German, French and Spanish.

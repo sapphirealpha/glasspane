@@ -3,6 +3,7 @@ import { t } from '../i18n';
 import type GlasspanePlugin from '../main';
 import { SettingsContext } from './context';
 import { glassPage, wallpaperPage } from './glass-pages';
+import { ICON } from './icon';
 import { looksPage } from './looks-page';
 import { pagesPage } from './pages-page';
 import { regionsPage } from './regions-page';
@@ -11,6 +12,7 @@ import { statusRows } from './status-rows';
 import { colorsPage, shapePage, typePage, visibilityPage } from './style-pages';
 
 export class GlasspaneSettingTab extends PluginSettingTab {
+	override icon = ICON;
 	private readonly context: SettingsContext;
 
 	constructor(app: App, host: GlasspanePlugin) {

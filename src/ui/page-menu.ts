@@ -2,6 +2,7 @@ import { EditableFileView, MarkdownView, TFile, TFolder, type Menu, type TAbstra
 import { t } from '../i18n';
 import type GlasspanePlugin from '../main';
 import type { PageRuleKind } from '../settings/model';
+import { ICON } from './icon';
 
 /** The kind of rule a file can have, or null when page glass does not apply to it. */
 export function ruleKindOf(file: TAbstractFile): PageRuleKind | null {
@@ -27,7 +28,7 @@ export function addPageGlassItems(plugin: GlasspanePlugin, menu: Menu, file: TAb
 	menu.addItem((item) => {
 		item
 			.setTitle(t(own ? 'pages.menu.adjust' : 'pages.menu.add'))
-			.setIcon('app-window')
+			.setIcon(ICON)
 			.setSection('view')
 			.onClick(() => plugin.editPageGlass(kind, file.path));
 	});
