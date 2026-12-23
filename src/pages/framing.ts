@@ -51,15 +51,29 @@ const GOES_WITH = [30, 90] as const;
  */
 const FILL_SIZE = 192;
 /** Lengths as shares of the longer side of the page. How far the edge of the picture fades into what lies beside it, */
-const SOFT_EDGE = { extend: 0.09, mirror: 0.09, color: 0.06 } as const;
+const SOFT_EDGE = { extend: 0.1, mirror: 0.09, color: 0.06 } as const;
 /** but over no more than this share of the picture, and this many times the room that it leads into. */
 const SOFT_SHARE = 0.3;
 const SOFT_ROOM = 3;
-/** An extended edge starts out this blurred, so that it still goes with the picture, */
-const NEAR_BLUR = 0.05;
-/** and ends up this blurred, or every bright spot on the edge would become a stripe across the page. */
+/**
+ * Beside an extended edge the picture goes on out of focus, turned over there so that the colors meet. Three sheets of
+ * it lie on each other, and the further one reaches, the more blurred it is. Each is there in full up to `inside` the
+ * picture, and gone where it `reach`es to. `lift` brings it that much of the way to what lies behind, see `towards`.
+ */
+const GLOW = [
+	{ blur: 0.11, inside: 0.1, reach: 0.45, strength: 0.45, lift: 0.77 },
+	{ blur: 0.065, inside: 0.1, reach: 0.22, strength: 0.6, lift: 0.67 },
+	{ blur: 0.028, inside: 0.08, reach: 0.08, strength: 0.55, lift: 0.52 },
+] as const;
+/** Above and below, a picture goes on for no more than this share of its height, or the ground would come up in the sky. */
+const GLOW_ABOVE = 0.35;
+/** This many levels above the brightness of what lies behind it, a color gives way to that completely, as far as it is lifted. */
+const BRIGHTER = 60;
+/** The eye finds a straight line however soft it is. So both ends of this sway by as much, the picture only inwards, and by no more than this share of what it fades over. */
+const SWAY = 0.04;
+const SWAY_SHARE = 0.4;
+/** The colors further away are blurred this much along the edge, or every bright spot on it would become a stripe across the page. */
 const FAR_BLUR = 0.09;
-const NEAR_REACH = 0.4;
 /**
  * How far the colors along an edge go back and forth, in the 255 levels of a channel, without the finest detail and
  * without gradients. Up to the first of these it is a background, and from the second on something stands in front of it.
@@ -74,24 +88,27 @@ const SAME = [30, 60] as const;
 const SEEN = [0.04, 0.12] as const;
 /** Up to this much room, as a share of the longer side of the page, an edge goes on as it is. A bar that short cannot be seen, but a thin line of background beside dark hair can. */
 const ROOMY = [0.01, 0.05] as const;
-/** Where an edge is this far from what goes on beside it, less and less of it shows there, and from the second on nothing. */
-const STRANGE = [25, 90] as const;
-/** This many times the blur around such a spot goes with it, or the soft rims of the spot would stay as two thin lines. */
-const STRANGE_RIM = 1.5;
-/** When this share of an edge is strange, the rest of it goes as well, from the second on completely. A few bits of it that go on alone would look like stains. */
-const TOO_STRANGE = [0.2, 0.45] as const;
-/** Colors along an extended edge. In between they go over into each other. */
-const STOPS = 32;
 const MIRROR_BLUR = 0.065;
 /** Share of the picture that is turned over at its side. Above and below it is a small one, or the ground would come up in the sky. */
 const TURNED = { beside: 1, above: 0.25 } as const;
 const RAMP_STEPS = 8;
+/** Pixels of the mask for a swaying edge on the way from nothing to all. */
+const MASK_STEPS = 24;
 /** Side of the tile of grain, px, and how strong the grain is at most, in the 255 levels of a channel. */
 const GRAIN_TILE = 128;
 const GRAIN = 3;
+/** Copies of one picture that are kept: a small one for all that is blurred, one for the view in the dialog, and those for a draft and a finished page. */
+const KEPT_COPIES = 4;
+/** Length of the small one, px. */
+const SMALL_COPY = 256;
+/** A copy of a picture that is enlarged beyond this many pages would take too much memory. */
+const LARGEST_COPY = 2;
 
-export function sizeOf({ naturalWidth, naturalHeight }: HTMLImageElement): Size {
-	return { width: naturalWidth, height: naturalHeight };
+/** One from a file, or a copy of it at another size. */
+type Picture = HTMLImageElement | HTMLCanvasElement;
+
+export function sizeOf(picture: Picture): Size {
+	return 'naturalWidth' in picture ? { width: picture.naturalWidth, height: picture.naturalHeight } : { width: picture.width, height: picture.height };
 }
 
 /**
@@ -115,6 +132,17 @@ export function openSides({ x, y, width, height }: Box, page: Size): Side[] {
 		['bottom', page.height - y - height],
 	];
 	return gaps.filter(([, gap]) => gap >= LEAST_GAP).map(([side]) => side);
+}
+
+/** The same place in whole pixels. A picture that reaches an end of the page still does, and its size does not change on the way across. */
+export function inWholePixels({ x, y, width, height }: Box, page: Size): Box {
+	const span = (at: number, length: number, end: number): [number, number] => {
+		const whole = Math.max(1, Math.round(length));
+		const room = end - length;
+		return [Math.round(at + (length - whole) * (room === 0 ? 0 : at / room)), whole];
+	};
+	const [[left, across], [top, down]] = [span(x, width, page.width), span(y, height, page.height)];
+	return { x: left, y: top, width: across, height: down };
 }
 
 /**
@@ -294,13 +322,9 @@ export function beyondEdges(edges: Record<Side, readonly Rgb[]>, colors: Record<
 	return { left: goOn('left'), right: goOn('right'), top: goOn('top'), bottom: goOn('bottom') };
 }
 
-/** How much of an edge may show beside the picture, at each of its points, next to what goes on there. A strange spot takes this share of the edge around it along. */
-export function familiarity(edge: readonly Rgb[], beyond: readonly Rgb[], around: number): number[] {
-	const shown = edge.map((color, index) => 1 - smoothstep(...STRANGE, distance(color, beyond[index] ?? color)));
-	const rest = 1 - smoothstep(...TOO_STRANGE, 1 - sum(shown) / shown.length);
-	const reach = Math.round(around * edge.length);
-	const least = shown.map((_, index) => Math.min(...shown.slice(Math.max(0, index - reach), index + reach + 1)));
-	return smoothAlong(least.map((share) => ({ r: share, g: share, b: share })), around / 2).map(({ r }) => r * rest);
+/** A line that sways gently between -1 and 1 and does not repeat itself on a page. `at` is a share of its longer side. */
+export function sway(at: number): number {
+	return Math.sin(at * 13.7 + 0.6) * 0.5 + Math.sin(at * 29.3 + 2.1) * 0.32 + Math.sin(at * 53.9 + 4.4) * 0.18;
 }
 
 /** How well a color of the user's own goes with the one that the picture has there, from 0 to 1. */
@@ -349,6 +373,32 @@ function fade(paint: CanvasRenderingContext2D, side: Side, from: number, to: num
 	paint.restore();
 }
 
+/** The same, but the picture ends along a line that sways. Up to `back` px of it give way, on top of the `soft` ones that it fades over. */
+function fadeSwaying(paint: CanvasRenderingContext2D, side: Side, from: number, inwards: -1 | 1, soft: number, back: number, longer: number): void {
+	const { width, height } = paint.canvas;
+	// A small mask will do, as long as it has enough pixels for the way from nothing to all.
+	const small = Math.min(1, MASK_STEPS / soft);
+	const mask = sheet(width * small, height * small);
+	const [across, down] = [width / mask.canvas.width, height / mask.canvas.height];
+	const pixels = mask.createImageData(mask.canvas.width, mask.canvas.height);
+	const [lines, steps] = isUpright(side) ? [pixels.height, pixels.width] : [pixels.width, pixels.height];
+	const [perLine, perStep] = isUpright(side) ? [down, across] : [across, down];
+	for (let line = 0; line < lines; line++) {
+		const given = Math.max(0, sway(((line + 0.5) * perLine) / longer)) * back;
+		for (let step = 0; step < steps; step++) {
+			const inside = ((step + 0.5) * perStep - from) * inwards - given;
+			const at = isUpright(side) ? line * steps + step : step * lines + line;
+			pixels.data[at * 4 + 3] = 255 * smoothstep(0, soft, inside);
+		}
+	}
+	mask.putImageData(pixels, 0, 0);
+	paint.save();
+	paint.globalCompositeOperation = 'destination-in';
+	paint.imageSmoothingQuality = 'high';
+	paint.drawImage(mask.canvas, 0, 0, width, height);
+	paint.restore();
+}
+
 /** This share of a picture along one of its sides, in its own pixels. */
 function partAt(side: Side, { width, height }: Size, share: number): Box {
 	const part = isUpright(side) ? { width: width * share, height } : { width, height: height * share };
@@ -356,7 +406,7 @@ function partAt(side: Side, { width, height }: Size, share: number): Box {
 }
 
 /** Draws a part of a picture. All of it is drawn and the rest cut away, because an SVG without a size of its own says it has one that its parts do not go by. */
-function drawPart(paint: CanvasRenderingContext2D, image: HTMLImageElement, part: Box, target: Box): void {
+function drawPart(paint: CanvasRenderingContext2D, image: Picture, part: Box, target: Box): void {
 	const [across, down] = [target.width / part.width, target.height / part.height];
 	const { width, height } = sizeOf(image);
 	paint.save();
@@ -377,6 +427,35 @@ function edgeColors(image: HTMLImageElement, side: Side): Edge {
 		const [r = 0, g = 0, b = 0, alpha = 0] = data.subarray(index * 4, index * 4 + 4);
 		return alpha < 128 ? null : { r, g, b };
 	});
+}
+
+/** Copies of a picture, the one used last at the end. */
+const copies = new WeakMap<HTMLImageElement, Map<string, HTMLCanvasElement>>();
+
+/**
+ * The picture at this size. A drawing needs it several times, and while something is
+ * dragged the same few sizes come back for every step. With a photo that saves a tenth
+ * of the time at most. An SVG with many shapes would be drawn anew each time, and there it
+ * is half of it.
+ */
+function copyOf(image: HTMLImageElement, { width, height }: Size): HTMLCanvasElement {
+	const known = copies.get(image) ?? new Map<string, HTMLCanvasElement>();
+	copies.set(image, known);
+	const key = `${width} ${height}`;
+	let copy = known.get(key);
+	if (!copy) {
+		const paint = sheet(width, height);
+		paint.imageSmoothingQuality = 'high';
+		paint.drawImage(image, 0, 0, width, height);
+		copy = paint.canvas;
+	}
+	known.delete(key);
+	known.set(key, copy);
+	for (const oldest of known.keys()) {
+		if (known.size <= KEPT_COPIES) break;
+		known.delete(oldest);
+	}
+	return copy;
 }
 
 /** What a picture has at its sides, and what goes on there when it does not fill the page. */
@@ -420,13 +499,23 @@ export function fillingColor(image: HTMLImageElement, page: Size, framing: Frami
 	return (side && backgroundOf(image)?.colors[side]) ?? null;
 }
 
-/** Draws the last strip of this side out to the end of the page. */
-function drawOut(paint: CanvasRenderingContext2D, image: HTMLImageElement, side: Side, box: Box, page: Size): void {
-	drawPart(paint, image, partAt(side, sizeOf(image), EDGE), roomBeside(side, box, page));
+/** Turns the picture over at this side, as large as it is. */
+function reflect(paint: CanvasRenderingContext2D, image: Picture, side: Side, box: Box, page: Size): void {
+	const { at } = edgeOf(side, box, page);
+	paint.save();
+	if (isUpright(side)) {
+		paint.translate(at * 2, 0);
+		paint.scale(-1, 1);
+	} else {
+		paint.translate(0, at * 2);
+		paint.scale(1, -1);
+	}
+	paint.drawImage(image, box.x, box.y, box.width, box.height);
+	paint.restore();
 }
 
 /** Turns the picture over at this side, or the part of it that lies there, and draws that out to the end of the page. */
-function turnOver(paint: CanvasRenderingContext2D, image: HTMLImageElement, side: Side, box: Box, page: Size): void {
+function turnOver(paint: CanvasRenderingContext2D, image: Picture, side: Side, box: Box, page: Size): void {
 	const { at, length, room } = edgeOf(side, box, page);
 	const target = roomBeside(side, box, page);
 	const share = Math.min(isUpright(side) ? TURNED.beside : TURNED.above, room / length);
@@ -444,120 +533,201 @@ function turnOver(paint: CanvasRenderingContext2D, image: HTMLImageElement, side
 	paint.restore();
 }
 
-/** The picture and what lies beside it, blurred, on a small sheet that is stretched over the page afterwards. */
-function softGround(image: HTMLImageElement, box: Box, page: Size, sides: readonly Side[], draw: typeof drawOut, blur: number): CanvasRenderingContext2D {
-	const small = FILL_SIZE / Math.max(page.width, page.height);
-	const base = sheet(page.width * small, page.height * small);
-	const { width, height } = base.canvas;
-	base.scale(width / page.width, height / page.height);
-	base.drawImage(image, box.x, box.y, box.width, box.height);
-	for (const side of sides) draw(base, image, side, box, page);
-	const ground = sheet(width, height);
-	ground.imageSmoothingQuality = 'high';
-	ground.drawImage(soften(base.canvas, blur * FILL_SIZE, 1).canvas, 0, 0, width, height);
-	return ground;
+/** This shape in whole pixels, with a longer side of so many. */
+function fitting({ width, height }: Size, longer: number): Size {
+	const scale = longer / Math.max(width, height);
+	return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
-/** These colors, one after the other from the top of the picture to its lower end, or from its left to its right. */
-function rampOver(paint: CanvasRenderingContext2D, upright: boolean, { x, y, width, height }: Box, colors: readonly Rgb[]): CanvasGradient {
-	const ramp = upright ? paint.createLinearGradient(0, y, 0, y + height) : paint.createLinearGradient(x, 0, x + width, 0);
-	const last = Math.min(STOPS, colors.length) - 1;
-	for (let stop = 0; stop <= last; stop++) {
-		const color = colors[Math.round((stop / last) * (colors.length - 1))];
-		if (color) ramp.addColorStop(stop / last, rgbToHex(color));
-	}
-	return ramp;
+/** The picture and what lies beside it, on a small sheet that is blurred and stretched over the page afterwards. */
+function smallGround(image: HTMLImageElement, box: Box, page: Size, sides: readonly Side[], draw: typeof turnOver): HTMLCanvasElement {
+	const { width, height } = fitting(page, FILL_SIZE);
+	const base = sheet(width, height);
+	const copy = copyOf(image, fitting(sizeOf(image), SMALL_COPY));
+	base.scale(width / page.width, height / page.height);
+	base.drawImage(copy, box.x, box.y, box.width, box.height);
+	for (const side of sides) draw(base, copy, side, box, page);
+	return base.canvas;
+}
+
+/** Copies of a sheet at its own size, one below the other, each blurred by a share of its length. */
+function outOfFocus(ground: HTMLCanvasElement, blurs: readonly number[]): CanvasRenderingContext2D {
+	const { width, height } = ground;
+	const result = sheet(width, height * blurs.length);
+	result.imageSmoothingQuality = 'high';
+	blurs.forEach((blur, index) => result.drawImage(soften(ground, blur * FILL_SIZE, 1).canvas, 0, index * height, width, height));
+	return result;
+}
+
+/** The last surroundings of a picture. The page and the small view in the dialog show the same ones at different sizes, and so do a draft and what follows it. */
+const surroundings = new WeakMap<HTMLImageElement, { key: string; drawn: HTMLCanvasElement }>();
+
+/** What goes on beside and under the picture, on a small sheet for all of the page. */
+function surroundingsOf(image: HTMLImageElement, page: Size, framing: Framing, sides: readonly Side[], background: Background): HTMLCanvasElement {
+	const { fit, zoom, focusX, focusY } = framing;
+	const small = fitting(page, FILL_SIZE);
+	// A gap of one pixel on the page can be none in the small view, which then has a side less.
+	const key = [small.width, small.height, fit, zoom, focusX, focusY, ...sides].join(' ');
+	const known = surroundings.get(image);
+	const drawn = known?.key === key ? known.drawn : goOn(image, placePicture(sizeOf(image), small, framing), small, sides, background);
+	surroundings.set(image, { key, drawn });
+	return drawn;
 }
 
 /**
- * Lets the background of the picture go on at its open sides. Close to the picture it
- * is its own edge that goes on, a little blurred, so that a horizon runs through. But
- * where something in front of the background reaches the edge, the picture fades into
- * the background alone.
+ * Lets the background of the picture go on at its open sides. On top of that the picture
+ * itself goes on for a while, more and more out of focus, so that a figure that is cut
+ * off there dissolves instead of ending at a line, and a horizon runs through.
  */
-function drawBeyond(paint: CanvasRenderingContext2D, image: HTMLImageElement, box: Box, page: Size, sides: readonly Side[], { edges, beyond }: Background): void {
-	const longer = Math.max(page.width, page.height);
-	const parts = sides.map((side) => {
+function goOn(image: HTMLImageElement, box: Box, page: Size, sides: readonly Side[], { edges, beyond }: Background): HTMLCanvasElement {
+	const { width, height } = page;
+	const longer = Math.max(width, height);
+	// Only one pair of sides can be open, because the picture reaches either both the others or all four.
+	const upright = sides.every(isUpright);
+	const [across, along] = upright ? [width, height] : [height, width];
+	const [start, span] = upright ? [box.y, box.height] : [box.x, box.width];
+	const furthest = upright ? Infinity : box.height * GLOW_ABOVE;
+	const lanes = sides.map((side) => {
 		const { at, away, length, room } = edgeOf(side, box, page);
-		const inShares = (blur: number): number => (blur * longer) / (isUpright(side) ? box.height : box.width);
 		const borrowed = smoothstep(...ROOMY, room / longer);
-		const far = smoothAlong(beyond[side].map((color, index) => mix(color, edges[side][index] ?? color, borrowed)), inShares(FAR_BLUR));
-		const shown = familiarity(smoothAlong(edges[side], inShares(NEAR_BLUR)), far, inShares(NEAR_BLUR) * STRANGE_RIM);
-		return { side, at, away, end: at - away * length, far, shown };
+		const far = smoothAlong(beyond[side].map((color, index) => mix(color, edges[side][index] ?? color, borrowed)), (FAR_BLUR * longer) / span);
+		return {
+			distances: Float32Array.from({ length: across }, (_, step) => (step + 0.5 - at) * away),
+			// Two open sides go over into each other under the picture. One that is not solid everywhere would show a line where they met.
+			weights: Float32Array.from({ length: across }, (_, step) => (sides.length > 1 ? smoothstep(-length, 0, (step + 0.5 - at) * away) : 1)),
+			colors: Array.from({ length: along }, (_, line) => colorAt(far, (line + 0.5 - start) / span)),
+		};
 	});
-	// Two open sides go over into each other under the picture. A picture that is not solid everywhere would show a line where they met.
-	for (const { side, at, end, far } of parts) {
-		const layer = sheet(page.width, page.height);
-		layer.fillStyle = rampOver(layer, isUpright(side), box, far);
-		layer.fillRect(0, 0, page.width, page.height);
-		if (side !== sides[0]) fade(layer, side, end, at);
-		paint.drawImage(layer.canvas, 0, 0);
-	}
-	const near = softGround(image, box, page, sides, drawOut, NEAR_BLUR);
-	const { width, height } = near.canvas;
-	const pixels = near.getImageData(0, 0, width, height);
-	for (let index = 0; index < width * height; index++) {
-		const x = (((index % width) + 0.5) / width) * page.width;
-		const y = ((Math.floor(index / width) + 0.5) / height) * page.height;
-		let share = 0;
-		for (const { side, at, away, end, shown } of parts) {
-			const across = isUpright(side) ? x : y;
-			const point = Math.floor((isUpright(side) ? (y - box.y) / box.height : (x - box.x) / box.width) * EDGE_POINTS);
-			const weight = parts.length > 1 ? smoothstep(end * away, at * away, across * away) : 1;
-			share += weight * (shown[Math.min(EDGE_POINTS - 1, Math.max(0, point))] ?? 1) * (1 - smoothstep(0, NEAR_REACH * longer, (across - at) * away));
+	// Where it cannot reach far it sways less, or there would be nothing of it in places.
+	const swing = Math.min(SWAY * longer, furthest / 3);
+	const swaying = Float32Array.from({ length: along }, (_, line) => sway((line + 0.5) / longer) * swing);
+	const ground = smallGround(image, box, page, sides, reflect);
+	const { data: blurred } = outOfFocus(ground, GLOW.map(({ blur }) => blur)).getImageData(0, 0, width, height * GLOW.length);
+	const result = sheet(width, height);
+	const pixels = result.createImageData(width, height);
+	for (let line = 0; line < along; line++) {
+		for (let step = 0; step < across; step++) {
+			const pixel = (upright ? line * width + step : step * width + line) * 4;
+			let [r, g, b] = [0, 0, 0];
+			for (const { weights, colors } of lanes) {
+				const weight = weights[step] ?? 0;
+				const color = colors[line];
+				if (!color) continue;
+				r += color.r * weight;
+				g += color.g * weight;
+				b += color.b * weight;
+			}
+			const ground = { r, g, b };
+			for (const [layer, { inside, reach, strength, lift }] of GLOW.entries()) {
+				const end = Math.min(reach * longer, furthest);
+				let share = 0;
+				for (const { weights, distances } of lanes) share += (weights[step] ?? 0) * (1 - smoothstep(-inside * longer, end, (distances[step] ?? 0) + (swaying[line] ?? 0)));
+				if (share === 0) continue;
+				const from = layer * width * height * 4 + pixel;
+				const color = towards({ r: blurred[from] ?? 0, g: blurred[from + 1] ?? 0, b: blurred[from + 2] ?? 0 }, ground, lift);
+				const cover = ((blurred[from + 3] ?? 0) / 255) * share * strength;
+				r += (color.r - r) * cover;
+				g += (color.g - g) * cover;
+				b += (color.b - b) * cover;
+			}
+			pixels.data[pixel] = r;
+			pixels.data[pixel + 1] = g;
+			pixels.data[pixel + 2] = b;
+			pixels.data[pixel + 3] = 255;
 		}
-		pixels.data[index * 4 + 3] = (pixels.data[index * 4 + 3] ?? 0) * share;
 	}
-	near.putImageData(pixels, 0, 0);
-	paint.imageSmoothingQuality = 'high';
-	paint.drawImage(near.canvas, 0, 0, page.width, page.height);
+	result.putImageData(pixels, 0, 0);
+	return result.canvas;
 }
+
+/** The color at a share of the way along an edge. Beyond its ends the last one goes on. */
+function colorAt(colors: readonly Rgb[], share: number): Rgb {
+	const at = Math.min(colors.length - 1, Math.max(0, share * colors.length - 0.5));
+	const [before, after] = [colors[Math.floor(at)], colors[Math.ceil(at)]];
+	return before && after ? mix(after, before, at % 1) : { r: 0, g: 0, b: 0 };
+}
+
+/** As it is written, from 0 to 255, which is close enough to what the eye makes of it for a color to be moved a part of the way. */
+function brightnessOf({ r, g, b }: Rgb): number {
+	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** How far a color is from the grey of its brightness, in levels. */
+function colorfulness({ r, g, b }: Rgb, brightness: number): number {
+	// Not Math.hypot, which takes several times as long. This is asked for every pixel of the small sheet.
+	return Math.sqrt((r - brightness) ** 2 + (g - brightness) ** 2 + (b - brightness) ** 2);
+}
+
+/**
+ * Brings a color a part of the way to the one that lies behind it. On a pale ground
+ * something dark gets as bright as that but keeps its color, so that hair leaves a breath
+ * of red there and no grey smudge. What has less color than its ground, or is brighter,
+ * takes on the color of that too. A white cloud would otherwise get grey on its way into
+ * a blue sky, and a sunset brown in the night above it.
+ */
+export function towards(color: Rgb, ground: Rgb, share: number): Rgb {
+	const [own, behind] = [brightnessOf(color), brightnessOf(ground)];
+	const behindColor = colorfulness(ground, behind);
+	const paler = behindColor > 0 ? Math.max(0, 1 - colorfulness(color, own) / behindColor) : 0;
+	const gives = Math.max(paler, smoothstep(0, BRIGHTER, own - behind));
+	const move = (from: number, to: number): number => Math.min(255, Math.max(0, from + (behind - own + (to - behind - (from - own)) * gives) * share));
+	return { r: move(color.r, ground.r), g: move(color.g, ground.g), b: move(color.b, ground.b) };
+}
+
+/** Always the same grain, so that it does not flicker while something is dragged. */
+let grainTile: HTMLCanvasElement | null = null;
 
 /**
  * Grain that nobody sees. It hides the steps between one level of a channel and
  * the next, which would otherwise show as lines in gradients as wide as these.
- * Always the same grain, so that it does not flicker while something is dragged.
  */
 function grainFor(paint: CanvasRenderingContext2D): CanvasPattern | null {
-	const tile = sheet(GRAIN_TILE, GRAIN_TILE);
-	const grain = tile.createImageData(GRAIN_TILE, GRAIN_TILE);
-	let seed = 1;
-	for (let at = 0; at < grain.data.length; at += 4) {
-		seed = (seed * 48271) % 0x7fffffff;
-		grain.data.fill(seed & 1024 ? 255 : 0, at, at + 3);
-		grain.data[at + 3] = (seed >> 12) % (GRAIN + 1);
+	if (!grainTile) {
+		const tile = sheet(GRAIN_TILE, GRAIN_TILE);
+		const grain = tile.createImageData(GRAIN_TILE, GRAIN_TILE);
+		let seed = 1;
+		for (let at = 0; at < grain.data.length; at += 4) {
+			seed = (seed * 48271) % 0x7fffffff;
+			grain.data.fill(seed & 1024 ? 255 : 0, at, at + 3);
+			grain.data[at + 3] = (seed >> 12) % (GRAIN + 1);
+		}
+		tile.putImageData(grain, 0, 0);
+		grainTile = tile.canvas;
 	}
-	tile.putImageData(grain, 0, 0);
-	return paint.createPattern(tile.canvas, 'repeat');
+	return paint.createPattern(grainTile, 'repeat');
 }
 
 /** The page as the picture gives it, before any glass. */
 export function framePicture(image: HTMLImageElement, width: number, height: number, framing: Framing): HTMLCanvasElement {
 	const paint = sheet(width, height);
 	const page = { width: paint.canvas.width, height: paint.canvas.height };
-	const box = placePicture(sizeOf(image), page, framing);
+	const placed = placePicture(sizeOf(image), page, framing);
+	const box = openSides(placed, page).length > 0 ? inWholePixels(placed, page) : placed;
+	const sides = openSides(box, page);
+	const isDrawnOften = sides.length > 0 && box.width * box.height <= page.width * page.height * LARGEST_COPY;
+	const picture = isDrawnOften ? copyOf(image, box) : image;
 	const put = (on: CanvasRenderingContext2D): void => {
 		on.imageSmoothingQuality = 'high';
-		on.drawImage(image, box.x, box.y, box.width, box.height);
+		on.drawImage(picture, box.x, box.y, box.width, box.height);
 	};
 	const { fill, fillColor } = framing;
 	const own = fill === 'color' && fillColor !== null ? hexToRgb(fillColor) : null;
-	const sides = openSides(box, page);
 	// A picture without a background of its own ends in nothing, and there is nothing to go on with.
 	const background = sides.length > 0 ? backgroundOf(image) : null;
+	paint.imageSmoothingQuality = 'high';
 	// All of this lies under the picture too and not only beside it, because it shows through round corners and other holes.
-	if (background && fill === 'extend') drawBeyond(paint, image, box, page, sides, background);
+	if (background && fill === 'extend') paint.drawImage(surroundingsOf(image, page, framing, sides, background), 0, 0, page.width, page.height);
 	else {
 		const [first, last = first] = own ? [own] : background ? sides.map((side) => background.colors[side]) : [];
 		if (first && last) {
 			// From the color above to the one below, where they are not the same.
-			paint.fillStyle = distance(first, last) < 1 ? rgbToHex(first) : rampOver(paint, true, box, [first, last]);
+			const ramp = paint.createLinearGradient(0, box.y, 0, box.y + box.height);
+			ramp.addColorStop(0, rgbToHex(first));
+			ramp.addColorStop(1, rgbToHex(last));
+			paint.fillStyle = distance(first, last) < 1 ? rgbToHex(first) : ramp;
 			paint.fillRect(0, 0, page.width, page.height);
 		}
-		if (background && fill === 'mirror') {
-			paint.imageSmoothingQuality = 'high';
-			paint.drawImage(softGround(image, box, page, sides, turnOver, MIRROR_BLUR).canvas, 0, 0, page.width, page.height);
-		}
+		if (background && fill === 'mirror') paint.drawImage(outOfFocus(smallGround(image, placed, page, sides, turnOver), [MIRROR_BLUR]).canvas, 0, 0, page.width, page.height);
 	}
 	const grain = background && fill !== 'color' ? grainFor(paint) : null;
 	/** What is left for the picture alone. */
@@ -567,21 +737,30 @@ export function framePicture(image: HTMLImageElement, width: number, height: num
 		const softness = own && background ? kinship(own, background.colors[side]) : 1;
 		if (softness === 0) continue;
 		const { at, away, length, room } = edgeOf(side, box, page);
-		const whole = at - away * softness * fadeLength(fill, page, length, room);
+		const longer = Math.max(page.width, page.height);
+		const soft = softness * fadeLength(fill, page, length, room);
+		const back = fill === 'extend' ? Math.min(SWAY * longer, soft * SWAY_SHARE) : 0;
+		const whole = at - away * (soft + back);
 		// In whole pixels, or a line would show where this part of the page meets the next.
 		inner[side] = away < 0 ? Math.ceil(whole) : Math.floor(whole);
-		const [from, to] = away < 0 ? [0, inner[side]] : [inner[side], isUpright(side) ? page.width : page.height];
-		const part: Box = isUpright(side) ? { x: from, y: 0, width: to - from, height: page.height } : { x: 0, y: from, width: page.width, height: to - from };
+		const strip = (one: number, other: number): Box => {
+			const [from, to] = one < other ? [one, other] : [other, one];
+			return isUpright(side) ? { x: from, y: 0, width: to - from, height: page.height } : { x: 0, y: from, width: page.width, height: to - from };
+		};
 		if (grain) {
+			const { x, y, width: across, height: down } = strip(inner[side], at + away * room);
 			paint.fillStyle = grain;
-			paint.fillRect(part.x, part.y, part.width, part.height);
+			paint.fillRect(x, y, across, down);
 		}
-		const edge = sheet(part.width, part.height);
-		edge.translate(-part.x, -part.y);
+		const faded = strip(inner[side], at);
+		const from = Math.min(inner[side], at);
+		const edge = sheet(faded.width, faded.height);
+		edge.translate(-faded.x, -faded.y);
 		put(edge);
 		edge.resetTransform();
-		fade(edge, side, at - from, whole - from);
-		paint.drawImage(edge.canvas, part.x, part.y);
+		if (back > 0) fadeSwaying(edge, side, at - from, away < 0 ? 1 : -1, soft, back, longer);
+		else fade(edge, side, at - from, whole - from);
+		paint.drawImage(edge.canvas, faded.x, faded.y);
 	}
 	paint.beginPath();
 	paint.rect(inner.left, inner.top, inner.right - inner.left, inner.bottom - inner.top);

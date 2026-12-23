@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { beyondEdges, canMove, colorsBeside, commonColor, dragFocus, fadeLength, familiarity, firstFocus, kinship, openSides, placePicture, restlessness, smoothAlong, switchFocus, type Box, type Framing, type Sample, type Side, type Size } from '../src/pages/framing';
+import { beyondEdges, canMove, colorsBeside, commonColor, dragFocus, fadeLength, firstFocus, inWholePixels, kinship, openSides, placePicture, restlessness, smoothAlong, sway, switchFocus, towards, type Box, type Framing, type Sample, type Side, type Size } from '../src/pages/framing';
 import { pictureSource } from '../src/pages/picture-store';
 import { defaultPageGlass, type PageGlass } from '../src/settings/model';
 import { hexToRgb, mix, rgbToHex, type Rgb } from '../src/style/color';
@@ -287,20 +287,77 @@ void test('a wall or a person at one side does not colour the sky at the other',
 	assert.ok(far(goingOn({ left: covered, right: white, top: hat, bottom: white }).beyond.left, covered) < 1e-6);
 });
 
-void test('an edge shows beside the picture only where it goes with what lies there, and not in bits', () => {
-	const quiet = edgeOf(['#7fa8e1', 50], ['#2f6e3a', 46]);
-	assert.ok(familiarity(quiet, quiet, 0.05).every((share) => share > 1 - 1e-9));
-	const white = edgeOf(['#ffffff', 96]);
-	// A small strange spot goes, and the rest stays.
-	const spot = familiarity(edgeOf(['#ffffff', 40], ['#803040', 8], ['#ffffff', 48]), white, 0.05);
-	assert.ok((spot[43] ?? 1) < 0.01 && (spot[10] ?? 0) > 0.999 && (spot[80] ?? 0) > 0.999);
-	// Its rims go with it. The edge is blurred, and what is left of the spot there would show as two lines.
-	const blurred = smoothAlong(edgeOf(['#141018', 40], ['#d0a080', 14], ['#141018', 42]), 0.04);
-	const dark = edgeOf(['#141018', 96]);
-	const left = familiarity(blurred, dark, 0.06).map((share, index) => share * apart(blurred[index] ?? dark[0]!, dark[0]!));
-	assert.ok(Math.max(...left) < 12, `${Math.max(...left)} levels of the spot are left beside it`);
-	// Where most of it is strange, the gaps in between go too.
-	assert.ok(familiarity(edgeOf(['#3a4a90', 22], ['#ffffff', 20], ['#c08090', 26], ['#4a6ab0', 28]), white, 0.05).every((share) => share === 0));
+void test('in whole pixels a picture keeps its size on the way across, and still reaches the ends of the page', () => {
+	const portrait = { width: 736, height: 1003 };
+	for (const page of [{ width: 1545, height: 950 }, { width: 1237, height: 761 }, { width: 771, height: 475 }, { width: 421, height: 259 }, { width: 561, height: 903 }]) {
+		for (const zoom of [100, 135]) {
+			const places = Array.from({ length: 201 }, (_, step) => placePicture(portrait, page, { fit: 'contain', zoom, focusX: step / 2, focusY: step / 2 }));
+			const whole = places.map((box) => inWholePixels(box, page));
+			const where = `${page.width} by ${page.height} at ${zoom} %`;
+			whole.forEach((box, step) => {
+				for (const length of [box.x, box.y, box.width, box.height]) assert.ok(Number.isInteger(length), where);
+				const { x = 0, y = 0, width = 0, height = 0 } = places[step] ?? {};
+				assert.ok(Math.abs(box.x - x) <= 1 && Math.abs(box.y - y) <= 1 && Math.abs(box.width - width) <= 0.5 && Math.abs(box.height - height) <= 0.5, where);
+				assert.deepEqual([box.width, box.height], [whole[0]?.width, whole[0]?.height], where);
+				// No side opens that it reaches, and none closes that has some room.
+				const [exact, now] = [openSides({ x, y, width, height }, page), openSides(box, page)];
+				for (const side of now) assert.ok(exact.includes(side) || { left: x, right: page.width - x - width, top: y, bottom: page.height - y - height }[side] > 0, where);
+				for (const side of exact) assert.ok(now.includes(side) || { left: x, right: page.width - x - width, top: y, bottom: page.height - y - height }[side] < 1.5, where);
+			});
+			for (const [start, length, end] of [['x', 'width', page.width], ['y', 'height', page.height]] as const) {
+				assert.ok(whole[0]?.[start] === 0, where);
+				const last = whole.at(-1);
+				assert.equal(last && last[start] + last[length], end, where);
+			}
+		}
+	}
+	// A gap that comes from rounding is no place to go to.
+	assert.deepEqual(inWholePixels({ x: 0.2, y: 0, width: 999.6, height: 500 }, { width: 1000, height: 500 }), { x: 0, y: 0, width: 1000, height: 500 });
+	assert.deepEqual(inWholePixels({ x: 4, y: 7, width: 0.2, height: 0.1 }, { width: 10, height: 10 }).width, 1);
+});
+
+void test('on its way to what lies behind, a colour stays a breath of itself on a pale ground and leaves no grey in a coloured one', () => {
+	const read = hexToRgb;
+	const greyness = ({ r, g, b }: Rgb): number => Math.max(r, g, b) - Math.min(r, g, b);
+	const bright = ({ r, g, b }: Rgb): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+	const [white, sky, night, sunset] = ['#fdfdfe', '#3f90e0', '#1c1c40', '#e2557a'].map(read) as [Rgb, Rgb, Rgb, Rgb];
+	// A dark jacket and red hair in front of a white wall get as bright as that, and keep what makes them blue and red.
+	for (const [dark, share] of [['#1e325a', 0.77], ['#8a3040', 0.67], ['#1e325a', 0.5]] as const) {
+		const lifted = towards(read(dark), white, share);
+		assert.ok(Math.abs(bright(lifted) - (bright(read(dark)) + (bright(white) - bright(read(dark))) * share)) < 4, dark);
+		assert.ok(greyness(lifted) > greyness(read(dark)) * 0.85, `${dark} becomes ${rgbToHex(lifted)}`);
+	}
+	// A cloud and a black tree go over into the sky itself, on the shortest way.
+	for (const [thing, ground] of [[read('#ffffff'), sky], [read('#0a0a0c'), sunset], [read('#f7f7f4'), night]] as const) {
+		for (const share of [0.3, 0.52, 0.77]) {
+			const way = towards(thing, ground, share);
+			assert.ok(apart(way, mix(ground, thing, share)) < 8, `${rgbToHex(thing)} on ${rgbToHex(ground)}: ${rgbToHex(way)}`);
+		}
+		assert.ok(apart(towards(thing, ground, 1), ground) < 8);
+	}
+	// The glow of a sunset does not get brown in the night above it.
+	const glow = towards(read('#ffb060'), night, 0.77);
+	assert.ok(glow.b > glow.g * 0.75 && apart(glow, mix(night, read('#ffb060'), 0.77)) < 2, rgbToHex(glow));
+	// Nothing happens without a share of it, and to what has the colour of the ground already.
+	for (const color of ['#1e325a', '#ffb060', '#808080'].map(read)) {
+		assert.ok(apart(towards(color, sky, 0), color) < 1e-9 && apart(towards(color, color, 0.7), color) < 1e-9);
+		// Grey on grey is a matter of brightness alone, and there is no level that a channel cannot have.
+		for (const ground of [read('#7f7f7f'), white, night]) for (const level of Object.values(towards(color, ground, 0.9))) assert.ok(level >= 0 && level <= 255);
+	}
+	// From one color to the next it goes without a jump, also where something gets brighter than its ground or paler.
+	const path = Array.from({ length: 256 }, (_, step) => towards(mix(read('#fff0d0'), read('#201040'), step / 255), sky, 0.7));
+	path.slice(1).forEach((color, step) => assert.ok(apart(color, path[step] ?? color) < 4, `step ${step}: ${apart(color, path[step] ?? color).toFixed(1)}`));
+});
+
+void test('the line along which a picture fades sways gently, and never leaves its bounds', () => {
+	const steps = Array.from({ length: 1001 }, (_, step) => sway(step / 1000));
+	assert.ok(steps.every((value) => Math.abs(value) <= 1));
+	assert.ok(Math.max(...steps) > 0.5 && Math.min(...steps) < -0.5, 'it can be seen');
+	// Nowhere so steep that it would look like a tooth, and it turns a few times on the way down a page.
+	const slopes = steps.slice(1).map((value, index) => value - (steps[index] ?? 0));
+	assert.ok(Math.max(...slopes.map(Math.abs)) < 0.03, String(Math.max(...slopes.map(Math.abs))));
+	const turns = slopes.filter((slope, index) => index > 0 && slope * (slopes[index - 1] ?? 0) < 0).length;
+	assert.ok(turns >= 4 && turns <= 20, String(turns));
 });
 
 void test('the picture fades into what lies beside it, no further than there is room for', () => {
