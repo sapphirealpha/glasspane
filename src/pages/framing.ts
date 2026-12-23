@@ -1,5 +1,5 @@
 import type { PageFill, PageFit, PageGlass } from '../settings/model';
-import { hexToRgb, rgbToHex, type Rgb } from '../style/color';
+import { hexToRgb, mix, rgbToHex, type Rgb } from '../style/color';
 import { sheet, soften } from './bake';
 import { smoothstep } from './lens';
 
@@ -46,8 +46,8 @@ const ALIKE = { group: 110, middle: 40 } as const;
 /** A color of the user's own that is this close to the one of the picture goes with it, and from the second on it does not. */
 const GOES_WITH = [30, 90] as const;
 /**
- * Length of the sheet on which the filling is drawn, px. All of it is so soft that this is enough. It is the same for
- * every page, so that a draft and the small view in the dialog have the colors of the finished drawing.
+ * Length of the sheet for everything in the filling that is blurred, px. That is so soft that this is enough. It is the
+ * same for every page, so that a draft and the small view in the dialog have the colors of the finished drawing.
  */
 const FILL_SIZE = 192;
 /** Lengths as shares of the longer side of the page. How far the edge of the picture fades into what lies beside it, */
@@ -60,6 +60,28 @@ const NEAR_BLUR = 0.05;
 /** and ends up this blurred, or every bright spot on the edge would become a stripe across the page. */
 const FAR_BLUR = 0.09;
 const NEAR_REACH = 0.4;
+/**
+ * How far the colors along an edge go back and forth, in the 255 levels of a channel, without the finest detail and
+ * without gradients. Up to the first of these it is a background, and from the second on something stands in front of it.
+ */
+const RESTLESS = [20, 80] as const;
+const DETAIL = 0.04;
+/** Up to this many levels from one point of an edge to the next are a gradient, like that of a sky towards the horizon. */
+const GENTLE = 3;
+/** What goes on beside a figure can come from the other side of the picture. It is taken for the background there too when it is this close to the color above the picture, */
+const SAME = [30, 60] as const;
+/** or when it shows on this share of the upper half of the edge itself. */
+const SEEN = [0.04, 0.12] as const;
+/** Up to this much room, as a share of the longer side of the page, an edge goes on as it is. A bar that short cannot be seen, but a thin line of background beside dark hair can. */
+const ROOMY = [0.01, 0.05] as const;
+/** Where an edge is this far from what goes on beside it, less and less of it shows there, and from the second on nothing. */
+const STRANGE = [25, 90] as const;
+/** This many times the blur around such a spot goes with it, or the soft rims of the spot would stay as two thin lines. */
+const STRANGE_RIM = 1.5;
+/** When this share of an edge is strange, the rest of it goes as well, from the second on completely. A few bits of it that go on alone would look like stains. */
+const TOO_STRANGE = [0.2, 0.45] as const;
+/** Colors along an extended edge. In between they go over into each other. */
+const STOPS = 32;
 const MIRROR_BLUR = 0.065;
 /** Share of the picture that is turned over at its side. Above and below it is a small one, or the ground would come up in the sky. */
 const TURNED = { beside: 1, above: 0.25 } as const;
@@ -203,6 +225,84 @@ export function colorsBeside(edges: Record<Side, Edge>): Record<Side, Rgb> | nul
 	return beside && top && bottom && { left: beside, right: beside, top, bottom };
 }
 
+/** Blurs the colors along an edge, by a share of its length. At the ends the last color goes on. */
+export function smoothAlong(colors: readonly Rgb[], blur: number): Rgb[] {
+	const spread = Math.max(blur * colors.length, 1e-3);
+	const reach = Math.ceil(spread * 3);
+	return colors.map((own, at) => {
+		const total = { r: 0, g: 0, b: 0 };
+		let weights = 0;
+		for (let step = -reach; step <= reach; step++) {
+			const { r, g, b } = colors[Math.min(colors.length - 1, Math.max(0, at + step))] ?? own;
+			const weight = Math.exp(-((step / spread) ** 2) / 2);
+			total.r += r * weight;
+			total.g += g * weight;
+			total.b += b * weight;
+			weights += weight;
+		}
+		return { r: total.r / weights, g: total.g / weights, b: total.b / weights };
+	});
+}
+
+/**
+ * How far the colors along an edge go back and forth, apart from gradients. On the left
+ * and on the right a picture can have a horizon, so the largest step does not count
+ * there. Above and below there is no reason for such a step in a background.
+ */
+export function restlessness(edge: readonly Rgb[], hasHorizon: boolean): number {
+	const soft = smoothAlong(edge, DETAIL);
+	let [way, step, largest] = [0, 0, 0];
+	soft.forEach((color, index) => {
+		const steep = Math.max(0, distance(color, soft[index - 1] ?? color) - GENTLE);
+		step = steep > 0 ? step + steep : 0;
+		largest = Math.max(largest, step);
+		way += steep;
+	});
+	return hasHorizon ? way - largest : way;
+}
+
+/**
+ * How sure it is, from 0 to 1, that this color lies behind what stands at the left or at
+ * the right edge of a picture: the picture has it above, or it shows in the upper half of
+ * that edge. Otherwise a wall or a person at one side would color the sky at the other.
+ */
+function liesBehind(color: Rgb, edge: readonly Rgb[], above: Rgb): number {
+	const upper = edge.slice(0, Math.ceil(edge.length / 2));
+	const seen = upper.filter((own) => distance(own, color) < SAME[0]).length / upper.length;
+	return Math.max(1 - smoothstep(...SAME, distance(color, above)), smoothstep(...SEEN, seen));
+}
+
+/**
+ * The colors that go on beside a picture, at the points of each of its sides. They are
+ * those of its edge, unless something that stands in front of the background reaches
+ * that edge: hair or a hand would become bars across the page. Then it is what lies
+ * behind. On the left and on the right that is a mixture of what both have at the same
+ * height, in which the one that is more like the solid color has the greater weight.
+ * Above and below it is the solid color.
+ */
+export function beyondEdges(edges: Record<Side, readonly Rgb[]>, colors: Record<Side, Rgb>): Record<Side, Rgb[]> {
+	const behind = edges.left.map((left, index) => {
+		const right = edges.right[index] ?? left;
+		const [one, other] = [distance(left, colors.left) ** 2 + 1, distance(right, colors.left) ** 2 + 1];
+		return mix(left, right, other / (one + other));
+	});
+	const goOn = (side: Side): Rgb[] => {
+		const inFront = smoothstep(...RESTLESS, restlessness(edges[side], isUpright(side)));
+		const share = isUpright(side) ? inFront * liesBehind(colors[side], edges[side], colors.top) : inFront;
+		return edges[side].map((own, index) => mix((isUpright(side) && behind[index]) || colors[side], own, share));
+	};
+	return { left: goOn('left'), right: goOn('right'), top: goOn('top'), bottom: goOn('bottom') };
+}
+
+/** How much of an edge may show beside the picture, at each of its points, next to what goes on there. A strange spot takes this share of the edge around it along. */
+export function familiarity(edge: readonly Rgb[], beyond: readonly Rgb[], around: number): number[] {
+	const shown = edge.map((color, index) => 1 - smoothstep(...STRANGE, distance(color, beyond[index] ?? color)));
+	const rest = 1 - smoothstep(...TOO_STRANGE, 1 - sum(shown) / shown.length);
+	const reach = Math.round(around * edge.length);
+	const least = shown.map((_, index) => Math.min(...shown.slice(Math.max(0, index - reach), index + reach + 1)));
+	return smoothAlong(least.map((share) => ({ r: share, g: share, b: share })), around / 2).map(({ r }) => r * rest);
+}
+
 /** How well a color of the user's own goes with the one that the picture has there, from 0 to 1. */
 export function kinship(own: Rgb, color: Rgb): number {
 	return 1 - smoothstep(...GOES_WITH, distance(own, color));
@@ -279,15 +379,31 @@ function edgeColors(image: HTMLImageElement, side: Side): Edge {
 	});
 }
 
-/** Looking for them takes a few milliseconds, and they are the same wherever the picture lies. */
-const backgrounds = new WeakMap<HTMLImageElement, Record<Side, Rgb> | null>();
+/** What a picture has at its sides, and what goes on there when it does not fill the page. */
+interface Background {
+	/** The solid color for each side. */
+	colors: Record<Side, Rgb>;
+	/** The colors along each side, without holes, */
+	edges: Record<Side, readonly Rgb[]>;
+	/** and those that go on beside it. */
+	beyond: Record<Side, readonly Rgb[]>;
+}
 
-/** The solid color for every side, or null for a picture without a background of its own. */
-function backgroundOf(image: HTMLImageElement): Record<Side, Rgb> | null {
+/** Looking for it takes a few milliseconds, and it is the same wherever the picture lies. */
+const backgrounds = new WeakMap<HTMLImageElement, Background | null>();
+
+/** Null for a picture without a background of its own. */
+function backgroundOf(image: HTMLImageElement): Background | null {
 	const known = backgrounds.get(image);
 	if (known !== undefined) return known;
-	const [left, right, top, bottom] = [edgeColors(image, 'left'), edgeColors(image, 'right'), edgeColors(image, 'top'), edgeColors(image, 'bottom')];
-	const found = colorsBeside({ left, right, top, bottom });
+	const seen = { left: edgeColors(image, 'left'), right: edgeColors(image, 'right'), top: edgeColors(image, 'top'), bottom: edgeColors(image, 'bottom') };
+	const colors = colorsBeside(seen);
+	let found: Background | null = null;
+	if (colors) {
+		const whole = (side: Side): Rgb[] => seen[side].map((color) => color ?? colors[side]);
+		const edges = { left: whole('left'), right: whole('right'), top: whole('top'), bottom: whole('bottom') };
+		found = { colors, edges, beyond: beyondEdges(edges, colors) };
+	}
 	backgrounds.set(image, found);
 	return found;
 }
@@ -301,7 +417,7 @@ export function fillingColor(image: HTMLImageElement, page: Size, framing: Frami
 	const box = placePicture(sizeOf(image), page, { ...framing, zoom: 100 });
 	const roomAt = (side: Side): number => edgeOf(side, box, page).room;
 	const [side] = [...SIDES].sort((one, other) => roomAt(other) - roomAt(one));
-	return (side && backgroundOf(image)?.[side]) ?? null;
+	return (side && backgroundOf(image)?.colors[side]) ?? null;
 }
 
 /** Draws the last strip of this side out to the end of the page. */
@@ -329,32 +445,72 @@ function turnOver(paint: CanvasRenderingContext2D, image: HTMLImageElement, side
 }
 
 /** The picture and what lies beside it, blurred, on a small sheet that is stretched over the page afterwards. */
-function softGround(image: HTMLImageElement, box: Box, page: Size, sides: readonly Side[], fill: 'extend' | 'mirror'): HTMLCanvasElement {
+function softGround(image: HTMLImageElement, box: Box, page: Size, sides: readonly Side[], draw: typeof drawOut, blur: number): CanvasRenderingContext2D {
 	const small = FILL_SIZE / Math.max(page.width, page.height);
 	const base = sheet(page.width * small, page.height * small);
 	const { width, height } = base.canvas;
-	const longer = Math.max(width, height);
-	base.save();
 	base.scale(width / page.width, height / page.height);
 	base.drawImage(image, box.x, box.y, box.width, box.height);
-	for (const side of sides) (fill === 'mirror' ? turnOver : drawOut)(base, image, side, box, page);
-	base.restore();
-	const blurred = (blur: number): HTMLCanvasElement => soften(base.canvas, blur * longer, 1).canvas;
-	if (fill === 'mirror') return blurred(MIRROR_BLUR);
+	for (const side of sides) draw(base, image, side, box, page);
 	const ground = sheet(width, height);
-	ground.drawImage(blurred(FAR_BLUR), 0, 0, width, height);
-	const close = blurred(NEAR_BLUR);
-	for (const side of sides) {
-		const near = sheet(width, height);
-		near.drawImage(close, 0, 0, width, height);
-		const { at, away } = edgeOf(side, box, page);
-		const edge = at * (isUpright(side) ? width / page.width : height / page.height);
-		fade(near, side, edge + away * NEAR_REACH * longer, edge);
-		// Only on its own side of the picture. The other one has a layer of its own.
-		if (sides.length > 1) fade(near, side, edge - away * NEAR_REACH * longer, edge);
-		ground.drawImage(near.canvas, 0, 0);
+	ground.imageSmoothingQuality = 'high';
+	ground.drawImage(soften(base.canvas, blur * FILL_SIZE, 1).canvas, 0, 0, width, height);
+	return ground;
+}
+
+/** These colors, one after the other from the top of the picture to its lower end, or from its left to its right. */
+function rampOver(paint: CanvasRenderingContext2D, upright: boolean, { x, y, width, height }: Box, colors: readonly Rgb[]): CanvasGradient {
+	const ramp = upright ? paint.createLinearGradient(0, y, 0, y + height) : paint.createLinearGradient(x, 0, x + width, 0);
+	const last = Math.min(STOPS, colors.length) - 1;
+	for (let stop = 0; stop <= last; stop++) {
+		const color = colors[Math.round((stop / last) * (colors.length - 1))];
+		if (color) ramp.addColorStop(stop / last, rgbToHex(color));
 	}
-	return ground.canvas;
+	return ramp;
+}
+
+/**
+ * Lets the background of the picture go on at its open sides. Close to the picture it
+ * is its own edge that goes on, a little blurred, so that a horizon runs through. But
+ * where something in front of the background reaches the edge, the picture fades into
+ * the background alone.
+ */
+function drawBeyond(paint: CanvasRenderingContext2D, image: HTMLImageElement, box: Box, page: Size, sides: readonly Side[], { edges, beyond }: Background): void {
+	const longer = Math.max(page.width, page.height);
+	const parts = sides.map((side) => {
+		const { at, away, length, room } = edgeOf(side, box, page);
+		const inShares = (blur: number): number => (blur * longer) / (isUpright(side) ? box.height : box.width);
+		const borrowed = smoothstep(...ROOMY, room / longer);
+		const far = smoothAlong(beyond[side].map((color, index) => mix(color, edges[side][index] ?? color, borrowed)), inShares(FAR_BLUR));
+		const shown = familiarity(smoothAlong(edges[side], inShares(NEAR_BLUR)), far, inShares(NEAR_BLUR) * STRANGE_RIM);
+		return { side, at, away, end: at - away * length, far, shown };
+	});
+	// Two open sides go over into each other under the picture. A picture that is not solid everywhere would show a line where they met.
+	for (const { side, at, end, far } of parts) {
+		const layer = sheet(page.width, page.height);
+		layer.fillStyle = rampOver(layer, isUpright(side), box, far);
+		layer.fillRect(0, 0, page.width, page.height);
+		if (side !== sides[0]) fade(layer, side, end, at);
+		paint.drawImage(layer.canvas, 0, 0);
+	}
+	const near = softGround(image, box, page, sides, drawOut, NEAR_BLUR);
+	const { width, height } = near.canvas;
+	const pixels = near.getImageData(0, 0, width, height);
+	for (let index = 0; index < width * height; index++) {
+		const x = (((index % width) + 0.5) / width) * page.width;
+		const y = ((Math.floor(index / width) + 0.5) / height) * page.height;
+		let share = 0;
+		for (const { side, at, away, end, shown } of parts) {
+			const across = isUpright(side) ? x : y;
+			const point = Math.floor((isUpright(side) ? (y - box.y) / box.height : (x - box.x) / box.width) * EDGE_POINTS);
+			const weight = parts.length > 1 ? smoothstep(end * away, at * away, across * away) : 1;
+			share += weight * (shown[Math.min(EDGE_POINTS - 1, Math.max(0, point))] ?? 1) * (1 - smoothstep(0, NEAR_REACH * longer, (across - at) * away));
+		}
+		pixels.data[index * 4 + 3] = (pixels.data[index * 4 + 3] ?? 0) * share;
+	}
+	near.putImageData(pixels, 0, 0);
+	paint.imageSmoothingQuality = 'high';
+	paint.drawImage(near.canvas, 0, 0, page.width, page.height);
 }
 
 /**
@@ -389,27 +545,26 @@ export function framePicture(image: HTMLImageElement, width: number, height: num
 	const sides = openSides(box, page);
 	// A picture without a background of its own ends in nothing, and there is nothing to go on with.
 	const background = sides.length > 0 ? backgroundOf(image) : null;
-	const ground = fill === 'color' || !background ? null : softGround(image, box, page, sides, fill);
 	// All of this lies under the picture too and not only beside it, because it shows through round corners and other holes.
-	const [first, last = first] = (own ? [own] : background ? sides.map((side) => background[side]) : []).map(rgbToHex);
-	if (first && last) {
-		// From the color above to the one below, where they are not the same.
-		const ramp = paint.createLinearGradient(0, box.y, 0, box.y + box.height);
-		ramp.addColorStop(0, first);
-		ramp.addColorStop(1, last);
-		paint.fillStyle = first === last ? first : ramp;
-		paint.fillRect(0, 0, page.width, page.height);
+	if (background && fill === 'extend') drawBeyond(paint, image, box, page, sides, background);
+	else {
+		const [first, last = first] = own ? [own] : background ? sides.map((side) => background.colors[side]) : [];
+		if (first && last) {
+			// From the color above to the one below, where they are not the same.
+			paint.fillStyle = distance(first, last) < 1 ? rgbToHex(first) : rampOver(paint, true, box, [first, last]);
+			paint.fillRect(0, 0, page.width, page.height);
+		}
+		if (background && fill === 'mirror') {
+			paint.imageSmoothingQuality = 'high';
+			paint.drawImage(softGround(image, box, page, sides, turnOver, MIRROR_BLUR).canvas, 0, 0, page.width, page.height);
+		}
 	}
-	if (ground) {
-		paint.imageSmoothingQuality = 'high';
-		paint.drawImage(ground, 0, 0, page.width, page.height);
-	}
-	const grain = ground && grainFor(paint);
+	const grain = background && fill !== 'color' ? grainFor(paint) : null;
 	/** What is left for the picture alone. */
 	const inner = { left: 0, right: page.width, top: 0, bottom: page.height };
 	for (const side of background ? sides : []) {
 		// A color of the user's own need not go with the picture. Then a soft edge between the two would look like a fault.
-		const softness = own && background ? kinship(own, background[side]) : 1;
+		const softness = own && background ? kinship(own, background.colors[side]) : 1;
 		if (softness === 0) continue;
 		const { at, away, length, room } = edgeOf(side, box, page);
 		const whole = at - away * softness * fadeLength(fill, page, length, room);

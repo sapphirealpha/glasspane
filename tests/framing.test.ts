@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canMove, colorsBeside, commonColor, dragFocus, fadeLength, firstFocus, kinship, openSides, placePicture, switchFocus, type Box, type Framing, type Sample, type Side, type Size } from '../src/pages/framing';
+import { beyondEdges, canMove, colorsBeside, commonColor, dragFocus, fadeLength, familiarity, firstFocus, kinship, openSides, placePicture, restlessness, smoothAlong, switchFocus, type Box, type Framing, type Sample, type Side, type Size } from '../src/pages/framing';
 import { pictureSource } from '../src/pages/picture-store';
 import { defaultPageGlass, type PageGlass } from '../src/settings/model';
-import { hexToRgb, rgbToHex, type Rgb } from '../src/style/color';
+import { hexToRgb, mix, rgbToHex, type Rgb } from '../src/style/color';
 
 const PORTRAIT: Size = { width: 736, height: 1003 };
 const PANORAMA: Size = { width: 3000, height: 1000 };
@@ -195,6 +195,112 @@ void test('a clear margin on one side, or a picture that fades out, does not mak
 	}
 	const two = beside({ left: picture, right: none, top: picture, bottom: none });
 	assert.equal(two, null);
+});
+
+/** An edge of 96 points without holes. */
+const edgeOf = (...groups: [string, number][]): Rgb[] => groups.flatMap(([color, count]) => Array.from({ length: count }, () => hexToRgb(color)));
+/** From one colour to another, in even steps. */
+const ramp = (from: string, to: string, count: number): Rgb[] => Array.from({ length: count }, (_, step) => mix(hexToRgb(to), hexToRgb(from), step / (count - 1)));
+const apart = (one: Rgb, other: Rgb): number => Math.hypot(one.r - other.r, one.g - other.g, one.b - other.b);
+const far = (one: readonly Rgb[], other: readonly Rgb[]): number => Math.max(...one.map((color, index) => apart(color, other[index] ?? { r: 999, g: 999, b: 999 })));
+/** What goes on beside a picture whose solid colours are those of the plugin. */
+function goingOn(edges: Record<Side, Rgb[]>): { colors: Record<Side, Rgb>; beyond: Record<Side, Rgb[]> } {
+	const solid = colorsBeside(edges);
+	assert.ok(solid);
+	return { colors: solid, beyond: beyondEdges(edges, solid) };
+}
+
+void test('colours along an edge are blurred without a change of what they are on the whole', () => {
+	const steps = edgeOf(['#102040', 48], ['#e0c0a0', 48]);
+	const soft = smoothAlong(steps, 0.05);
+	assert.equal(soft.length, 96);
+	assert.ok(apart(soft[0] ?? steps[95]!, hexToRgb('#102040')) < 0.5 && apart(soft[95] ?? steps[0]!, hexToRgb('#e0c0a0')) < 0.5);
+	soft.slice(1).forEach((color, index) => assert.ok(color.r >= (soft[index]?.r ?? 0) - 1e-9, 'one way only'));
+	const mean = (colors: readonly Rgb[]): number => colors.reduce((sum, { r }) => sum + r, 0) / colors.length;
+	assert.ok(Math.abs(mean(soft) - mean(steps)) < 0.01);
+	assert.deepEqual(smoothAlong(steps, 0).map(rgbToHex), steps.map(rgbToHex));
+});
+
+void test('a horizon is a quiet edge, and hair, a gap and a hand along it are not', () => {
+	const horizon = edgeOf(['#7fa8e1', 50], ['#2f6e3a', 46]);
+	const figure = edgeOf(['#3a4a90', 22], ['#ffffff', 20], ['#c08090', 26], ['#4a6ab0', 28]);
+	assert.ok(restlessness(horizon, true) < 1, String(restlessness(horizon, true)));
+	assert.ok(restlessness(figure, true) > 80, String(restlessness(figure, true)));
+	assert.equal(restlessness(edgeOf(['#ffffff', 96]), true), 0);
+	// Above and below, such a step is no horizon.
+	assert.ok(restlessness(horizon, false) > 80, String(restlessness(horizon, false)));
+	assert.equal(restlessness(edgeOf(['#ffffff', 96]), false), 0);
+	// A sky that gets paler towards the horizon is no less quiet, and neither is one that goes from the evening to the night above the picture.
+	const pale = [...ramp('#5f86c4', '#d8e4ee', 56), ...edgeOf(['#2f4a2c', 40])];
+	assert.ok(restlessness(pale, true) < 1, String(restlessness(pale, true)));
+	assert.equal(restlessness(ramp('#e8955a', '#1c2650', 96), false), 0);
+	// Leaves and grass are fine detail, which nobody sees in what is drawn out from them.
+	const leaves = Array.from({ length: 96 }, (_, index) => hexToRgb(index % 2 ? '#1f3f1c' : '#3c7431'));
+	for (const side of [true, false]) assert.ok(restlessness(leaves, side) < 1, String(restlessness(leaves, side)));
+});
+
+void test('beside a figure it is the background that goes on, and beside a landscape its own edge', () => {
+	const white = edgeOf(['#ffffff', 96]);
+	// The user's own picture: white and pale blue on the left, and on the right hair, a gap, a hand and a sleeve.
+	const [calm, figure] = [edgeOf(['#ffffff', 60], ['#c8d0ea', 36]), edgeOf(['#3a4a90', 22], ['#ffffff', 20], ['#c08090', 26], ['#4a6ab0', 28])];
+	const portrait = goingOn({ left: calm, right: figure, top: white, bottom: edgeOf(['#c8d0ea', 96]) });
+	assert.ok(far(portrait.beyond.left, calm) < 1e-6, 'its quiet side as it is');
+	assert.ok(far(portrait.beyond.right, calm) < 40, `what lies behind the figure, and not ${far(portrait.beyond.right, calm)} from it`);
+	assert.ok(portrait.beyond.right.every((color, index) => apart(color, figure[index] ?? color) < 1 || apart(color, calm[index] ?? color) < apart(color, figure[index] ?? color)));
+	// The horizon of a landscape goes on at both sides, also with a cloud on one of them.
+	const [left, right] = [edgeOf(['#7fa8e1', 50], ['#2f6e3a', 46]), edgeOf(['#7fa8e1', 14], ['#ffffff', 12], ['#7fa8e1', 24], ['#2f6e3a', 46])];
+	const landscape = goingOn({ left, right, top: edgeOf(['#7fa8e1', 96]), bottom: edgeOf(['#2f6e3a', 96]) });
+	assert.ok(far(landscape.beyond.left, left) < 1e-6);
+	for (const at of [5, 40, 60, 90]) assert.ok(apart(landscape.beyond.right[at] ?? left[0]!, left[at] ?? left[0]!) < 1, String(at));
+	// A picture of two halves has two backgrounds, and each goes on at its own side.
+	const halves = goingOn({ left: edgeOf(['#2060c0', 96]), right: edgeOf(['#e08030', 96]), top: edgeOf(['#2060c0', 48], ['#e08030', 48]), bottom: edgeOf(['#2060c0', 48], ['#e08030', 48]) });
+	assert.ok(far(halves.beyond.left, edgeOf(['#2060c0', 96])) < 1e-6 && far(halves.beyond.right, edgeOf(['#e08030', 96])) < 1e-6);
+	// Light and shade on a wall are no reason to take its colour from the other side.
+	const wall = edgeOf(['#2060c0', 30], ['#3a78d4', 30], ['#2060c0', 36]);
+	assert.ok(far(goingOn({ left: wall, right: edgeOf(['#e08030', 96]), top: wall, bottom: wall }).beyond.left, wall) < 1e-6);
+	// Above a portrait it is not the strands of hair at its upper edge, and not what lies beside the picture either.
+	const hair = edgeOf(['#ffffff', 12], ['#a14f63', 24], ['#f2c9d0', 13], ['#9c4a5e', 23], ['#ffffff', 24]);
+	const sides = edgeOf(['#ffffff', 30], ['#7fa8e1', 66]);
+	const crown = goingOn({ left: sides, right: sides, top: hair, bottom: white });
+	assert.ok(far(crown.beyond.top, white) < 60, String(far(crown.beyond.top, white)));
+	// Nor is it when they lie there from pale to dark, one after the other.
+	const close = goingOn({ left: white, right: white, top: edgeOf(['#ffffff', 20], ['#f2c9d0', 30], ['#a14f63', 30], ['#3a3050', 16]), bottom: white });
+	assert.ok(far(close.beyond.top, white) < 60, String(far(close.beyond.top, white)));
+});
+
+void test('a wall or a person at one side does not colour the sky at the other', () => {
+	// The sky gets paler towards the horizon, a cloud lies in it, and there are trees on the ground.
+	const land = [...ramp('#4a78b8', '#c8dcee', 22), ...edgeOf(['#ffffff', 8]), ...ramp('#a8c8e4', '#e8eef2', 24), ...edgeOf(['#2f4a2c', 10], ['#7da05e', 12], ['#2a4226', 20])];
+	const above = edgeOf(['#4a78b8', 96]);
+	for (const thing of ['#6a4a34', '#141018', '#c03028']) {
+		const { beyond, colors } = goingOn({ left: land, right: edgeOf([thing, 96]), top: above, bottom: edgeOf(['#2a4226', 96]) });
+		assert.equal(rgbToHex(colors.left), thing, 'more of both edges has this colour than any other');
+		assert.ok(restlessness(land, true) > 20 && far(beyond.left, land) < 1e-6, thing);
+	}
+	// It is borrowed where the picture has the same colour above, or where some of it shows at that edge.
+	const white = edgeOf(['#ffffff', 96]);
+	const covered = edgeOf(['#3a4a90', 22], ['#a14f63', 14], ['#f2c9d0', 14], ['#9c4a5e', 18], ['#4a6ab0', 28]);
+	assert.ok(far(goingOn({ left: covered, right: white, top: white, bottom: white }).beyond.left, white) < 40);
+	const gap = edgeOf(['#3a4a90', 22], ['#ffffff', 14], ['#a14f63', 26], ['#4a6ab0', 34]);
+	const hat = edgeOf(['#203050', 96]);
+	assert.ok(far(goingOn({ left: gap, right: white, top: hat, bottom: white }).beyond.left, white) < 40);
+	assert.ok(far(goingOn({ left: covered, right: white, top: hat, bottom: white }).beyond.left, covered) < 1e-6);
+});
+
+void test('an edge shows beside the picture only where it goes with what lies there, and not in bits', () => {
+	const quiet = edgeOf(['#7fa8e1', 50], ['#2f6e3a', 46]);
+	assert.ok(familiarity(quiet, quiet, 0.05).every((share) => share > 1 - 1e-9));
+	const white = edgeOf(['#ffffff', 96]);
+	// A small strange spot goes, and the rest stays.
+	const spot = familiarity(edgeOf(['#ffffff', 40], ['#803040', 8], ['#ffffff', 48]), white, 0.05);
+	assert.ok((spot[43] ?? 1) < 0.01 && (spot[10] ?? 0) > 0.999 && (spot[80] ?? 0) > 0.999);
+	// Its rims go with it. The edge is blurred, and what is left of the spot there would show as two lines.
+	const blurred = smoothAlong(edgeOf(['#141018', 40], ['#d0a080', 14], ['#141018', 42]), 0.04);
+	const dark = edgeOf(['#141018', 96]);
+	const left = familiarity(blurred, dark, 0.06).map((share, index) => share * apart(blurred[index] ?? dark[0]!, dark[0]!));
+	assert.ok(Math.max(...left) < 12, `${Math.max(...left)} levels of the spot are left beside it`);
+	// Where most of it is strange, the gaps in between go too.
+	assert.ok(familiarity(edgeOf(['#3a4a90', 22], ['#ffffff', 20], ['#c08090', 26], ['#4a6ab0', 28]), white, 0.05).every((share) => share === 0));
 });
 
 void test('the picture fades into what lies beside it, no further than there is room for', () => {
