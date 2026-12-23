@@ -711,6 +711,17 @@ body.glasspane .gp-page-capsules > .view-header .view-header-title-parent {
 	color: var(--text-muted);
 }
 
+/* Without a capsule around it, the title has only its size to stand out by among the icons, and the
+   app makes it smaller than the text of the note. It follows the text size that the user has chosen. */
+body.glasspane .gp-page:not(.gp-page-capsules) > .view-header .view-header-title-container {
+	font-size: clamp(16px, calc(var(--font-text-size, 16px) * 1.15), 22px);
+}
+
+body.glasspane .gp-page:not(.gp-page-capsules) > .view-header .view-header-title {
+	font-size: inherit;
+	font-weight: var(--font-semibold, 600);
+}
+
 /* A capsule over a part of the wallpaper that the theme's text colour does not suit shows the
    background colour as its ink instead. Its glass can stay clear that way. Only while the glass is
    there: a tab that comes back from the background has the plain background until it is drawn
