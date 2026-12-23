@@ -75,6 +75,8 @@ export const zhTw: Record<MessageKey, string> = {
 	'pages.menu.adjust': '調整頁面玻璃',
 	'pages.menu.remove': '移除頁面玻璃',
 	'pages.modal.title': '頁面玻璃：{name}',
+	'pages.unseen.name': '畫面上目前看不到這塊玻璃',
+	'pages.unseen.desc': '在分頁中打開套用這個設定的筆記，就會看到調整的效果。浮動視窗裡的筆記沒有玻璃。',
 	'pages.off.name': 'Glasspane 目前是關閉的',
 	'pages.off.desc': '設定會保留，但要開啟後才看得到效果。',
 	'pages.off.button': '開啟',

@@ -74,6 +74,8 @@ export const en = {
 	'pages.menu.adjust': 'Adjust page glass',
 	'pages.menu.remove': 'Remove page glass',
 	'pages.modal.title': 'Page glass: {name}',
+	'pages.unseen.name': 'This glass is not on the screen right now',
+	'pages.unseen.desc': 'You will see your changes once a note with this glass is open in a tab. Notes in floating windows have none.',
 	'pages.off.name': 'Glasspane is turned off',
 	'pages.off.desc': 'Your choices are kept, but nothing shows until you turn it on.',
 	'pages.off.button': 'Turn on',

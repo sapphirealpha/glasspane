@@ -81,7 +81,7 @@ Plugins put toolbars, icons, drawings, coloured words and boxes into a note, and
 - The shadow of the text belongs to letters on bare glass. Words on a marker in a colour of its own go without it, and so does the text in a drawing. A line under words is a border, and words with a line through them have a plate instead of the shadow, because the line would carry the shadow too.
 - `<font color>` keeps its hue, but gets dark enough for pale glass or light enough for deep glass. A colour in a `style` attribute is left alone.
 - The glass follows what can be seen. Themes and plugins hide the header by pulling it up beyond the page or by folding it down to nothing, and capsules of a header that is hidden are not drawn.
-- A note in something that floats over the workspace has no glass (`isFloating`). Such windows are small, and a glance at a note should not have to wait for a picture to be drawn.
+- A note in something that floats over the workspace has no glass (`isFloating`). Such windows are small, and a glance at a note should not have to wait for a picture to be drawn. The command and the menu work there all the same, because the glass shows once the note is in a tab. Until then the dialog says that it is not on the screen.
 - Colours that the user has chosen for the window are tied to the scheme they were made for (`gp-for-dark`, `gp-for-light`), because a plugin may read the colours of both schemes from a copy of the page.
 
 Rules for one plugin alone are the last resort. The few there are name what they are for.
@@ -150,6 +150,6 @@ Performance level, battery saving and permission for native glass live in local 
 
 - Tried together, all at once, on Obsidian 1.15.1 for Windows with the theme AnuPpuccin: Advanced Tables 0.23.2, Calendar 1.5.10, Claudian 2.3.52, Editing Toolbar 4.1.11, Excalidraw 2.26.4, Highlightr 1.2.2, Homepage 4.6.0, Hover Editor 0.11.30, Iconize 2.14.7, LaTeX Math 1.4.2, Linter 1.35.0, Spaced Repetition 1.15.4, Style Settings 1.0.9, Tag Wrangler 0.6.5 and Templater 2.27.0. An embedded drawing without a background keeps the colours of its own theme, so a drawing made for a dark theme does not show on pale glass.
 - The Electron version comes from the Obsidian installer, not from the app version. On Windows, native glass needs Electron 38 or later; this is checked at run time.
-- Structural selectors use descendants, not direct children, because Obsidian 1.16 adds wrappers around some views and settings tabs.
+- Structural selectors use descendants, not direct children, because Obsidian 1.16 adds wrappers around some views and settings tabs. Its settings have a window of their own, and the dialog for page glass opens in that window too when it is called from there, so nothing may count on both being in the document of the page.
 - A `backdrop-filter` turns its element into the containing block for absolutely positioned children. The ribbon needed an explicit position for that reason, or its corner button dropped onto the first icon.
 - Accent colors: the app writes `--accent-h`, `-s` and `-l` inline, so `styles.css` replaces the variables derived from them too.

@@ -129,6 +129,7 @@ export class PageGlassModal extends Modal {
 		this.containerEl.addClass('gp-page-dialog');
 		this.addTurnOn();
 		this.addTransparency();
+		this.addUnseen();
 		this.addStyles();
 		this.addWallpaper();
 		this.addFraming();
@@ -216,6 +217,12 @@ export class PageGlassModal extends Modal {
 	private addTransparency(): void {
 		const row = new Setting(this.contentEl).setName(t('transparency.name')).setDesc(t('transparency.desc'));
 		this.syncs.push(() => row.settingEl.toggle(this.plugin.isShowing && this.plugin.engine.status().reducedTransparency));
+	}
+
+	/** A note chosen in the list of files need not be open, and one in a floating window has no glass. Then no control has an effect that could be seen. */
+	private addUnseen(): void {
+		const row = new Setting(this.contentEl).setName(t('pages.unseen.name')).setDesc(t('pages.unseen.desc'));
+		this.syncs.push(() => row.settingEl.toggle(this.plugin.isShowing && this.shown.size === null));
 	}
 
 	private addStyles(): void {
