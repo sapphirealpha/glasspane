@@ -355,6 +355,207 @@ body.glasspane.theme-light .workspace-leaf-content.gp-page {
 	--link-color: color-mix(in oklab, var(--text-accent) 25%, var(--text-normal));
 }
 
+/* The colours that go with the glass, for as long as it is there: those of the theme, a little
+   stronger where text has a shadow, or those of the wallpaper. Most text takes its colour from
+   further up, where the variable still has the theme's value. */
+body.glasspane .workspace-leaf-content.gp-page-ready {
+	--text-normal: var(--gp-page-text);
+
+	/* Lightness and most chroma of any other hue that has to be read on this glass. */
+	--gp-page-shade: 38%;
+	--gp-page-vivid: 0.13;
+
+	color: var(--text-normal);
+	caret-color: var(--text-normal);
+}
+
+body.glasspane .workspace-leaf-content.gp-page-ready.gp-page-light-text {
+	--gp-page-shade: 92%;
+	--gp-page-vivid: 0.09;
+}
+
+/* Text in the colours of the wallpaper. The drawing has found out which side the text has to take
+   and what is left of the accent that reads, for large headings and for all that is small. The app
+   works most of these out on the body, so all that a note can show has to be named again. */
+body.glasspane .workspace-leaf-content.gp-page.gp-page-adapted {
+	color-scheme: light;
+
+	--text-accent: var(--gp-page-link);
+	--text-accent-hover: var(--gp-page-heading);
+	--text-selection: color-mix(in srgb, var(--gp-page-heading) 25%, transparent);
+	--text-error: oklch(from var(--color-red) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
+	--text-success: oklch(from var(--color-green) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
+	--text-warning: oklch(from var(--color-orange) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
+	--blockquote-color: currentcolor;
+	--link-color: var(--gp-page-link);
+	--table-header-color: var(--gp-page-link);
+	--table-drag-handle-color: var(--text-faint);
+	--table-drag-handle-color-active: var(--text-on-accent);
+	--table-drag-handle-background-active: var(--interactive-accent);
+	--table-selection-border-color: var(--interactive-accent);
+	--list-marker-color-hover: var(--text-normal);
+	--list-marker-color-collapsed: var(--text-accent);
+	--collapse-icon-color-collapsed: var(--text-normal);
+	--indentation-guide-color: color-mix(in srgb, var(--text-normal) 14%, transparent);
+	--indentation-guide-color-active: color-mix(in srgb, var(--text-normal) 34%, transparent);
+	--line-number-color-active: var(--text-muted);
+	--checkbox-color: var(--gp-page-heading);
+	--checkbox-color-hover: var(--gp-page-heading);
+	--checkbox-marker-color: var(--gp-page-paper);
+	--tag-background: color-mix(in srgb, var(--gp-page-link) 14%, transparent);
+	--tag-background-hover: color-mix(in srgb, var(--gp-page-link) 24%, transparent);
+	--tag-border-color: color-mix(in srgb, var(--gp-page-link) 30%, transparent);
+	--pill-color: var(--text-normal);
+	--pill-color-hover: var(--text-normal);
+	--pill-color-remove: var(--text-muted);
+	--pill-color-remove-hover: var(--text-normal);
+	--pill-background: color-mix(in srgb, var(--text-normal) 9%, transparent);
+	--pill-background-hover: color-mix(in srgb, var(--text-normal) 15%, transparent);
+	--code-background: color-mix(in srgb, var(--gp-page-paper) 50%, transparent);
+	--background-modifier-hover: color-mix(in srgb, var(--text-normal) 9%, transparent);
+	--background-modifier-active-hover: color-mix(in srgb, var(--gp-page-link) 16%, transparent);
+	--icon-color: var(--text-normal);
+	--icon-color-hover: var(--text-normal);
+	--icon-color-active: var(--text-accent);
+	--icon-color-focused: var(--text-normal);
+	--interactive-accent: var(--gp-page-heading);
+	--interactive-accent-hover: var(--gp-page-heading);
+	--interactive-normal: color-mix(in srgb, var(--text-normal) 11%, transparent);
+	--interactive-hover: color-mix(in srgb, var(--text-normal) 18%, transparent);
+	--text-on-accent: var(--gp-page-paper);
+	--dropdown-background: var(--interactive-normal);
+	--dropdown-background-hover: var(--interactive-hover);
+	--background-modifier-form-field: color-mix(in srgb, var(--gp-page-paper) 45%, transparent);
+	--background-modifier-form-field-hover: var(--background-modifier-form-field);
+	--input-placeholder-color: var(--text-faint);
+	--input-date-separator: var(--text-faint);
+	--metadata-input-background-active: var(--background-modifier-hover);
+	--metadata-label-background-active: var(--background-modifier-hover);
+	--search-icon-color: var(--text-muted);
+	--search-clear-button-color: var(--text-muted);
+	--blockquote-border-color: color-mix(in srgb, var(--gp-page-heading) 70%, transparent);
+	--embed-border-start: 2px solid color-mix(in srgb, var(--gp-page-heading) 70%, transparent);
+	--highlight-mix-blend-mode: darken;
+
+	/* Backlinks and search results inside a note. */
+	--nav-item-color: var(--text-muted);
+	--nav-item-color-hover: var(--text-normal);
+	--nav-item-color-active: var(--text-normal);
+	--nav-item-color-selected: var(--text-normal);
+	--nav-item-background-hover: var(--background-modifier-hover);
+	--nav-item-background-active: var(--background-modifier-hover);
+	--nav-collapse-icon-color: var(--text-muted);
+	--nav-heading-color: var(--text-normal);
+	--nav-heading-color-hover: var(--text-normal);
+	--nav-heading-color-collapsed: var(--text-muted);
+	--nav-heading-color-collapsed-hover: var(--text-normal);
+
+	/* What a note brings along with a surface of its own, a database for example or the bar of a
+	   PDF, has that in the colour of the glass. The same text reads on it. */
+	--background-primary: var(--gp-page-paper);
+	--background-primary-alt: color-mix(in srgb, var(--gp-page-text) 4%, var(--gp-page-paper));
+	--background-secondary: color-mix(in srgb, var(--gp-page-text) 7%, var(--gp-page-paper));
+	--background-secondary-alt: color-mix(in srgb, var(--gp-page-text) 10%, var(--gp-page-paper));
+	--bases-embed-border-color: var(--gp-page-ink);
+	--bases-group-heading-property-color: var(--text-muted);
+	--bases-table-border-color: var(--gp-page-ink);
+	--bases-table-group-background: var(--background-primary-alt);
+	--bases-table-header-color: var(--text-muted);
+	--bases-table-header-background: var(--background-primary);
+	--bases-table-header-background-hover: var(--background-secondary);
+	--bases-table-summary-background: var(--background-primary);
+	--bases-table-summary-background-hover: var(--background-secondary);
+	--bases-table-cell-background-active: var(--background-primary);
+	--bases-table-cell-background-disabled: var(--background-primary-alt);
+	--bases-cards-background: var(--background-primary);
+	--bases-cards-cover-background: var(--background-primary-alt);
+	--bases-cards-shadow: 0 0 0 1px var(--gp-page-ink);
+	--bases-kanban-column-background: var(--background-primary-alt);
+	--bases-kanban-card-background: var(--background-primary);
+	--bases-kanban-cover-background: var(--background-secondary);
+	--embed-action-color: var(--text-normal);
+	--embed-actions-background: color-mix(in srgb, var(--background-primary) 80%, transparent);
+	--pdf-background: var(--background-primary);
+	--pdf-sidebar-background: var(--background-primary);
+	--search-result-background: var(--background-primary);
+}
+
+/* A marker pen darkens pale glass and lights up deep glass. */
+body.glasspane .workspace-leaf-content.gp-page.gp-page-adapted.gp-page-light-text {
+	color-scheme: dark;
+
+	--highlight-mix-blend-mode: lighten;
+}
+
+/* The text has crossed to the side that the theme does not take, where the colours that the theme
+   has chosen for bold text and for the marker are lost. */
+body.glasspane .workspace-leaf-content.gp-page.gp-page-crossed {
+	--bold-color: currentcolor;
+	--italic-color: currentcolor;
+	--highlight-background: rgb(255 214 10 / 45%);
+}
+
+body.glasspane .workspace-leaf-content.gp-page.gp-page-crossed.gp-page-light-text {
+	--highlight-background: rgb(255 214 10 / 28%);
+}
+
+/* Named one by one, because some themes give headings a colour without the variables for it. */
+body.glasspane .gp-page-adapted > .view-content :is(h1, h2, .inline-title, .cm-header-1, .cm-header-2) {
+	color: var(--gp-page-heading);
+}
+
+body.glasspane .gp-page-adapted > .view-content :is(h3, h4, h5, h6, .cm-header-3, .cm-header-4, .cm-header-5, .cm-header-6) {
+	color: var(--gp-page-link);
+}
+
+/* HTML in the editor has the marker of the browser, black on yellow, and the shadow of light text
+   would smear that. */
+body.glasspane .gp-page > .view-content .cm-line mark {
+	background-color: var(--highlight-background);
+	color: inherit;
+}
+
+/* A thin line under every link. On pale glass the accent has to be so dark that its hue alone does
+   not tell a link from the text, and some themes have no line there. It is a border, because the
+   underline of the text would carry the shadow of the text and turn into a bar. */
+body.glasspane .gp-page-adapted > .view-content :is(.internal-link, .external-link, .cm-hmd-internal-link .cm-underline, .cm-link .cm-underline, .cm-url .cm-underline) {
+	border-bottom: 1px solid color-mix(in srgb, currentcolor 55%, transparent);
+	text-decoration: none;
+}
+
+/* Code and diagrams have more colours than could be fitted to the glass. On such a page they keep
+   the surface of the theme, which those colours are made for. */
+body.glasspane .gp-page-crossed > .view-content :is(pre, [class*='HyperMD-codeblock'], .mermaid) {
+	--text-normal: var(--gp-page-theme-text);
+	--text-muted: color-mix(in srgb, var(--gp-page-theme-text) 80%, transparent);
+	--text-faint: color-mix(in srgb, var(--gp-page-theme-text) 64%, transparent);
+	--icon-color: var(--text-muted);
+	--code-normal: var(--text-normal);
+	--code-comment: var(--text-faint);
+	--code-punctuation: var(--text-muted);
+	--code-background: var(--gp-page-theme-paper);
+
+	color: var(--text-normal);
+	text-shadow: none;
+}
+
+body.glasspane .gp-page-crossed > .view-content .mermaid {
+	border-radius: 10px;
+	background-color: var(--gp-page-theme-paper);
+}
+
+/* HTML and formulas in the editor are code as well, but they stand on the bare glass. */
+body.glasspane .gp-page-crossed > .view-content .cm-line:not([class*='HyperMD-codeblock']) {
+	--code-function: oklch(from var(--color-yellow) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
+	--code-important: oklch(from var(--color-orange) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
+	--code-keyword: oklch(from var(--color-pink) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
+	--code-operator: oklch(from var(--color-red) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
+	--code-property: oklch(from var(--color-cyan) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
+	--code-string: oklch(from var(--color-green) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
+	--code-tag: oklch(from var(--color-red) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
+	--code-value: oklch(from var(--color-purple) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
+}
+
 /* Leaves room for the status bar, which floats over the bottom right corner. */
 body.glasspane:not(.gp-hide-status-bar, .is-popout-window) .mod-root .workspace-leaf-content.gp-page {
 	padding-bottom: max(var(--gp-page-margin), 34px);
@@ -408,6 +609,7 @@ body.glasspane .gp-page > .view-content > .markdown-source-view > .cm-editor > .
 body.glasspane .gp-page > .view-header {
 	--icon-color: var(--text-normal);
 	--icon-color-hover: var(--text-normal);
+	--icon-color-active: var(--text-normal);
 	--icon-color-focused: var(--text-normal);
 	--icon-opacity: 1;
 }
@@ -551,9 +753,9 @@ body.glasspane .gp-page-halo .cm-editor.cm-focused .gp-page-caret {
 
 /* Icons, checkboxes and bullets have no shadow. Where the wallpaper calls for it, they get a little
    of the colour of the glass around them instead: the buttons of a header without capsules as one
-   plate for each group, a checkbox as a fill and a ring, a bullet as a ring, the icon of a callout
-   and a fold arrow as a small round plate. In capsules the glass itself does that. Their own
-   colour is the full colour of the text here, which is what the drawing reckons with. */
+   plate for each group, a checkbox as a fill and a ring, a bullet as a ring, any other icon and a
+   fold arrow as a small round plate. In capsules the glass itself does that. Their own colour is
+   the full colour of the text here, which is what the drawing reckons with. */
 body.glasspane .workspace-leaf-content.gp-page-halo {
 	--checkbox-border-color: var(--text-normal);
 	--checkbox-border-color-hover: var(--text-normal);
@@ -562,17 +764,10 @@ body.glasspane .workspace-leaf-content.gp-page-halo {
 	--collapse-icon-color-collapsed: var(--text-normal);
 }
 
-/* Text on a picture reads by how far it is from the shadow around it. So it is nearer to white
-   than the theme's text in a dark theme, and nearer to black in a light one, which is shadow that
-   the letters need not carry. A line through a finished task would carry the shadow too, and turn
-   into a thick bar across the words; the tick and the fainter colour say the same. */
+/* A line through a finished task would carry the shadow of the text too, and turn into a thick bar
+   across the words. The tick and the fainter colour say the same. */
 body.glasspane .workspace-leaf-content.gp-page-halo {
-	--text-normal: var(--gp-page-text);
 	--checklist-done-decoration: none;
-
-	/* Most text takes its colour from further up, where the variable still has the theme's value. */
-	color: var(--text-normal);
-	caret-color: var(--text-normal);
 }
 
 body.glasspane .gp-page-halo:not(.gp-page-capsules) > .view-header :is(.view-header-nav-buttons, .view-actions) {
@@ -586,9 +781,17 @@ body.glasspane .gp-page:not(.gp-page-capsules) > .view-header .clickable-icon {
 	border-radius: 999px;
 }
 
+body.glasspane .gp-page-halo > .view-content input[type='checkbox']:not(:focus-visible) {
+	box-shadow: 0 0 0 1.5px var(--gp-page-plate, transparent);
+}
+
 body.glasspane .gp-page-halo > .view-content input[type='checkbox']:not(:checked, :focus-visible) {
 	background-color: var(--gp-page-plate, transparent);
-	box-shadow: 0 0 0 1.5px var(--gp-page-plate, transparent);
+}
+
+/* The accent that fills a ticked box need not stand out from the wallpaper. The line around it does. */
+body.glasspane .gp-page-halo > .view-content input[type='checkbox']:checked {
+	border-color: var(--text-normal);
 }
 
 /* The lines of a table get a line in the colour of the glass beside them, where the wallpaper calls for it. */
@@ -601,21 +804,19 @@ body.glasspane .gp-page-halo .markdown-rendered :is(thead th, tbody tr:not(:last
 	box-shadow: 0 0 0 1.5px var(--gp-page-plate, transparent);
 }
 
-body.glasspane .gp-page-halo > .view-content :is(.callout-icon, .callout-fold, .collapse-indicator) .svg-icon {
+body.glasspane .gp-page-halo > .view-content :is(.callout-icon, .callout-fold, .collapse-indicator, .metadata-property-icon, .bases-toolbar, .internal-query-header-icon) .svg-icon {
 	border-radius: 999px;
 	background-color: var(--gp-page-plate, transparent);
 	box-shadow: 0 0 0 2px var(--gp-page-plate, transparent);
 }
 
-/* The icon and the fold arrow of a callout keep its hue, but at about the lightness of the text.
-   Colours of callouts lie half way between light and dark, where a plate makes some of them
-   harder to see instead of easier. The gap makes room for the plates. */
-body.glasspane.theme-dark .gp-page-halo > .view-content :is(.callout-icon, .callout-fold) .svg-icon {
-	color: oklch(from currentcolor 92% min(c, 0.09) h);
-}
-
-body.glasspane.theme-light .gp-page-halo > .view-content :is(.callout-icon, .callout-fold) .svg-icon {
-	color: oklch(from currentcolor 23% min(c, 0.09) h);
+/* The icon and the fold arrow of a callout keep its hue, but at about the lightness of the text,
+   and so does its title where it is not on a card. Colours of callouts lie half way between light
+   and dark, where a plate makes some of them harder to see instead of easier. The gap makes room
+   for the plates. */
+body.glasspane .gp-page-ready > .view-content :is(.callout-icon, .callout-fold) .svg-icon,
+body.glasspane .gp-page-ready:not(.gp-page-cards) > .view-content .callout-title-inner {
+	color: oklch(from currentcolor var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
 }
 
 body.glasspane .gp-page-halo > .view-content .callout-title {
@@ -641,9 +842,11 @@ body.glasspane .gp-page-cards .callout {
 	mix-blend-mode: normal;
 }
 
-/* Darker than the glass, not lighter: the veil is only as strong as text on the bare glass needs. */
-body.glasspane.theme-dark .gp-page-cards .callout {
-	background-color: color-mix(in srgb, var(--background-primary) 5%, transparent);
+/* Darker than the glass, not lighter: the veil is only as strong as text on the bare glass needs.
+   Until the drawing is there, the theme says which of the two it will probably be. */
+body.glasspane .gp-page-light-text.gp-page-cards .callout,
+body.glasspane.theme-dark .gp-page-cards:not(.gp-page-ready) .callout {
+	background-color: color-mix(in srgb, var(--gp-page-paper, var(--background-primary)) 6%, transparent);
 	box-shadow:
 		inset 0 0 0 1px rgb(255 255 255 / 14%),
 		inset 0 1px 0 rgb(255 255 255 / 24%),

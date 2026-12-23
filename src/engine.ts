@@ -40,6 +40,9 @@ const REFRESH_DELAY_MS = 16;
 /** The theme is read from the main window on purpose, whichever window has focus. */
 const mainDocument = window.document;
 
+/** Share of the wallpaper of a page on which text may read a little less well, unless the guard is strict. */
+const SPARED = 0.05;
+
 /** Decides what every window should look like and keeps them that way. */
 export class LookEngine extends Component {
 	private readonly colors = new ThemeColorReader(mainDocument);
@@ -140,7 +143,7 @@ export class LookEngine extends Component {
 		if (env.reduceTransparency) return null;
 		const { text, background } = shownColors(data.look, env);
 		const ratios = env.readability === 'off' ? { reading: 0, chrome: 0 } : RATIOS[env.readability];
-		return { dark: env.dark, text, background, ratio: ratios.reading, marks: ratios.chrome };
+		return { dark: env.dark, text, background, ratio: ratios.reading, marks: ratios.chrome, spared: env.readability === 'strict' ? 0 : SPARED };
 	}
 
 	/** The accent in use, for a color picker that follows the theme. */

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BUILTIN_WALLPAPERS, FLOATING_REGIONS, PERFORMANCE_LEVELS, REGION_IDS } from '../src/settings/model';
 import { CARET_CLASS } from '../src/pages/caret';
-import { FIRM_CLASS, OPTION_CLASSES, PAGE_CLASS, PAGE_VARS, READY_CLASS, TURNED_CLASS } from '../src/pages/glass-pane';
+import { ADAPTED_CLASS, CROSSED_CLASS, FIRM_CLASS, LIGHT_TEXT_CLASS, OPTION_CLASSES, PAGE_CLASS, PAGE_VARS, READY_CLASS, TURNED_CLASS } from '../src/pages/glass-pane';
 import { contrast, hexToRgb, luminance, mix, type Rgb } from '../src/style/color';
 import { BUILTIN_EXTREMES, compileLook, kebab, type CompiledLook } from '../src/style/compile';
 import { FAINT_THEME, change, environment, lookVariants, withOpacity, glassLook } from './support/environment';
@@ -43,7 +43,7 @@ function isPageVariable(rule: Rule, name: string): boolean {
 
 void test('page glass and the stylesheet agree on names', () => {
 	const used = new Set(RULES.flatMap((rule) => rule.selectors.flatMap((selector) => Array.from(selector.matchAll(/\.(gp-page[\w-]*)/g), ([, name = '']) => name))));
-	for (const name of [PAGE_CLASS, READY_CLASS, TURNED_CLASS, FIRM_CLASS, CARET_CLASS, ...Object.values(OPTION_CLASSES), 'gp-page-backdrop', 'gp-page-dialog']) {
+	for (const name of [PAGE_CLASS, READY_CLASS, TURNED_CLASS, FIRM_CLASS, ADAPTED_CLASS, LIGHT_TEXT_CLASS, CROSSED_CLASS, CARET_CLASS, ...Object.values(OPTION_CLASSES), 'gp-page-backdrop', 'gp-page-dialog']) {
 		assert.ok(used.delete(name), `${name} has no rule`);
 	}
 	assert.deepEqual(Array.from(used), []);

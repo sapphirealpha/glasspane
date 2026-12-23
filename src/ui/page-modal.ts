@@ -12,7 +12,7 @@ const IMAGE_OPTION = 'image';
 const NEUTRAL_TINT = '#808080';
 
 type NumberKey = 'blur' | 'opacity' | 'refraction' | 'highlight' | 'shadow' | 'depth' | 'margin' | 'radius';
-type ToggleKey = 'textShadow' | 'capsules' | 'cards';
+type ToggleKey = 'adaptText' | 'textShadow' | 'capsules' | 'cards';
 
 const SLIDERS: readonly { key: NumberKey; range: Range; format: (value: number) => string }[] = [
 	{ key: 'opacity', range: LIMITS.opacity, format: percent },
@@ -93,6 +93,7 @@ export class PageGlassModal extends Modal {
 		this.addWallpaper();
 		for (const slider of SLIDERS) this.addSlider(slider);
 		this.addTint();
+		this.addToggle('adaptText');
 		this.addToggle('textShadow');
 		this.addToggle('capsules');
 		this.addToggle('cards');

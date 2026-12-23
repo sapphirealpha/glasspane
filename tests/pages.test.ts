@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { behindText, capsuleVeil, capsuleVeils, coloursBehind, haloCover, readableTint, reliefFor, underText, veilFor, type Behind, type Veil, type VeilNeeds } from '../src/pages/bake';
+import { behindText, capsuleVeil, capsuleVeils, coloursBehind, haloCover, readableTint, reliefFor, underText, veilFor, type Behind, type PageVeil, type Veil, type VeilNeeds } from '../src/pages/bake';
 import { HALO_COVER as HALO } from '../src/pages/glass-pane';
 import { followRename, ruleFor } from '../src/pages/page-rules';
 import { PAGE_STYLES, PAGE_STYLE_IDS, styleOf } from '../src/pages/page-styles';
@@ -199,7 +199,9 @@ void test('only what lies behind the panels counts, and a panel beside the pictu
 	assert.deepEqual(reds([{ x: -90, y: -90, width: 30, height: 12 }]), [16, 23]);
 	// Thinner than the square, and thinner than a pixel.
 	assert.deepEqual(reds([{ x: 12, y: 4, width: 0.2, height: 0.2 }]), [248, 255]);
-	assert.deepEqual(coloursBehind(picture, [], 2), { colors: [], average: { r: 0, g: 0, b: 0 } });
+	assert.deepEqual(coloursBehind(picture, [], 2), { colors: [], shares: [], average: { r: 0, g: 0, b: 0 } });
+	// How much of the picture each colour has.
+	assert.deepEqual(coloursBehind(picture, [{ x: 5, y: 0, width: 20, height: 10 }], 1).shares, [1 / 3, 2 / 3]);
 	const { average } = coloursBehind(picture, [{ x: 0, y: 0, width: 20, height: 10 }], 1);
 	assert.deepEqual([average.r, average.g, average.b].map(Math.round), [(16 + 255) / 2, (22 + 255) / 2, (63 + 255) / 2].map(Math.round));
 });
@@ -247,10 +249,11 @@ void test('the veil stays as chosen where nothing needs protecting', () => {
 /** What text with its shadow reaches in front of a colour of the wallpaper, and what a mark on its plate reaches there. */
 function reachedOn(picture: Rgb, veil: Veil, needs: VeilNeeds, ink = needs.text): { text: number; mark: number } {
 	const { lift, dim } = needs;
-	const bare = behindText(picture, veil.color, veil.strength, { lift, dim, cover: 0 }, veil.relief);
+	const shade = 'natural' in veil ? (veil as PageVeil).natural : veil.color;
+	const bare = behindText(picture, veil.color, veil.strength, { lift, dim, cover: 0, shade }, veil.relief);
 	return {
-		text: contrast(ink, behindText(picture, veil.color, veil.strength, { lift, dim, cover: haloCover(needs.halo?.text, veil.halo) }, veil.relief)),
-		mark: contrast(ink, mix(veil.color, bare, veil.plate)),
+		text: contrast(ink, behindText(picture, veil.color, veil.strength, { lift, dim, cover: haloCover(needs.halo?.text, veil.halo), shade }, veil.relief)),
+		mark: contrast(ink, mix(shade, bare, veil.plate)),
 	};
 }
 
@@ -297,14 +300,14 @@ void test('the shadow of the text is only as strong as the wallpaper calls for',
 	for (const veil of [calm, medium, bright]) assert.ok(veil.large > 0 && veil.large <= Math.min(1, veil.halo), `${veil.large} ${veil.halo}`);
 	assert.ok(bright.large < bright.halo);
 	const [lift, dim] = [needs.lift, needs.dim];
-	const behindHeading = behindText(hexToRgb('#ffffff'), bright.color, bright.strength, { lift, dim, cover: haloCover(HALO.heading, bright.large) }, bright.relief);
+	const behindHeading = behindText(hexToRgb('#ffffff'), bright.color, bright.strength, { lift, dim, cover: haloCover(HALO.heading, bright.large), shade: bright.natural }, bright.relief);
 	assert.ok(contrast(text, behindHeading) >= 3);
 	// A dark wallpaper under light text needs no plates either.
 	assert.equal(calm.plate, 0);
 	assert.ok(bright.plate > medium.plate);
 	// With the guard off the shadow is simply there, as the page asked for it.
 	const { color, natural, ...unguarded } = veilFor(strip(['#ffffff']), { ...needs, ratio: 0 });
-	assert.deepEqual(unguarded, { strength: 0.12, halo: 1, large: 1, plate: 0, relief: 1 });
+	assert.deepEqual(unguarded, { strength: 0.12, halo: 1, large: 1, plate: 0, relief: 1, heading: text, link: text });
 	assert.deepEqual(color, natural);
 	assert.equal(veilFor(strip(['#ffffff']), { ...needs, ratio: 0, halo: null }).halo, 0);
 });
@@ -402,11 +405,11 @@ void test('a capsule over both ends of the scale gets as much veil as its icons 
 	const titled = capsuleVeil(strip(['#f4f4f4', '#101010']), greyed, veilFor(strip(['#141b4d', '#f4f4f4']), greyed));
 	const titleInk = titled.turned ? background : text;
 	for (const picture of ['#f4f4f4', '#101010']) {
-		const reached = contrast(titleInk, behindText(hexToRgb(picture), titled.color, titled.strength, { lift: 0, dim: 0, cover: haloCover(HALO.text, titled.halo) }));
+		const reached = contrast(titleInk, behindText(hexToRgb(picture), titled.color, titled.strength, { lift: 0, dim: 0, cover: haloCover(HALO.text, titled.halo), shade: titled.natural }));
 		assert.ok(reached >= Math.min(4.5, contrast(titleInk, titled.color)) - 0.05, `${picture}: ${reached.toFixed(2)}`);
 	}
 	// With the guard off nothing is judged, so nothing turns.
-	assert.deepEqual(capsuleVeil(strip(['#ffffff']), { ...needs, ratio: 0 }, page), { color: page.color, strength: 0.12, halo: 1, large: 1, plate: 0, relief: page.relief, turned: false });
+	assert.deepEqual(capsuleVeil(strip(['#ffffff']), { ...needs, ratio: 0 }, page), { color: page.color, strength: 0.12, halo: 1, large: 1, plate: 0, relief: page.relief, turned: false, natural: page.natural });
 });
 
 void test('the relief counts against text only where it costs contrast, and in step with what is left of it', () => {
@@ -457,7 +460,7 @@ void test('a heading gets the second eight layers too where a theme has faint te
 		const [faint, picture] = [hexToRgb(ink), hexToRgb(spot)];
 		const needs = { dark, text: faint, background: hexToRgb(paper), ratio: 3, marks: 2, tint: null, veil: 0.12, halo: HALO, lift: 0, dim: 0 };
 		const found = veilFor(strip(['#808080', spot]), needs);
-		const headed = (large: number): number => contrast(faint, behindText(picture, found.color, found.strength, { lift: 0, dim: 0, cover: haloCover(HALO.heading, large) }, found.relief));
+		const headed = (large: number): number => contrast(faint, behindText(picture, found.color, found.strength, { lift: 0, dim: 0, cover: haloCover(HALO.heading, large), shade: found.natural }, found.relief));
 		assert.equal(found.strength, 0.12);
 		assert.ok(found.large > 1 && found.large < found.halo, `${found.large} ${found.halo}`);
 		assert.ok(headed(found.large) >= 3 && headed(1) < 2.8, `${headed(found.large).toFixed(2)} ${headed(1).toFixed(2)}`);
@@ -467,7 +470,7 @@ void test('a heading gets the second eight layers too where a theme has faint te
 	const { text, background } = USUAL_THEME.dark;
 	const usual = { dark: true, text, background, ratio: 4.5, marks: 3, tint: null, veil: 0.12, halo: HALO, lift: 0, dim: 0 };
 	const found = veilFor(strip(['#101010', '#ffffff']), usual);
-	const headed = (large: number): number => contrast(text, behindText(WHITE, found.color, found.strength, { lift: 0, dim: 0, cover: haloCover(HALO.heading, large) }, found.relief));
+	const headed = (large: number): number => contrast(text, behindText(WHITE, found.color, found.strength, { lift: 0, dim: 0, cover: haloCover(HALO.heading, large), shade: found.natural }, found.relief));
 	assert.ok(headed(found.large) >= 3);
 	assert.ok(headed(found.large - 0.05) < 3, 'and no more shadow than that takes');
 });
@@ -489,7 +492,9 @@ void test('a tint gets darker or lighter instead of making the glass solid', () 
 						// With a shadow a tint costs no veil at all. Without one it may take a little, and none where the picture is dark enough for light text.
 						assert.ok(own.strength <= auto.strength + (halo ? 0 : 0.1) + 1e-9, `${where}: ${own.strength} against ${auto.strength}`);
 						if (dark && wallpaper === night) assert.equal(own.strength, veil, where);
-						assert.ok(own.halo <= Math.max(1, auto.halo), `${where}: shadow ${own.halo}`);
+						assert.ok(own.halo <= Math.max(auto.halo, Math.min(1, auto.halo + 0.15)) + 1e-9, `${where}: shadow ${own.halo} against ${auto.halo}`);
+						// The shadow keeps the colour of the picture. In that of the tint it would show as a glow.
+						assert.deepEqual(own.natural, auto.natural);
 						for (const picture of wallpaper) assert.ok(reachedOn(hexToRgb(picture), own, needs).text >= ratio - 0.05, `${where}: ${reachedOn(hexToRgb(picture), own, needs).text.toFixed(2)}`);
 						// It is the same hue, darker under light text and lighter under dark text.
 						const share = dark ? own.color.b / tint.b : (255 - own.color.b) / Math.max(1, 255 - tint.b);
@@ -508,11 +513,9 @@ void test('a tint is left alone on a dark picture, and costs the glass none of i
 	const [text, background] = [hexToRgb('#cdd6f4'), hexToRgb('#1e1e2e')];
 	const dim = strip(['#141820', '#2a2f45', '#473f5f']);
 	const needs = { dark: true, text, background, ratio: 4.5, marks: 3, tint: null, veil: 0.12, halo: HALO, lift: 0.03, dim: 0 };
-	// This one gives way, because the shadow of the text shows it as it is. That is no reason to take the relief from a veil of 12%.
 	const olive = veilFor(dim, { ...needs, tint: hexToRgb('#828217') });
-	assert.deepEqual([olive.relief, olive.strength], [1, 0.12]);
-	assert.ok(olive.color.r < 0x82 && contrast(text, olive.color) >= 4.5);
-	// Without a shadow nothing shows the bare tint, so it only has to read through the veil.
+	assert.deepEqual([olive.color, olive.relief, olive.strength], [hexToRgb('#828217'), 1, 0.12]);
+	// Text never lies on the bare tint, so it only has to read through the veil.
 	const brick = { ...needs, halo: null, veil: 0.4, tint: hexToRgb('#d0563a') };
 	assert.ok(contrast(text, hexToRgb('#d0563a')) < 4.5, 'text would not read on the tint alone');
 	const through = veilFor(dim, brick);
@@ -581,12 +584,12 @@ void test('titles and icons in capsules keep their contrast in every tint, with 
 						const capsule = capsuleVeil(strip(sky), needs, page);
 						const ink = capsule.turned ? background : text;
 						const reached = (shadow: number): number =>
-							Math.min(...sky.map((picture) => contrast(ink, behindText(hexToRgb(picture), capsule.color, capsule.strength, { lift: 0, dim: 0, cover: haloCover(halo?.text, shadow) }))));
+							Math.min(...sky.map((picture) => contrast(ink, behindText(hexToRgb(picture), capsule.color, capsule.strength, { lift: 0, dim: 0, cover: haloCover(halo?.text, shadow), shade: capsule.natural }))));
 						const where = `${dark ? 'dark' : 'light'} ${ratio} ${halo ? 'with' : 'without'} shadow, ${tint ?? 'auto'} on ${sky.join(' ')}`;
 						assert.ok(reached(capsule.halo) >= ratio - 0.05, `${where}, title: ${reached(capsule.halo).toFixed(2)}`);
 						assert.ok(reached(0) >= marks - 0.05, `${where}, icons: ${reached(0).toFixed(2)}`);
 						// Right beside the strokes a letter has the bare colour of its shadow around it.
-						if (halo) assert.ok(contrast(ink, capsule.color) >= ratio - 0.05, `${where}, on its shadow alone: ${contrast(ink, capsule.color).toFixed(2)}`);
+						if (halo) assert.ok(contrast(ink, capsule.natural) >= ratio - 0.05, `${where}, on its shadow alone: ${contrast(ink, capsule.natural).toFixed(2)}`);
 					}
 				}
 			}
@@ -639,7 +642,7 @@ void test('a capsule follows a neighbour that has turned, but does not turn on i
 	assert.ok(alone.strength > 0.12 && alone.strength < 0.12 + 0.15, String(alone.strength));
 	// Its veil is enough for icons but not for the title, which gets a shadow for that.
 	const titled = (halo: number): number =>
-		Math.min(...['#4a90d9', '#6ab0e8'].map((picture) => contrast(text, behindText(hexToRgb(picture), alone.color, alone.strength, { lift: 0, dim: 0, cover: haloCover(HALO.text, halo) }))));
+		Math.min(...['#4a90d9', '#6ab0e8'].map((picture) => contrast(text, behindText(hexToRgb(picture), alone.color, alone.strength, { lift: 0, dim: 0, cover: haloCover(HALO.text, halo), shade: alone.natural }))));
 	assert.ok(alone.halo > 0 && alone.halo < 1, String(alone.halo));
 	assert.ok(titled(0) < 2.5 && titled(alone.halo) >= 3 && titled(alone.halo - 0.05) < 3.2, `${titled(0).toFixed(2)} ${titled(alone.halo).toFixed(2)}`);
 	const following = capsuleVeil(sky, needs, page, 0);
@@ -673,4 +676,68 @@ void test('capsules side by side share one ink where that costs no veil', () => 
 		return capsuleVeils(row, wanted, wallpaper).map((veil, index) => veil.strength - capsuleVeil(row[index] ?? sky, wanted, wallpaper).strength);
 	});
 	assert.ok(Math.max(...paid) <= 0, paid.map((more) => more.toFixed(2)).join(' '));
+});
+
+void test('a small bright spot does not give the whole page a heavier shadow, but text still reads on it', () => {
+	const { text, background } = USUAL_THEME.dark;
+	const needs = { dark: true, text, background, ratio: 4.5, marks: 3, tint: null, veil: 0.12, halo: HALO, lift: 0, dim: 0 };
+	const night = (bright: number): Behind => strip(Array.from({ length: 100 }, (_, index) => (index < bright ? '#fff0cc' : '#141b4d')));
+	const [all, eased] = [veilFor(night(3), needs), veilFor(night(3), { ...needs, spared: 0.05 })];
+	assert.ok(eased.halo < all.halo - 0.1, `${eased.halo} ${all.halo}`);
+	assert.ok(eased.plate <= all.plate);
+	const sun = hexToRgb('#fff0cc');
+	assert.ok(reachedOn(sun, all, needs).text >= 4.5);
+	assert.ok(reachedOn(sun, eased, needs).text >= 3 && reachedOn(sun, eased, needs).mark >= 2, reachedOn(sun, eased, needs).text.toFixed(2));
+	assert.ok(reachedOn(NIGHT, eased, needs).text >= 4.5);
+	// More than a spot counts in full.
+	assert.equal(veilFor(night(8), { ...needs, spared: 0.05 }).halo, all.halo);
+	// In a capsule the whole title can lie on the spot, so there it always does.
+	const page = veilFor(night(3), needs);
+	assert.deepEqual(capsuleVeil(night(3), { ...needs, spared: 0.05 }, page), capsuleVeil(night(3), needs, page));
+});
+
+void test('a spot is not spared where the shadow hardly shows', () => {
+	const inks = { dark: true, text: hexToRgb('#f1f3ff'), ratio: 4.5, marks: 3, tint: null, veil: 0.12, halo: HALO, lift: 0, dim: 0 };
+	const [night, dusk] = [{ ...inks, background: hexToRgb('#1b1c48'), paper: hexToRgb('#1b1c48') }, { ...inks, background: hexToRgb('#391629'), paper: hexToRgb('#391629') }];
+	const withSpot = (rest: readonly string[], spot: string): Behind => strip(Array.from({ length: 100 }, (_, index) => (index < 3 ? spot : (rest[index % rest.length] ?? spot))));
+	// The shadow has the colour of the night, so text may as well read on the moon too.
+	const moonlit = withSpot(['#141b4d', '#1b2250', '#0f1436'], '#e4e2d8');
+	assert.deepEqual(veilFor(moonlit, { ...night, spared: 0.05 }), veilFor(moonlit, night));
+	// Around letters on a red sky it is a line, and there every bit of it counts.
+	const sunset = withSpot(['#a8506a', '#8c4a78', '#b8604a'], '#ffe0a0');
+	const [eased, strict] = [veilFor(sunset, { ...dusk, spared: 0.05 }), veilFor(sunset, dusk)];
+	assert.ok(eased.halo < strict.halo, `${eased.halo} ${strict.halo}`);
+});
+
+void test('headings and links keep as much of the accent as reads', () => {
+	const wallpaper = strip(['#2b1a40', '#b0506a', '#f2b070']);
+	for (const [dark, text, wanted, firm, paper] of [[true, '#fff0ea', '#ffcfba', '#ffece4', '#391629'], [false, '#0d1828', '#0b5093', '#00224d', '#f8f6fa']] as const) {
+		for (const [ratio, marks] of [[3, 2], [4.5, 3], [7, 4.5]] as const) {
+			const accent = { wanted: hexToRgb(wanted), firm: hexToRgb(firm) };
+			const needs = { dark, text: hexToRgb(text), background: hexToRgb(paper), paper: hexToRgb(paper), accent, ratio, marks, tint: null, veil: 0.12, halo: HALO, lift: 0, dim: 0 };
+			const veil = veilFor(wallpaper, needs);
+			assert.deepEqual([veil.natural, veil.color], [needs.paper, needs.paper]);
+			const least = (ink: Rgb, cover: number): number =>
+				Math.min(...['#2b1a40', '#b0506a', '#f2b070'].map((picture) => contrast(ink, behindText(hexToRgb(picture), veil.color, veil.strength, { lift: 0, dim: 0, cover, shade: veil.natural }, veil.relief))));
+			const [heading, link] = [least(veil.heading, haloCover(HALO.heading, veil.large)), least(veil.link, haloCover(HALO.text, veil.halo))];
+			assert.ok(heading >= Math.max(3, ratio / 1.5) - 0.05, `heading at ${ratio}: ${heading.toFixed(2)}`);
+			assert.ok(link >= Math.max(3, ratio * 0.8) - 0.05, `link at ${ratio}: ${link.toFixed(2)}`);
+			// What is left of it lies between the accent and the colour of the text. At the lowest level text is held to 3 itself, so a link can hardly differ there.
+			for (const [name, shown, some] of [['heading', veil.heading, 0.2], ['link', veil.link, ratio > 3 ? 0.2 : 0]] as const) {
+				const share = (shown.b - needs.text.b) / (accent.wanted.b - needs.text.b);
+				assert.ok(share >= some && share <= 1 + 1e-9, `${name} at ${ratio}: ${share.toFixed(2)}`);
+			}
+			// An accent that takes all the shadow there is would leave headings the heavy outline of small text.
+			assert.ok(veil.halo < 0.5 || veil.large < veil.halo, `at ${ratio}: ${veil.large} of ${veil.halo}`);
+		}
+	}
+});
+
+void test('capsules weigh the two inks of the wallpaper where the page has them', () => {
+	const other = { text: hexToRgb('#18273a'), paper: hexToRgb('#f8f6fa') };
+	const needs = { dark: true, text: hexToRgb('#ebf5ff'), background: hexToRgb('#002839'), paper: hexToRgb('#002839'), other, ratio: 4.5, marks: 3, tint: null, veil: 0.12, halo: HALO, lift: 0, dim: 0 };
+	const page = veilFor(strip(['#2f6fc4', '#1d4d28']), needs);
+	const [cloud, night] = [capsuleVeil(strip(['#f4f4f4', '#ffffff']), needs, page), capsuleVeil(strip(['#0a0d20', '#141b4d']), needs, page)];
+	assert.deepEqual([cloud.turned, cloud.color, cloud.natural], [true, other.paper, other.paper]);
+	assert.deepEqual([night.turned, night.color, night.natural], [false, needs.paper, needs.paper]);
 });

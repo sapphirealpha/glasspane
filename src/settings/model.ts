@@ -159,6 +159,8 @@ export interface PageGlass {
 	shadow: number;
 	/** How far the wallpaper seems to lie behind the glass, percent. */
 	depth: number;
+	/** Text is light or dark as the wallpaper calls for, and has its colors. Otherwise it has those of the theme. */
+	adaptText: boolean;
 	/** Text gets a shadow of its own, which keeps it readable on glass that is not blurred. */
 	textShadow: boolean;
 	/** Wallpaper left free around the glass, px. */
@@ -261,6 +263,7 @@ export function defaultPageGlass(): PageGlass {
 		highlight: 90,
 		shadow: 65,
 		depth: 75,
+		adaptText: true,
 		textShadow: true,
 		margin: 18,
 		radius: 30,

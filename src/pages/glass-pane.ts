@@ -1,6 +1,7 @@
 import type { PageGlass } from '../settings/model';
 import { BLACK, WHITE, hexToRgb, mix, rgbToHex, type Rgb } from '../style/color';
 import { bakeGlass, type BakeResult, type CapsuleInk, type GlassFinish, type GlassPanel } from './bake';
+import type { Mood } from './palette';
 import type { PictureSource, PictureStore } from './picture-store';
 
 /** What the page around the glass looks like. */
@@ -12,6 +13,8 @@ export interface PageTone {
 	ratio: number;
 	/** The same for icons and checkboxes. */
 	marks: number;
+	/** Share of the wallpaper on which text may fall short of that by a third. */
+	spared: number;
 }
 
 export interface PaneLook {
@@ -28,14 +31,38 @@ export const READY_CLASS = 'gp-page-ready';
 export const OPTION_CLASSES = { capsules: 'gp-page-capsules', cards: 'gp-page-cards', textShadow: 'gp-page-halo' } as const;
 /** A capsule that shows the other ink. */
 export const TURNED_CLASS = 'gp-page-turned';
+/** The colours of the text come from the wallpaper. */
+export const ADAPTED_CLASS = 'gp-page-adapted';
+/** Light text on deep glass, which is not always what the theme has. */
+export const LIGHT_TEXT_CLASS = 'gp-page-light-text';
+/** The text is light in a light theme, or dark in a dark one. */
+export const CROSSED_CLASS = 'gp-page-crossed';
 /** The shadow of the text has all sixteen layers. */
 export const FIRM_CLASS = 'gp-page-firm';
-export const PAGE_VARS = ['--gp-page-margin', '--gp-page-radius', '--gp-page-text', '--gp-page-halo', '--gp-page-halo-more', '--gp-page-halo-large', '--gp-page-halo-large-more', '--gp-page-plate', '--gp-page-turn'] as const;
+/** What the layout needs, and it has it before the first drawing. */
+const LAYOUT_VARS = ['--gp-page-margin', '--gp-page-radius'] as const;
+/** What the drawing finds out. Without it a page has the theme's text on the theme's background. */
+const DRAWN_VARS = [
+	'--gp-page-text',
+	'--gp-page-heading',
+	'--gp-page-link',
+	'--gp-page-paper',
+	'--gp-page-theme-text',
+	'--gp-page-theme-paper',
+	'--gp-page-halo',
+	'--gp-page-halo-more',
+	'--gp-page-halo-large',
+	'--gp-page-halo-large-more',
+	'--gp-page-plate',
+	'--gp-page-turn',
+] as const;
+const DRAWN_CLASSES = [READY_CLASS, FIRM_CLASS, ADAPTED_CLASS, LIGHT_TEXT_CLASS, CROSSED_CLASS] as const;
+export const PAGE_VARS = [...LAYOUT_VARS, ...DRAWN_VARS] as const;
 /**
- * How far text with a shadow moves from the theme's colour towards white in a
- * dark theme, and towards black in a light one. Text on a picture reads by its
- * distance from the shadow around it, so every step of this is shadow that the
- * letters need not carry. The hue of the theme's text stays.
+ * How far the theme's text moves towards white in a dark theme, and towards black
+ * in a light one, where it has a shadow. Text on a picture reads by its distance
+ * from the shadow around it, so every step of this is shadow that the letters need
+ * not carry. The hue of the theme's text stays.
  */
 const INK_PUSH = { dark: 0.5, light: 0.65 } as const;
 /**
@@ -78,6 +105,8 @@ export class GlassPane {
 	private drawnDensity = 0;
 	/** The picture could not be read, so another one stands in for it. */
 	private incomplete = false;
+	/** What the last finished drawing found out about its picture, for the drafts that follow. */
+	private known: { subject: string; mood: Mood | null } | null = null;
 	private lastChange = 0;
 	private timer: number | null = null;
 	private draftFrame: number | null = null;
@@ -119,8 +148,7 @@ export class GlassPane {
 		if (JSON.stringify(look) === JSON.stringify(this.look)) return;
 		this.look = look;
 		const { glass } = look;
-		// Together with the class that makes use of it, so that text never stands there without a colour.
-		this.host.setCssProps({ '--gp-page-margin': `${glass.margin}px`, '--gp-page-radius': `${glass.radius}px`, '--gp-page-text': rgbToHex(inkOf(look)) });
+		this.host.setCssProps({ '--gp-page-margin': `${glass.margin}px`, '--gp-page-radius': `${glass.radius}px` });
 		for (const [option, name] of Object.entries(OPTION_CLASSES)) this.host.classList.toggle(name, glass[option as keyof typeof OPTION_CLASSES]);
 		this.changed();
 	}
@@ -132,9 +160,9 @@ export class GlassPane {
 		this.keepPixels();
 		this.observer.disconnect();
 		this.backdrop.remove();
-		this.host.classList.remove(PAGE_CLASS, ...Object.values(OPTION_CLASSES), READY_CLASS, FIRM_CLASS);
-		for (const name of PAGE_VARS) this.host.style.removeProperty(name);
-		this.dress([], []);
+		this.host.classList.remove(PAGE_CLASS, ...Object.values(OPTION_CLASSES));
+		for (const name of LAYOUT_VARS) this.host.style.removeProperty(name);
+		this.undress();
 		// Frees the pixels now instead of whenever the element is collected.
 		this.clearCanvas();
 	}
@@ -158,9 +186,41 @@ export class GlassPane {
 		this.releaseTimer ??= window.setTimeout(() => {
 			this.releaseTimer = null;
 			this.drawnKey = '';
-			this.host.classList.remove(READY_CLASS);
+			this.undress();
 			this.clearCanvas();
 		}, RELEASE_AFTER_MS);
+	}
+
+	/** Gives the page the colours that go with the drawing. They come and go together with it: text that suits the glass may not show at all on the plain background of the theme. */
+	private wear({ color, halo, haloLarge, plate, dark, text, heading, link, turn }: BakeResult, { glass, tone }: PaneLook): void {
+		this.host.setCssProps({
+			'--gp-page-text': rgbToHex(text),
+			'--gp-page-heading': rgbToHex(heading),
+			'--gp-page-link': rgbToHex(link),
+			'--gp-page-paper': rgbToHex(color),
+			'--gp-page-theme-text': rgbToHex(tone.text),
+			'--gp-page-theme-paper': rgbToHex(tone.background),
+			// No more strength than this picture asks for.
+			'--gp-page-halo': translucent(color, Math.min(1, halo)),
+			'--gp-page-halo-more': translucent(color, Math.max(0, halo - 1)),
+			'--gp-page-halo-large': translucent(color, Math.min(1, haloLarge)),
+			'--gp-page-halo-large-more': translucent(color, Math.max(0, haloLarge - 1)),
+			'--gp-page-plate': translucent(color, plate),
+			'--gp-page-turn': rgbToHex(turn),
+		});
+		const { classList } = this.host;
+		// The second eight layers cost time while the page scrolls, so they are there only for a wallpaper that needs them.
+		classList.toggle(FIRM_CLASS, halo > 1);
+		classList.toggle(ADAPTED_CLASS, glass.adaptText);
+		classList.toggle(LIGHT_TEXT_CLASS, dark);
+		classList.toggle(CROSSED_CLASS, dark !== tone.dark);
+		classList.add(READY_CLASS);
+	}
+
+	private undress(): void {
+		this.host.classList.remove(...DRAWN_CLASSES);
+		for (const name of DRAWN_VARS) this.host.style.removeProperty(name);
+		this.dress([], []);
 	}
 
 	/** Gives every capsule the ink that the drawing chose for it, and takes it from those that are capsules no longer. */
@@ -232,11 +292,14 @@ export class GlassPane {
 			const picture = wanted ?? (await this.pictures.get(look.fallback, ...size));
 			if (!picture || this.removed || turn !== this.latest) return;
 			const { glass, tone } = look;
+			// With a tint the strength of the veil has a say in whether text is light or dark.
+			const subject = JSON.stringify([wanted ? look.picture : look.fallback, glass.tint, glass.tint === null ? null : glass.opacity]);
 			const result = bakeGlass(this.canvas, {
 				picture,
 				density,
 				panels,
 				rough: draft,
+				mood: draft && this.known?.subject === subject ? this.known.mood : null,
 				finish: {
 					blur: glass.blur,
 					veil: glass.opacity / 100,
@@ -245,26 +308,17 @@ export class GlassPane {
 					shadow: glass.shadow / 100,
 					depth: glass.depth / 100,
 					halo: glass.textShadow ? HALO_COVER : null,
+					adapt: glass.adaptText,
 					...tone,
 					text: inkOf(look),
 				},
 			});
-			// The shadow of the text has the colour of the glass it lies on, and no more strength than this picture asks for.
-			this.host.setCssProps({
-				'--gp-page-halo': translucent(result.color, Math.min(1, result.halo)),
-				'--gp-page-halo-more': translucent(result.color, Math.max(0, result.halo - 1)),
-				'--gp-page-halo-large': translucent(result.color, Math.min(1, result.haloLarge)),
-				'--gp-page-halo-large-more': translucent(result.color, Math.max(0, result.haloLarge - 1)),
-				'--gp-page-plate': translucent(result.color, result.plate),
-				'--gp-page-turn': rgbToHex(tone.background),
-			});
-			// The second eight layers cost time while the page scrolls, so they are there only for a wallpaper that needs them.
-			this.host.classList.toggle(FIRM_CLASS, result.halo > 1);
+			if (!draft) this.known = { subject, mood: result.mood };
+			this.wear(result, look);
 			this.dress(capsules, result.capsules);
 			this.drawnKey = key;
 			this.drawnDensity = density;
 			this.incomplete = wanted === null;
-			this.host.classList.add(READY_CLASS);
 			this.onDrawn(result);
 		} catch (error) {
 			console.error('Glasspane: the page glass could not be drawn', error);
@@ -305,7 +359,7 @@ export class GlassPane {
 	}
 }
 
-/** The colour of text on the page: the theme's, or a stronger one where text carries a shadow. */
+/** The theme's colour of text, or a stronger one where text carries a shadow. */
 function inkOf({ glass, tone }: PaneLook): Rgb {
 	if (!glass.textShadow) return tone.text;
 	return mix(tone.dark ? WHITE : BLACK, tone.text, INK_PUSH[tone.dark ? 'dark' : 'light']);

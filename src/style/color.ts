@@ -22,9 +22,68 @@ export function mix(top: Rgb, bottom: Rgb, amount: number): Rgb {
 	return { r: blend(top.r, bottom.r), g: blend(top.g, bottom.g), b: blend(top.b, bottom.b) };
 }
 
-function linear(channel: number): number {
+/** Light of a channel, 0 to 1, on a scale where twice the number is twice the light. */
+export function linear(channel: number): number {
 	const value = channel / 255;
 	return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+}
+
+/**
+ * A colour by lightness (0 to 1), chroma and hue (radians) in the OKLab space,
+ * where steps of the same size look the same to the eye. RGB and HSL do not have
+ * that: a yellow and a blue of the same HSL lightness are far apart.
+ */
+export interface Oklch {
+	l: number;
+	c: number;
+	h: number;
+}
+
+/** Lightness, and how far a colour leans to red against green and to yellow against blue. The channels are linear light, 0 to 1. */
+export function oklabOf(red: number, green: number, blue: number): [number, number, number] {
+	const long = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue);
+	const middle = Math.cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue);
+	const short = Math.cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue);
+	return [
+		0.2104542553 * long + 0.793617785 * middle - 0.0040720468 * short,
+		1.9779984951 * long - 2.428592205 * middle + 0.4505937099 * short,
+		0.0259040371 * long + 0.7827717662 * middle - 0.808675766 * short,
+	];
+}
+
+export function rgbToOklch({ r, g, b }: Rgb): Oklch {
+	const [l, a, yellow] = oklabOf(linear(r), linear(g), linear(b));
+	return { l, c: Math.hypot(a, yellow), h: Math.atan2(yellow, a) };
+}
+
+/** The colour on a screen. Where no screen has it, it gives up as much chroma as it must and keeps its lightness and hue. */
+export function oklchToRgb({ l, c, h }: Oklch): Rgb {
+	const channels = (chroma: number): [number, number, number] => {
+		const [a, b] = [chroma * Math.cos(h), chroma * Math.sin(h)];
+		const long = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+		const middle = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+		const short = (l - 0.0894841775 * a - 1.291485548 * b) ** 3;
+		return [
+			4.0767416621 * long - 3.3077115913 * middle + 0.2309699292 * short,
+			-1.2684380046 * long + 2.6097574011 * middle - 0.3413193965 * short,
+			-0.0041960863 * long - 0.7034186147 * middle + 1.707614701 * short,
+		];
+	};
+	const exists = (chroma: number): boolean => channels(chroma).every((value) => value >= -1e-4 && value <= 1 + 1e-4);
+	let [low, high] = [0, c];
+	if (!exists(c)) {
+		for (let step = 0; step < 12; step++) {
+			const middle = (low + high) / 2;
+			if (exists(middle)) low = middle;
+			else high = middle;
+		}
+		high = low;
+	}
+	const [r, g, b] = channels(high).map((value) => {
+		const light = Math.min(1, Math.max(0, value));
+		return 255 * (light <= 0.0031308 ? light * 12.92 : 1.055 * light ** (1 / 2.4) - 0.055);
+	});
+	return { r: r ?? 0, g: g ?? 0, b: b ?? 0 };
 }
 
 /** WCAG 2 relative luminance. */
