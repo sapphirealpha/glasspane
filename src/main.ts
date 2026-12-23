@@ -1,7 +1,7 @@
 import { MarkdownView, Notice, Plugin, normalizePath } from 'obsidian';
 import { LookEngine } from './engine';
 import { t } from './i18n';
-import { caretPlate } from './pages/caret';
+import { CaretPlate } from './pages/caret';
 import { PageGlassLayer } from './pages/page-glass';
 import { followRename, ruleFor } from './pages/page-rules';
 import { BootGuard } from './safety/boot-guard';
@@ -77,7 +77,9 @@ export default class GlasspanePlugin extends Plugin {
 			new PageGlassLayer(this.app, () => ({ rules: this.data.pages, tone: this.engine.pageTone() })),
 		);
 		this.register(this.engine.onRepaint(() => this.pages.sync()));
-		this.registerEditorExtension(caretPlate);
+		const plate = new CaretPlate();
+		this.register(() => plate.release());
+		this.registerEditorExtension(plate.extension);
 		this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => addPageGlassItems(this, menu, file)));
 		this.registerEvent(
 			this.app.vault.on('rename', (file, oldPath) => this.replacePages(followRename(this.data.pages, oldPath, file.path))),

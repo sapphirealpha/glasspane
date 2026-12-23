@@ -16,11 +16,24 @@ export function standsAlone(line: string, at: number): boolean {
  * cannot be seen. This puts a small box behind it there. styles.css gives the box
  * a size and a colour on pages whose text has a shadow, and nowhere else.
  */
-export const caretPlate = layer({
-	above: false,
-	markers: (view) => (caretStandsAlone(view) ? RectangleMarker.forRange(view, CARET_CLASS, view.state.selection.main) : []),
-	update: ({ docChanged, selectionSet, geometryChanged }) => docChanged || selectionSet || geometryChanged,
-});
+export class CaretPlate {
+	private readonly spec: Parameters<typeof layer>[0] = {
+		above: false,
+		markers: (view) => (caretStandsAlone(view) ? RectangleMarker.forRange(view, CARET_CLASS, view.state.selection.main) : []),
+		update: ({ docChanged, selectionSet, geometryChanged }) => docChanged || selectionSet || geometryChanged,
+	};
+	readonly extension = layer(this.spec);
+
+	/**
+	 * An editor keeps hold of the extensions it was opened with, also after they were
+	 * taken out again, and one function of the plugin is enough to keep all of its
+	 * code. These two belong to the language itself and draw nothing.
+	 */
+	release(): void {
+		this.spec.markers = [].slice.bind([], 0, 0);
+		this.spec.update = Boolean.bind(null, false);
+	}
+}
 
 function caretStandsAlone({ state }: EditorView): boolean {
 	const { main } = state.selection;
