@@ -28,6 +28,8 @@ Do not test in the vault you work in. This plugin changes the whole interface, a
 2. Put `main.js`, `manifest.json` and `styles.css` in `.obsidian/plugins/glasspane` inside that vault, or clone the repository there.
 3. Turn on Glasspane under **Settings → Community plugins**. After a rebuild, turn it off and on again.
 
+Restart Obsidian when you go back to an earlier build. In Obsidian 1.15.1 on Windows, turning on a build that was there when the app started, after others had been loaded in its place, can end the whole app. A plugin of a few generated lines does the same, so there is nothing to look for in this one. Loading the same build again, or a new one, never caused it.
+
 If the interface becomes unusable, the recovery section of the [README](README.md#recovery) lists the ways back.
 
 For a change to the look, check a light and a dark theme, page glass in reading and editing mode, both window glass modes if your system has them, a split, a pop-out window and the settings window. Then turn the plugin off: nothing of it may stay behind. Say in the pull request which systems you tested on and what you could not test.
