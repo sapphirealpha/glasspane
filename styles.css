@@ -384,7 +384,7 @@ body.glasspane .workspace-leaf-content.gp-page.gp-page-adapted {
 
 	--text-accent: var(--gp-page-link);
 	--text-accent-hover: var(--gp-page-heading);
-	--text-selection: color-mix(in srgb, var(--gp-page-heading) 25%, transparent);
+	--text-selection: color-mix(in srgb, var(--gp-page-mark, var(--gp-page-heading)) 25%, transparent);
 	--text-error: oklch(from var(--color-red) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
 	--text-success: oklch(from var(--color-green) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
 	--text-warning: oklch(from var(--color-orange) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
@@ -403,7 +403,7 @@ body.glasspane .workspace-leaf-content.gp-page.gp-page-adapted {
 	--line-number-color-active: var(--text-muted);
 	--checkbox-color: var(--gp-page-heading);
 	--checkbox-color-hover: var(--gp-page-heading);
-	--checkbox-marker-color: var(--gp-page-paper);
+	--checkbox-marker-color: var(--gp-page-accent-paper);
 	--tag-background: color-mix(in srgb, var(--gp-page-link) 14%, transparent);
 	--tag-background-hover: color-mix(in srgb, var(--gp-page-link) 24%, transparent);
 	--tag-border-color: color-mix(in srgb, var(--gp-page-link) 30%, transparent);
@@ -427,8 +427,8 @@ body.glasspane .workspace-leaf-content.gp-page.gp-page-adapted {
 	--background-modifier-error: var(--text-error);
 	--background-modifier-error-hover: var(--text-error);
 	--background-modifier-border-hover: color-mix(in srgb, var(--text-normal) 30%, transparent);
-	--toggle-thumb-color: var(--gp-page-paper);
-	--text-on-accent: var(--gp-page-paper);
+	--toggle-thumb-color: var(--gp-page-accent-paper);
+	--text-on-accent: var(--gp-page-accent-paper);
 	--dropdown-background: var(--interactive-normal);
 	--dropdown-background-hover: var(--interactive-hover);
 	--background-modifier-form-field: color-mix(in srgb, var(--gp-page-paper) 45%, transparent);
@@ -439,7 +439,8 @@ body.glasspane .workspace-leaf-content.gp-page.gp-page-adapted {
 	--metadata-label-background-active: var(--background-modifier-hover);
 	--search-icon-color: var(--text-muted);
 	--search-clear-button-color: var(--text-muted);
-	--blockquote-border-color: color-mix(in srgb, var(--gp-page-heading) 70%, transparent);
+	--blockquote-border-color: color-mix(in srgb, var(--gp-page-mark, var(--gp-page-heading)) 70%, transparent);
+	--hr-color: color-mix(in srgb, var(--gp-page-mark, var(--gp-page-text)) 20%, transparent);
 	--embed-border-start: 2px solid color-mix(in srgb, var(--gp-page-heading) 70%, transparent);
 	--highlight-mix-blend-mode: darken;
 
@@ -493,6 +494,19 @@ body.glasspane .workspace-leaf-content.gp-page.gp-page-adapted.gp-page-light-tex
 	color-scheme: dark;
 
 	--highlight-mix-blend-mode: lighten;
+	--mono-rgb-0: 0, 0, 0;
+	--mono-rgb-100: 255, 255, 255;
+}
+
+/* A selection, a rule and the ring around a match have no shadow. Where the user has chosen the
+   colours, these take the one that stands out from the glass: that of the text, or that of its
+   shadow where the text is light on pale glass or dark on deep glass. */
+body.glasspane .workspace-leaf-content.gp-page.gp-page-own-accent {
+	--gp-page-mark: var(--gp-page-text);
+}
+
+body.glasspane .workspace-leaf-content.gp-page:is(.gp-page-deep:not(.gp-page-light-text), .gp-page-light-text:not(.gp-page-deep)) {
+	--gp-page-mark: var(--gp-page-paper);
 }
 
 /* The text has crossed to the side that the theme does not take, where the colours that the theme
@@ -582,8 +596,8 @@ body.glasspane .gp-page-crossed > .view-content .mermaid {
 }
 
 /* The match that the search in a note has reached. Some themes draw it in fixed colours. */
-body.glasspane .gp-page-crossed > .view-content :is(.cm-line .obsidian-search-match-highlight, .search-highlight > .is-active) {
-	box-shadow: 0 0 0 2px var(--gp-page-link);
+body.glasspane .gp-page:is(.gp-page-crossed, .gp-page-light-text:not(.gp-page-deep)) > .view-content :is(.cm-line .obsidian-search-match-highlight, .search-highlight > .is-active) {
+	box-shadow: 0 0 0 2px var(--gp-page-mark, var(--gp-page-link));
 }
 
 /* The arrow of a dropdown is a picture, and that of the app is made for the side of the theme. */
@@ -749,7 +763,8 @@ body.glasspane .gp-page-ready.gp-page-capsules > .view-header .gp-page-turned {
    has a colour or a strength of its own, and one that is only inherited keeps that of the page. */
 body.glasspane .gp-page-halo > :is(.view-header, .view-content),
 body.glasspane .gp-page-halo.gp-page-capsules > .view-header .view-header-title-container,
-body.glasspane .gp-page-halo > .view-content :is(h1, h2, .inline-title, .cm-header-1, .cm-header-2) {
+body.glasspane .gp-page-halo > .view-content :is(h1, h2, .inline-title, .cm-header-1, .cm-header-2),
+body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(h3, h4, h5, h6, .cm-header-3, .cm-header-4, .cm-header-5, .cm-header-6, .internal-link, .external-link, .cm-hmd-internal-link, .cm-link:not(.cm-hmd-barelink), .cm-url, .footnote-link:not(.footnote-backref), .metadata-link, .tag, .cm-hashtag, th) {
 	text-shadow:
 		1.5px 0 1.5px var(--gp-page-halo, var(--background-primary)),
 		1.06px 1.06px 1.5px var(--gp-page-halo, var(--background-primary)),
@@ -763,7 +778,8 @@ body.glasspane .gp-page-halo > .view-content :is(h1, h2, .inline-title, .cm-head
 
 /* A wallpaper that asks for more than those eight gets eight more, half way between them. */
 body.glasspane .gp-page-halo.gp-page-firm > :is(.view-header, .view-content),
-body.glasspane .gp-page-halo.gp-page-firm > .view-content :is(h1, h2, .inline-title, .cm-header-1, .cm-header-2) {
+body.glasspane .gp-page-halo.gp-page-firm > .view-content :is(h1, h2, .inline-title, .cm-header-1, .cm-header-2),
+body.glasspane .gp-page-halo.gp-page-firm.gp-page-own-accent > .view-content :is(h3, h4, h5, h6, .cm-header-3, .cm-header-4, .cm-header-5, .cm-header-6, .internal-link, .external-link, .cm-hmd-internal-link, .cm-link:not(.cm-hmd-barelink), .cm-url, .footnote-link:not(.footnote-backref), .metadata-link, .tag, .cm-hashtag, th) {
 	text-shadow:
 		1.5px 0 1.5px var(--gp-page-halo, var(--background-primary)),
 		1.06px 1.06px 1.5px var(--gp-page-halo, var(--background-primary)),
@@ -790,6 +806,22 @@ body.glasspane .gp-page-halo.gp-page-firm > .view-content :is(h1, h2, .inline-ti
 body.glasspane .gp-page-halo > .view-content :is(h1, h2, .inline-title, .cm-header-1, .cm-header-2) {
 	--gp-page-halo: var(--gp-page-halo-large);
 	--gp-page-halo-more: var(--gp-page-halo-large-more);
+}
+
+/* In a colour of the user's own, headings and links can be light on a page of dark text, or the
+   other way round. Then their shadow has to be of the other colour too. */
+body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(h3, h4, h5, h6, .cm-header-3, .cm-header-4, .cm-header-5, .cm-header-6, .internal-link, .external-link, .cm-hmd-internal-link, .cm-link:not(.cm-hmd-barelink), .cm-url, .footnote-link:not(.footnote-backref), .metadata-link, .tag, .cm-hashtag, th) {
+	--gp-page-halo: var(--gp-page-halo-link);
+	--gp-page-halo-more: var(--gp-page-halo-link-more);
+}
+
+/* The tags among the properties end in a cross, and a cross has no shadow to stand out by. They
+   look like the other values there. */
+body.glasspane .gp-page-halo.gp-page-own-accent > .view-content .metadata-container .multi-select-pill {
+	--pill-color: var(--text-normal);
+	--pill-color-hover: var(--text-normal);
+	--pill-color-remove: var(--text-muted);
+	--pill-color-remove-hover: var(--text-normal);
 }
 
 /* The names and values of properties are form fields, which take no shadow from the text around
@@ -871,12 +903,6 @@ body.glasspane .gp-page-halo .markdown-rendered :is(thead th, tbody tr:not(:last
 	box-shadow: 0 0 0 1.5px var(--gp-page-plate, transparent);
 }
 
-body.glasspane .gp-page-halo > .view-content :is(.callout-icon, .callout-fold, .collapse-indicator, .metadata-property-icon, .metadata-property-warning-icon, .metadata-add-button, .multi-select-pill-remove-button, .markdown-embed-link, .nav-buttons-container, .bases-toolbar, .internal-query-header-icon) .svg-icon {
-	border-radius: 999px;
-	background-color: var(--gp-page-plate, transparent);
-	box-shadow: 0 0 0 2px var(--gp-page-plate, transparent);
-}
-
 /* The icon and the fold arrow of a callout keep its hue, but at about the lightness of the text,
    and so does its title where it is not on a card. Colours of callouts lie half way between light
    and dark, where a plate makes some of them harder to see instead of easier. The gap makes room
@@ -888,6 +914,13 @@ body.glasspane .gp-page-ready:not(.gp-page-cards) > .view-content .callout-title
 
 body.glasspane .gp-page-halo > .view-content .callout-title {
 	gap: 8px;
+}
+
+/* Icons have no shadow. Where the wallpaper calls for it they get a plate in the colour of the glass. */
+body.glasspane .gp-page-halo > .view-content :is(.callout-icon, .callout-fold, .collapse-indicator, .metadata-property-icon, .metadata-property-warning-icon, .metadata-add-button, .multi-select-pill-remove-button, .markdown-embed-link, .nav-buttons-container, .bases-toolbar, .internal-query-header-icon, .document-search-buttons, .tree-item-icon, .metadata-property-value > .clickable-icon) .svg-icon {
+	border-radius: 999px;
+	background-color: var(--gp-page-plate, transparent);
+	box-shadow: 0 0 0 2px var(--gp-page-plate, transparent);
 }
 
 /* A card is a second, thinner sheet of clear glass on the first: hardly any fill, so that the
@@ -911,7 +944,7 @@ body.glasspane .gp-page-cards .callout {
 
 /* Darker than the glass, not lighter: the veil is only as strong as text on the bare glass needs.
    Until the drawing is there, the theme says which of the two it will probably be. */
-body.glasspane .gp-page-light-text.gp-page-cards .callout,
+body.glasspane .gp-page-deep.gp-page-cards .callout,
 body.glasspane.theme-dark .gp-page-cards:not(.gp-page-ready) .callout {
 	background-color: color-mix(in srgb, var(--gp-page-paper, var(--background-primary)) 6%, transparent);
 	box-shadow:
@@ -945,6 +978,8 @@ body.glasspane .gp-page .markdown-rendered tbody tr:last-child > td {
 		--gp-page-halo-more: transparent;
 		--gp-page-halo-large: transparent;
 		--gp-page-halo-large-more: transparent;
+		--gp-page-halo-link: transparent;
+		--gp-page-halo-link-more: transparent;
 		--gp-page-plate: transparent;
 	}
 }

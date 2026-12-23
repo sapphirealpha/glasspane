@@ -5,6 +5,7 @@ import { firstFocus, sizeOf, switchFocus, type Focus, type Size } from '../pages
 import { PAGE_STYLES, PAGE_STYLE_IDS, styleOf } from '../pages/page-styles';
 import { ruleFor } from '../pages/page-rules';
 import { framingOf } from '../pages/picture-store';
+import { rgbToHex, type Rgb } from '../style/color';
 import { LIMITS, PAGE_FILLS, PAGE_FITS, PAGE_SCENES, defaultPageGlass, type PageFill, type PageFit, type PageGlass, type PageRule, type PageScene, type Range } from '../settings/model';
 import { isImage } from './images';
 import { PictureFramer } from './picture-framer';
@@ -18,7 +19,8 @@ const USUAL_PAGE = { width: 1200, height: 800 };
 
 type NumberKey = 'zoom' | 'blur' | 'opacity' | 'refraction' | 'highlight' | 'shadow' | 'depth' | 'margin' | 'radius';
 type ToggleKey = 'adaptText' | 'textShadow' | 'capsules' | 'cards';
-type ColorKey = 'tint' | 'fillColor';
+type InkKey = 'textColor' | 'accentColor';
+type ColorKey = 'tint' | 'fillColor' | InkKey;
 
 /** What the view of the picture has found out about it, which takes a moment. */
 interface Findings {
@@ -124,6 +126,8 @@ export class PageGlassModal extends Modal {
 		for (const slider of SLIDERS) this.addSlider(slider);
 		this.addColor('tint');
 		this.addToggle('adaptText');
+		this.addInk('textColor', 'text');
+		this.addInk('accentColor', 'accent');
 		this.addToggle('textShadow');
 		this.addToggle('capsules');
 		this.addToggle('cards');
@@ -392,8 +396,26 @@ export class PageGlassModal extends Modal {
 		return row;
 	}
 
-	private addToggle(key: ToggleKey): void {
-		new Setting(this.contentEl)
+	/** A color for text, or for headings and links. The picker shows the one that the text or the headings have, also when it was found automatically. */
+	private addInk(key: InkKey, part: 'text' | 'accent'): void {
+		const shown = (): { color: Rgb; reads: boolean } | null => {
+			const inks = this.plugin.pages.shownInks(this.rule.id);
+			return inks && { color: part === 'text' ? inks.text : inks.heading, reads: inks.legible[part] };
+		};
+		const row = this.addColor(key, () => {
+			const inks = shown();
+			return inks && rgbToHex(inks.color);
+		});
+		this.syncs.push(() => {
+			const { glass } = this;
+			if (glass[key] !== null) {
+				if (shown()?.reads === false) row.setDesc(t(glass.textShadow ? 'pages.ink.faint' : 'pages.ink.plain'));
+			} else if (!glass.adaptText && glass.textColor === null) row.setDesc(t('pages.ink.theme'));
+		});
+	}
+
+	private addToggle(key: ToggleKey): Setting {
+		return new Setting(this.contentEl)
 			.setName(t(`pages.${key}`))
 			.setDesc(t(`pages.${key}.desc`))
 			.addToggle((toggle) => {

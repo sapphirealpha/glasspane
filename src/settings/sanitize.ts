@@ -210,6 +210,8 @@ export function sanitizePageGlass(value: unknown): PageGlass {
 		shadow: clampNumber(raw.shadow, LIMITS.shadow, base.shadow),
 		depth: clampNumber(raw.depth, LIMITS.depth, base.depth),
 		adaptText: bool(raw.adaptText, base.adaptText),
+		textColor: normalizeHex(raw.textColor),
+		accentColor: normalizeHex(raw.accentColor),
 		textShadow: bool(raw.textShadow, base.textShadow),
 		margin: clampNumber(raw.margin, LIMITS.pageMargin, base.margin),
 		radius: clampNumber(raw.radius, LIMITS.pageRadius, base.radius),

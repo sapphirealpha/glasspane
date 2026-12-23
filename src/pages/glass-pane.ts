@@ -33,12 +33,16 @@ export const OPTION_CLASSES = { capsules: 'gp-page-capsules', cards: 'gp-page-ca
 export const TURNED_CLASS = 'gp-page-turned';
 /** The colours of the text come from the wallpaper. */
 export const ADAPTED_CLASS = 'gp-page-adapted';
-/** Light text on deep glass, which is not always what the theme has. */
+/** Light text, which is not always what the theme has. */
 export const LIGHT_TEXT_CLASS = 'gp-page-light-text';
+/** The glass is deep, as it is for a dark wallpaper, whatever color the user has chosen for the text. */
+export const DEEP_CLASS = 'gp-page-deep';
 /** The text is light in a light theme, or dark in a dark one. */
 export const CROSSED_CLASS = 'gp-page-crossed';
 /** The shadow of the text has all sixteen layers. */
 export const FIRM_CLASS = 'gp-page-firm';
+/** Headings and links have a colour of the user's own, and with it a shadow of their own. */
+export const OWN_ACCENT_CLASS = 'gp-page-own-accent';
 /** What the layout needs, and it has it before the first drawing. */
 const LAYOUT_VARS = ['--gp-page-margin', '--gp-page-radius'] as const;
 /** What the drawing finds out. Without it a page has the theme's text on the theme's background. */
@@ -47,17 +51,21 @@ const DRAWN_VARS = [
 	'--gp-page-heading',
 	'--gp-page-link',
 	'--gp-page-paper',
+	'--gp-page-accent-paper',
 	'--gp-page-theme-text',
 	'--gp-page-theme-paper',
 	'--gp-page-halo',
 	'--gp-page-halo-more',
 	'--gp-page-halo-large',
 	'--gp-page-halo-large-more',
+	'--gp-page-halo-link',
+	'--gp-page-halo-link-more',
 	'--gp-page-plate',
-	'--gp-page-turn',
 ] as const;
-const DRAWN_CLASSES = [FIRM_CLASS, ADAPTED_CLASS, LIGHT_TEXT_CLASS, CROSSED_CLASS] as const;
-export const PAGE_VARS = [...LAYOUT_VARS, ...DRAWN_VARS] as const;
+/** What a capsule has for itself: the shadow of its title, and the ink of one that has turned. */
+const CAPSULE_VARS = ['--gp-page-halo', '--gp-page-turn'] as const;
+const DRAWN_CLASSES = [FIRM_CLASS, ADAPTED_CLASS, LIGHT_TEXT_CLASS, DEEP_CLASS, CROSSED_CLASS, OWN_ACCENT_CLASS] as const;
+export const PAGE_VARS = [...LAYOUT_VARS, ...DRAWN_VARS, ...CAPSULE_VARS] as const;
 /**
  * How far the theme's text moves towards white in a dark theme, and towards black
  * in a light one, where it has a shadow. Text on a picture reads by its distance
@@ -197,7 +205,7 @@ export class GlassPane {
 	/** Gives the page the colours that go with the drawing. They come and go together with it: text that suits the glass may not show at all on the plain background of the theme. */
 	private wear(result: BakeResult, { glass, tone }: PaneLook): void {
 		this.host.setCssProps(drawnColors(result, tone));
-		const wanted = drawnClasses(result, tone, glass.adaptText);
+		const wanted = drawnClasses(result, tone, glass);
 		for (const name of DRAWN_CLASSES) this.host.classList.toggle(name, wanted.includes(name));
 		this.host.classList.add(READY_CLASS);
 	}
@@ -213,7 +221,7 @@ export class GlassPane {
 		for (const capsule of this.dressed) {
 			if (capsules.includes(capsule)) continue;
 			capsule.classList.remove(TURNED_CLASS);
-			capsule.style.removeProperty('--gp-page-halo');
+			for (const name of CAPSULE_VARS) capsule.style.removeProperty(name);
 			this.dressed.delete(capsule);
 		}
 		capsules.forEach((capsule, index) => {
@@ -221,7 +229,7 @@ export class GlassPane {
 			if (!ink) return;
 			capsule.classList.toggle(TURNED_CLASS, ink.turned);
 			// The title of a capsule has a shadow of its own strength, in the colour of its own glass.
-			capsule.setCssProps({ '--gp-page-halo': translucent(ink.color, ink.halo) });
+			capsule.setCssProps({ '--gp-page-halo': translucent(ink.color, ink.halo), '--gp-page-turn': rgbToHex(ink.ink) });
 			this.dressed.add(capsule);
 		});
 	}
@@ -294,6 +302,7 @@ export class GlassPane {
 					depth: glass.depth / 100,
 					halo: glass.textShadow ? HALO_COVER : null,
 					adapt: glass.adaptText,
+					own: { text: glass.textColor === null ? null : hexToRgb(glass.textColor), accent: glass.accentColor === null ? null : hexToRgb(glass.accentColor) },
 					...tone,
 					text: inkOf(look),
 				},
@@ -362,32 +371,41 @@ export function recalled(known: KnownMood | null, subject: string): Mood | null 
 }
 
 /** The colours of a drawing as styles.css wants them. */
-export function drawnColors({ color, halo, haloLarge, plate, text, heading, link, turn }: BakeResult, tone: Pick<PageTone, 'text' | 'background'>): Record<(typeof DRAWN_VARS)[number], string> {
+export function drawnColors({ color, halo, haloLarge, haloLink, accentShade, plate, text, heading, link }: BakeResult, tone: Pick<PageTone, 'text' | 'background'>): Record<(typeof DRAWN_VARS)[number], string> {
 	return {
 		'--gp-page-text': rgbToHex(text),
 		'--gp-page-heading': rgbToHex(heading),
 		'--gp-page-link': rgbToHex(link),
 		'--gp-page-paper': rgbToHex(color),
+		// What lies on the accent, such as the tick in a box.
+		'--gp-page-accent-paper': rgbToHex(accentShade),
 		'--gp-page-theme-text': rgbToHex(tone.text),
 		'--gp-page-theme-paper': rgbToHex(tone.background),
 		// No more strength than this picture asks for.
 		'--gp-page-halo': translucent(color, Math.min(1, halo)),
 		'--gp-page-halo-more': translucent(color, Math.max(0, halo - 1)),
-		'--gp-page-halo-large': translucent(color, Math.min(1, haloLarge)),
-		'--gp-page-halo-large-more': translucent(color, Math.max(0, haloLarge - 1)),
+		'--gp-page-halo-large': translucent(accentShade, Math.min(1, haloLarge)),
+		'--gp-page-halo-large-more': translucent(accentShade, Math.max(0, haloLarge - 1)),
+		'--gp-page-halo-link': translucent(accentShade, Math.min(1, haloLink)),
+		'--gp-page-halo-link-more': translucent(accentShade, Math.max(0, haloLink - 1)),
 		'--gp-page-plate': translucent(color, plate),
-		'--gp-page-turn': rgbToHex(turn),
 	};
 }
 
 /** And what it has to know besides. */
-export function drawnClasses({ dark, halo }: Pick<BakeResult, 'dark' | 'halo'>, tone: Pick<PageTone, 'dark'>, adapted: boolean): string[] {
+export function drawnClasses(
+	{ dark, deep, halo, haloLarge, haloLink }: Pick<BakeResult, 'dark' | 'deep' | 'halo' | 'haloLarge' | 'haloLink'>,
+	tone: Pick<PageTone, 'dark'>,
+	{ adaptText, textColor, accentColor }: Pick<PageGlass, 'adaptText' | 'textColor' | 'accentColor'>,
+): string[] {
 	const classes: Record<(typeof DRAWN_CLASSES)[number], boolean> = {
 		// The second eight layers cost time while the page scrolls, so they are there only for a wallpaper that needs them.
-		[FIRM_CLASS]: halo > 1,
-		[ADAPTED_CLASS]: adapted,
+		[FIRM_CLASS]: Math.max(halo, haloLarge, haloLink) > 1,
+		[ADAPTED_CLASS]: adaptText || textColor !== null || accentColor !== null,
 		[LIGHT_TEXT_CLASS]: dark,
+		[DEEP_CLASS]: deep,
 		[CROSSED_CLASS]: dark !== tone.dark,
+		[OWN_ACCENT_CLASS]: accentColor !== null,
 	};
 	return DRAWN_CLASSES.filter((name) => classes[name]);
 }

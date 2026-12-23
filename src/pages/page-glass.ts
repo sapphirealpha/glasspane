@@ -84,10 +84,20 @@ export class PageGlassLayer extends Component {
 
 	/** The size of an open page of a rule, or null while none is open. Of several it is the one used last. */
 	shownSize(ruleId: string): Size | null {
+		const host = this.lastUsed(ruleId);
+		return host ? { width: host.clientWidth, height: host.clientHeight } : null;
+	}
+
+	/** The colors of the text on the same page, or null while it is not drawn. */
+	shownInks(ruleId: string): Pick<BakeResult, 'text' | 'heading' | 'legible'> | null {
+		const host = this.lastUsed(ruleId);
+		return (host && this.results.get(host)) ?? null;
+	}
+
+	private lastUsed(ruleId: string): HTMLElement | undefined {
 		const pages = this.shownPages(ruleId);
 		const recent = this.app.workspace.getMostRecentLeaf()?.view.containerEl;
-		const host = pages.find((page) => page === recent) ?? pages[0];
-		return host ? { width: host.clientWidth, height: host.clientHeight } : null;
+		return pages.find((page) => page === recent) ?? pages[0];
 	}
 
 	/** The picture that a page has as its wallpaper, as it is in its file. Null when it has none, or one that cannot be shown. */
