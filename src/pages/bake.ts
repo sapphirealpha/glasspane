@@ -68,6 +68,16 @@ export interface BakeJob {
 	rough: boolean;
 	/** What an earlier drawing of the same picture has found out about it. A draft looks at a quarter of the pixels, and must not come to another choice of colours. */
 	mood?: Mood | null;
+	/** The same for the colours of the user's own. Close to the limit, the outline around them would go back and forth between dark and pale while a slider moves. */
+	sides?: OwnSides | null;
+}
+
+/** Whether the user's own colours count as light, with a dark shadow around them. */
+export interface OwnSides {
+	text: boolean;
+	accent: boolean;
+	/** Whether the glass was deep. With a tint it can turn while its veil gets stronger, and then the colours have to choose anew. */
+	glass: boolean;
 }
 
 export interface CapsuleInk {
@@ -94,7 +104,7 @@ export interface BakeResult {
 	plate: number;
 	/** The text is light. */
 	dark: boolean;
-	/** The glass is that for light text. With a colour of the user's own the text can be on the other side. */
+	/** The glass shows more of the dark end of the scale. With a colour of the user's own the text can be on the other side. */
 	deep: boolean;
 	text: Rgb;
 	/** For the title and the first two levels of headings. */
@@ -109,6 +119,8 @@ export interface BakeResult {
 	legible: Legible;
 	/** Null where the theme has the say. */
 	mood: Mood | null;
+	/** Null where the user has not chosen a colour. */
+	sides: OwnSides | null;
 	/** One for every capsule, in the order of the panels. */
 	capsules: CapsuleInk[];
 }
@@ -170,7 +182,7 @@ const TURN_GAIN = 0.15;
 const TINT_STEPS = 32;
 /** A colour of the user's own can be one that hardly reads on anything. It asks for no more than this part of the contrast that it has on the colour of its shadow, or the shadow would have to hide the picture completely. */
 const OWN_PART = 0.75;
-/** With this much contrast it keeps the shadow that goes with the glass. A little more than large text needs, because some of the picture shows through the strongest shadow. */
+/** With this much contrast it keeps the shadow that goes with the glass, also where the other one would give it more. A little more than large text needs, because some of the picture shows through the strongest shadow. */
 const OWN_SIDE = 3.3;
 /** On glass without a shadow of the text the veil alone carries the text, and a tint may take this much more of it than the picture's own colour needs. With any less, hardly a hint of the tint would be left. */
 const TINT_ROOM = 0.1;
@@ -722,10 +734,19 @@ export function capsuleVeils(behind: readonly Behind[], needs: VeilNeeds, page: 
 }
 
 /**
- * A capsule on a page whose text has a colour of the user's own. Its glass stays what it
- * is without that colour. The capsule shows the colour where its icons and its title read
- * in it there, and otherwise keeps the ink that it has without it.
+ * The capsules of a page whose text has a colour of the user's own. Their glass stays what
+ * it is without that colour. They show the colour if it reads in all of them, and otherwise
+ * all of them keep the ink that they have without it, because they lie side by side.
  */
+export function capsulesInOwn(behind: readonly Behind[], usual: readonly CapsuleVeil[], needs: VeilNeeds): CapsuleVeil[] {
+	const colored = usual.map((veil, index) => {
+		const seen = behind[index];
+		return seen ? capsuleInOwn(seen, veil, needs) : veil;
+	});
+	return colored.some(({ turned }) => turned) ? usual.map((veil) => ({ ...veil, turned: true })) : colored;
+}
+
+/** One of them by itself. */
 export function capsuleInOwn(behind: Behind, usual: CapsuleVeil, needs: VeilNeeds): CapsuleVeil {
 	const everywhere = asker(behind);
 	const reads = contrastWith(needs.text);
@@ -792,13 +813,16 @@ function usualDress(behind: Behind, finish: GlassFinish, mood: Mood | null): Pag
  * The colours of a page, and `usual`, which is the same page without those that the user
  * has chosen. Such a colour is used as it is, and the glass stays what it is without it,
  * so that the choice of a colour never covers more of the wallpaper. It can be light on a
- * bright picture, or dark on a dark one. What makes it read there is its shadow.
+ * bright picture, or dark on a dark one. What makes it read there is its shadow. `deep`
+ * says whether the glass shows more of the dark end of the scale. A draft gives the
+ * colours the `known` sides as long as the glass has not turned, whatever that costs them
+ * for a moment.
  */
-export function dressPage(behind: Behind, finish: GlassFinish, mood: Mood | null): PageDress & { usual: PageDress } {
+export function dressPage(behind: Behind, finish: GlassFinish, mood: Mood | null, known: OwnSides | null = null): PageDress & { usual: PageDress; deep: boolean; sides: OwnSides | null } {
 	const usual = usualDress(behind, finish, finish.adapt ? mood : null);
 	const { text = null, accent = null } = finish.own ?? {};
-	if (!text && !accent) return { ...usual, usual };
 	const { dark } = usual.needs;
+	if (!text && !accent) return { ...usual, usual, deep: dark, sides: null };
 	const inks = mood && { light: adapted(mood, finish.tint, true), dark: adapted(mood, finish.tint, false) };
 	/** The colour of a shadow around light or around dark text. On the side of the page's own text it is that of its glass. */
 	const shadeAround = (light: boolean): Rgb => {
@@ -817,15 +841,32 @@ export function dressPage(behind: Behind, finish: GlassFinish, mood: Mood | null
 		if (contrast(ink, shadeAround(deep)) >= OWN_SIDE) return deep;
 		return contrast(ink, shadeAround(true)) > contrast(ink, shadeAround(false));
 	};
-	let { needs } = usual;
-	if (text) {
-		const light = isLight(text);
-		const paper = shadeAround(light);
-		const { accent: own } = (inks ?? { light: needs, dark: needs })[light ? 'light' : 'dark'];
-		needs = { ...needs, dark: light, text, background: paper, paper, accent: own, ...underText(reliefFor(usual.finish), { depth: finish.depth, dark: light }), glass: usual.page };
+	/** The page with each of the two colours as light text or as dark. */
+	const wearing = (light: boolean, lightAccent: boolean): Pick<PageDress, 'needs' | 'page'> & { sides: OwnSides } => {
+		let { needs } = usual;
+		if (text) {
+			const paper = shadeAround(light);
+			const { accent: own } = (inks ?? { light: needs, dark: needs })[light ? 'light' : 'dark'];
+			needs = { ...needs, dark: light, text, background: paper, paper, accent: own, ...underText(reliefFor(usual.finish), { depth: finish.depth, dark: light }), glass: usual.page };
+		}
+		if (accent) needs = { ...needs, ownAccent: { color: accent, shade: shadeAround(lightAccent) } };
+		return { needs, page: veilFor(behind, needs), sides: { text: light, accent: lightAccent, glass: dark } };
+	};
+	const kept = known?.glass === dark ? known : null;
+	const { text: light, accent: lightAccent } = kept ?? { text: text ? isLight(text) : dark, accent: accent ? isLight(accent) : dark };
+	let worn = wearing(light, lightAccent);
+	/** Whether a colour that is lost in its shadow could do better in the other one. */
+	const isLostIn = (ink: Rgb | null, side: boolean, reads: boolean): boolean => ink !== null && !reads && contrast(ink, shadeAround(!side)) > contrast(ink, shadeAround(side));
+	const [turnText, turnAccent] = [isLostIn(text, light, worn.page.legible.text), isLostIn(accent, lightAccent, worn.page.legible.accent)];
+	if (finish.halo && !kept && (turnText || turnAccent)) {
+		const turned = wearing(light !== turnText, lightAccent !== turnAccent);
+		const [helpsText, helpsAccent] = [turnText && turned.page.legible.text, turnAccent && turned.page.legible.accent];
+		worn = helpsText === turnText && helpsAccent === turnAccent ? turned : wearing(light !== helpsText, lightAccent !== helpsAccent);
 	}
-	if (accent) needs = { ...needs, ownAccent: { color: accent, shade: shadeAround(isLight(accent)) } };
-	return { finish: usual.finish, needs, page: veilFor(behind, needs), usual };
+	const { needs, page, sides } = worn;
+	// Without a shadow nothing helps a text that does not read, and headings that follow it would be lost as well. What lies on their colour, like the tick in a box, goes with them.
+	if (!finish.halo && !accent && !page.legible.text) Object.assign(page, { heading: usual.page.heading, link: usual.page.link, accentShade: usual.page.accentShade });
+	return { finish: usual.finish, needs, page, usual, deep, sides };
 }
 
 /** Moves a color towards the theme's background until text can be read on it. */
@@ -929,12 +970,10 @@ export function bakeGlass(target: HTMLCanvasElement, job: BakeJob): BakeResult {
 	// The pixels of a draft are half as wide as the squares or more, and taking them one by one is several times as fast.
 	// It sees fine lines a little too well for it, the more so the sharper the screen, until the finished drawing comes.
 	const behind = (shapes: readonly GlassPanel[]): Behind => coloursBehind(through, boxesOf(shapes, perX, perY), rough ? 1 : PROBE_CELL * perX);
-	const { finish, needs, page, usual } = dressPage(behind(main), job.finish, mood);
+	const { finish, needs, page, usual, deep, sides } = dressPage(behind(main), job.finish, mood, job.sides);
 	const behindEach = capsules.map((capsule) => behind([capsule]));
-	const inks = capsuleVeils(behindEach, usual.needs, usual.page).map((veil, index) => {
-		const seen = behindEach[index];
-		return needs.glass && seen ? capsuleInOwn(seen, veil, needs) : veil;
-	});
+	const plain = capsuleVeils(behindEach, usual.needs, usual.page);
+	const inks = needs.glass ? capsulesInOwn(behindEach, plain, needs) : plain;
 	const veilOf = (panel: GlassPanel): Veil => inks[capsules.indexOf(panel)] ?? page;
 	const relief = sheet(Math.ceil(width * RELIEF_SCALE), Math.ceil(height * RELIEF_SCALE));
 	const kept = reliefFor(finish, page.relief);
@@ -958,7 +997,7 @@ export function bakeGlass(target: HTMLCanvasElement, job: BakeJob): BakeResult {
 		haloLarge: page.large,
 		plate: page.plate,
 		dark: needs.dark,
-		deep: finish.dark,
+		deep,
 		text: needs.text,
 		heading: page.heading,
 		link: page.link,
@@ -966,6 +1005,7 @@ export function bakeGlass(target: HTMLCanvasElement, job: BakeJob): BakeResult {
 		haloLink: page.linkHalo,
 		legible: page.legible,
 		mood,
+		sides,
 		capsules: inks.map(({ turned, ink, natural, halo }) => ({ turned, ink, color: natural, halo })),
 	};
 }

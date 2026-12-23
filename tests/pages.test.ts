@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { behindText, capsuleInOwn, capsuleVeil, capsuleVeils, coloursBehind, dressPage, haloCover, lightBehindText, readableTint, reliefFor, underText, veilFor, withMargin, type BakeResult, type Behind, type GlassFinish, type PageVeil, type Veil, type VeilNeeds } from '../src/pages/bake';
-import { ADAPTED_CLASS, CROSSED_CLASS, DEEP_CLASS, FIRM_CLASS, HALO_COVER as HALO, LIGHT_TEXT_CLASS, OWN_ACCENT_CLASS, drawnClasses, drawnColors, moodSubject, recalled } from '../src/pages/glass-pane';
+import { behindText, capsuleInOwn, capsulesInOwn, capsuleVeil, capsuleVeils, coloursBehind, dressPage, haloCover, lightBehindText, readableTint, reliefFor, underText, veilFor, withMargin, type BakeResult, type Behind, type GlassFinish, type PageVeil, type Veil, type VeilNeeds } from '../src/pages/bake';
+import { ADAPTED_CLASS, CROSSED_CLASS, DEEP_CLASS, FIRM_CLASS, HALO_COVER as HALO, LIGHT_TEXT_CLASS, OWN_ACCENT_CLASS, drawnClasses, drawnColors, moodSubject, recalled, sidesSubject } from '../src/pages/glass-pane';
 import { moodOf, type Mood } from '../src/pages/palette';
 import { followRename, ruleFor } from '../src/pages/page-rules';
 import { PAGE_STYLES, PAGE_STYLE_IDS, styleOf } from '../src/pages/page-styles';
@@ -372,6 +372,7 @@ void test('a capsule shows the ink that suits what lies behind it, and stays cle
 			assert.deepEqual([kept.turned, kept.strength, kept.color], [false, 0.12, page.color]);
 			const turned = capsuleVeil(strip([unsuited, unsuited]), needs, page);
 			assert.deepEqual([turned.turned, turned.strength], [true, 0.12]);
+			assert.deepEqual([kept.ink, turned.ink], [text, background]);
 			// The veil of a turned capsule comes from the other end of the scale, like its ink.
 			assert.equal(luminance(turned.color) > luminance(page.color), dark);
 			// Icons have no shadow, and the title has all of it.
@@ -801,19 +802,29 @@ void test('tinted glass takes the side of the text on which it can stay thin', (
 void test('a draft goes by what the last drawing found, as long as it is about the same picture', () => {
 	const [mood, picture] = [{ brightness: 1, overall: { h: 1, c: 0.1 }, striking: { h: 2, c: 0.1 } }, { scene: 'orbs', dark: true } as const];
 	const plain = moodSubject(picture, { tint: null, opacity: 20 });
-	assert.equal(recalled({ subject: plain, mood }, plain), mood);
-	assert.equal(recalled(null, plain), null);
+	const glass: PageGlass = { ...defaultPageGlass(), source: 'scene', scene: 'orbs', textColor: '#808080' };
+	const [chosen, sides] = [sidesSubject(glass), { text: true, accent: false, glass: true }];
+	const known = { subject: plain, chosen, mood, sides };
+	assert.deepEqual(recalled(known, plain, chosen), { mood, sides });
+	assert.deepEqual(recalled(null, plain, chosen), { mood: null, sides: null });
+	// The mood is that of the picture, whatever colour the user picks meanwhile. The sides are those of the colours on this wallpaper.
+	for (const change of [{ textColor: '#ffffff' }, { accentColor: '#ffffff' }, { scene: 'ridge' }, { source: 'image', image: 'a.png' }] as const) assert.deepEqual(recalled(known, plain, sidesSubject({ ...glass, ...change })), { mood, sides: null }, JSON.stringify(change));
+	// And nothing that is dragged has a say in them.
+	const dragged = { opacity: 70, tint: '#d0202a', focusX: 3, focusY: 90, zoom: 220, blur: 30, depth: 5 };
+	assert.equal(sidesSubject({ ...glass, ...dragged }), chosen);
+	const picture1 = sidesSubject({ ...glass, source: 'image', image: 'a.png' });
+	assert.deepEqual([sidesSubject({ ...glass, ...dragged, source: 'image', image: 'a.png', scene: 'ridge' }), sidesSubject({ ...glass, source: 'image', image: 'b.png' }) === picture1], [picture1, false]);
 	// The strength of the veil has no say in it, unless the veil has a colour of its own.
 	assert.equal(moodSubject(picture, { tint: null, opacity: 60 }), plain);
 	const tinted = moodSubject(picture, { tint: '#ffffff', opacity: 20 });
-	for (const other of [tinted, moodSubject({ scene: 'orbs', dark: false }, { tint: null, opacity: 20 })]) assert.equal(recalled({ subject: plain, mood }, other), null);
+	for (const other of [tinted, moodSubject({ scene: 'orbs', dark: false }, { tint: null, opacity: 20 })]) assert.deepEqual(recalled(known, other, chosen), { mood: null, sides });
 	assert.notEqual(moodSubject(picture, { tint: '#ffffff', opacity: 60 }), tinted);
 });
 
 void test('a page is told the colours and the side of its text', () => {
 	const { text, background } = USUAL_THEME.dark;
 	const ink = (hex: string): Rgb => hexToRgb(hex);
-	const result: BakeResult = { veil: 0.12, color: ink('#f8f5f9'), halo: 1.4, haloLarge: 0.5, plate: 0.25, dark: false, deep: false, text: ink('#0d1926'), heading: ink('#003f71'), link: ink('#002e55'), accentShade: ink('#f8f5f9'), haloLink: 1.4, legible: { text: true, accent: true }, mood: null, capsules: [] };
+	const result: BakeResult = { veil: 0.12, color: ink('#f8f5f9'), halo: 1.4, haloLarge: 0.5, plate: 0.25, dark: false, deep: false, text: ink('#0d1926'), heading: ink('#003f71'), link: ink('#002e55'), accentShade: ink('#f8f5f9'), haloLink: 1.4, legible: { text: true, accent: true }, mood: null, sides: null, capsules: [] };
 	const colors = drawnColors(result, { text, background });
 	assert.deepEqual(
 		[colors['--gp-page-text'], colors['--gp-page-heading'], colors['--gp-page-link'], colors['--gp-page-paper']],
@@ -843,16 +854,20 @@ void test('a page is told the colours and the side of its text', () => {
 void test('a colour of the user\'s own is used as it is, and the glass stays what it was', () => {
 	const pages = { bright: ['#fdfdfe', '#e8eaf2', '#f2d8d4', '#c8d4ea', '#ffffff'], dark: ['#0b1030', '#1c1840', '#301c48', '#05081a', '#242050'], mixed: ['#fdfdfe', '#a14f63', '#3a4a90', '#e8b0a0', '#101828'] };
 	const glassOf = ({ color, strength, relief }: Veil): Pick<Veil, 'color' | 'strength' | 'relief'> => ({ color, strength, relief });
+	let flattened = 0;
 	for (const [name, colors] of Object.entries(pages)) {
 		const [behind, picture] = [strip(colors), pictureOf(colors.length, 1, (x) => hexToRgb(colors[x] ?? '#000000'))];
 		const mood = moodOf(picture, [{ x: 0, y: 0, width: colors.length, height: 1 }]);
 		const places = colors.map((color) => strip([color]));
 		for (const [halo, tint, adapt, ratio] of [HALO, null].flatMap((halo) => [null, hexToRgb('#7a4fd0')].flatMap((tint) => [true, false].flatMap((adapt) => [0, 4.5].map((ratio) => [halo, tint, adapt, ratio] as const))))) {
-			const finish: GlassFinish = { blur: 0, veil: 0.12, tint, highlight: 0.9, shadow: 0.6, depth: 0.7, halo, adapt, own: { text: null, accent: null }, dark: true, ...USUAL_THEME.dark, ratio, marks: ratio && 3, spared: 0.05 };
+			const finish: GlassFinish = { blur: 0, veil: 0.12, tint, highlight: 1, shadow: 1, depth: 1, halo, adapt, own: { text: null, accent: null }, dark: true, ...USUAL_THEME.dark, ratio, marks: ratio && 3, spared: 0.05 };
 			const usual = dressPage(behind, finish, mood);
 			assert.deepEqual(usual.usual, { finish: usual.finish, needs: usual.needs, page: usual.page });
+			// What the wallpaper would like has no say where the theme has it.
+			if (!adapt) assert.deepEqual([usual.needs.text, usual.needs.dark], [finish.text, finish.dark]);
+			if (usual.page.relief < 1) flattened += 1;
 			const capsules = capsuleVeils(places, usual.needs, usual.page);
-			for (const hex of ['#ffffff', '#000000', '#ffd8e4', '#7a1f3d', '#1f5fd0', '#808080', '#ff8800', '#e05070']) {
+			for (const hex of ['#ffffff', '#000000', '#ffd8e4', '#7a1f3d', '#1f5fd0', '#0066cc', '#808080', '#ff8800', '#e05070']) {
 				const said = `${name} ${halo ? 'with' : 'without'} shadow, ${tint ? 'tinted' : 'plain'}, ${adapt ? 'wallpaper' : 'theme'}, ${ratio}, ${hex}`;
 				const text = hexToRgb(hex);
 				const { finish: glass, needs, page, usual: without } = dressPage(behind, { ...finish, own: { text, accent: null } }, mood);
@@ -871,24 +886,34 @@ void test('a colour of the user\'s own is used as it is, and the glass stays wha
 					const own = capsuleInOwn(places[index] ?? behind, capsule, needs);
 					assert.deepEqual(glassOf(own), glassOf(capsule), said);
 					assert.deepEqual([own.ink, own.natural], own.turned ? [capsule.ink, capsule.natural] : [text, page.natural], said);
-					const reached = contrast(own.ink, mix(own.color, hexToRgb(colors[index] ?? '#000000'), own.strength));
-					if (!own.turned) assert.ok(reached >= 3 - 0.05, `${said}, place ${index}: ${reached.toFixed(2)}`);
-					else assert.ok(contrast(text, mix(own.color, hexToRgb(colors[index] ?? '#000000'), own.strength)) < 4.5, `${said}, place ${index}: it would read`);
+					const place = hexToRgb(colors[index] ?? '#000000');
+					const bare = contrast(text, mix(own.color, place, own.strength));
+					if (own.turned) assert.ok(bare < 4.5, `${said}, place ${index}: it would read`);
+					else {
+						const most = contrast(text, own.natural);
+						const title = contrast(text, behindText(place, own.color, own.strength, { lift: 0, dim: 0, cover: haloCover(halo?.text, own.halo), shade: own.natural }));
+						assert.ok(bare >= 3 - 0.05, `${said}, place ${index}: icons ${bare.toFixed(2)}`);
+						assert.ok(own.halo <= (halo ? 1 : 0) && title >= Math.min(ratio || 3, Math.max(Math.min(3, most), 1 + (most - 1) * 0.75)) - 0.05, `${said}, place ${index}: title ${title.toFixed(2)}`);
+					}
 				});
 			}
 		}
 	}
+	assert.ok(flattened > 0, 'some of these pages have given up a part of their relief');
 });
 
-void test('a colour in the middle of the scale keeps the shadow that goes with the glass', () => {
+void test('a colour in the middle of the scale keeps the shadow of the glass, and gets the other one only where it would be lost', () => {
 	const bright = ['#fdfdfe', '#e8eaf2', '#f2d8d4', '#c8d4ea', '#ffffff'];
 	const night = ['#0b1030', '#1c1840', '#301c48', '#05081a', '#242050'];
+	const dusk = ['#2b1a40', '#6a4478', '#b0506a', '#3b2a55', '#c8705a'];
+	const portrait = ['#fdfdfe', '#e8eaf2', '#8a5a62', '#c8d4ea', '#3a4a80'];
 	const finish: GlassFinish = { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: HALO, adapt: true, dark: true, ...USUAL_THEME.dark, ratio: 4.5, marks: 3, spared: 0.05 };
-	const wear = (colors: readonly string[], own: { text: string | null; accent: string | null }): PageVeil => {
+	const wear = (colors: readonly string[], own: { text: string | null; accent: string | null }, change: Partial<GlassFinish> = {}): PageVeil => {
 		const picture = pictureOf(colors.length, 1, (x) => hexToRgb(colors[x] ?? '#000000'));
 		const read = (hex: string | null): Rgb | null => (hex === null ? null : hexToRgb(hex));
-		return dressPage(strip(colors), { ...finish, own: { text: read(own.text), accent: read(own.accent) } }, moodOf(picture, [{ x: 0, y: 0, width: colors.length, height: 1 }])).page;
+		return dressPage(strip(colors), { ...finish, ...change, own: { text: read(own.text), accent: read(own.accent) } }, moodOf(picture, [{ x: 0, y: 0, width: colors.length, height: 1 }])).page;
 	};
+	const isPale = (shade: Rgb | undefined): boolean => shade !== undefined && luminance(shade) > 0.5;
 	// A rose heading would get a black outline otherwise, only because black is a little further from it than white.
 	for (const accent of ['#e05070', '#dc4868', '#a060ff', '#808080']) {
 		const page = wear(bright, { text: null, accent });
@@ -896,8 +921,86 @@ void test('a colour in the middle of the scale keeps the shadow that goes with t
 		const both = wear(bright, { text: '#ffffff', accent });
 		assert.ok(luminance(both.accentShade) > 0.5 && luminance(both.natural) < 0.18, `${accent} beside white text`);
 	}
-	for (const text of ['#7272b8', '#8080c8']) assert.ok(luminance(wear(night, { text, accent: null }).natural) < 0.18, text);
 	for (const text of ['#757575', '#808080']) assert.ok(luminance(wear(bright, { text, accent: null }).natural) > 0.5, text);
+	// On a night picture each of these has more contrast with a pale outline. But they read in the dark one, and that leaves the night alone.
+	const middle = ['#008080', '#c000ff', '#6366f1', '#e91e63', '#7272b8', '#708500'];
+	for (const color of middle) {
+		const [text, accent] = [wear(night, { text: color, accent: null }), wear(night, { text: null, accent: color })];
+		assert.deepEqual([isPale(text.natural), text.legible.text, isPale(accent.accentShade), accent.legible.accent], [false, true, false, true], color);
+	}
+	// At dusk teal would be a dark smudge in it, and lilac a pale one on a picture with bright and dark parts.
+	for (const [picture, lost, side] of [[dusk, '#008080', true], [portrait, '#8080c8', false]] as const) {
+		const [text, accent] = [wear(picture, { text: lost, accent: null }), wear(picture, { text: null, accent: lost })];
+		assert.deepEqual([isPale(text.natural), text.legible.text, isPale(accent.accentShade), accent.legible.accent], [side, true, side, true], lost);
+		// Each of the two goes by itself.
+		const beside = wear(picture, { text: side ? '#ffffff' : '#000000', accent: lost });
+		assert.deepEqual([isPale(beside.natural), isPale(beside.accentShade), beside.legible.text, beside.legible.accent], [!side, side, true, true], lost);
+		const both = wear(picture, { text: lost, accent: lost });
+		assert.deepEqual([isPale(both.natural), isPale(both.accentShade), both.legible.text, both.legible.accent], [side, side, true, true], lost);
+		// Without a shadow there is none to change, and what goes with one side stays there.
+		assert.equal(isPale(wear(picture, { text: lost, accent: null }, { halo: null }).natural), !side, lost);
+	}
+	for (const color of middle.slice(1)) assert.deepEqual([isPale(wear(dusk, { text: color, accent: null }).natural), wear(dusk, { text: color, accent: null }).legible.text], [false, true], color);
+});
+
+void test('a draft leaves the outline of a chosen colour as it is, also where the finished drawing will change it', () => {
+	const dusk = strip(['#2b1a40', '#6a4478', '#b0506a', '#3b2a55', '#c8705a']);
+	const teal = hexToRgb('#008080');
+	const finish: GlassFinish = { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: HALO, adapt: true, dark: true, ...USUAL_THEME.dark, ratio: 4.5, marks: 3, spared: 0.05, own: { text: teal, accent: teal } };
+	const mood = moodOf(pictureOf(1, 1, () => hexToRgb('#6a4478')), [{ x: 0, y: 0, width: 1, height: 1 }]);
+	const settled = dressPage(dusk, finish, mood);
+	assert.deepEqual(settled.sides, { text: false, accent: false, glass: true }, 'teal would be lost in a dark outline there');
+	for (const sides of [{ text: true, accent: true, glass: true }, { text: true, accent: false, glass: true }, { text: false, accent: true, glass: true }]) {
+		const draft = dressPage(dusk, finish, mood, sides);
+		assert.deepEqual(draft.sides, sides);
+		assert.deepEqual([luminance(draft.page.natural) < 0.18, luminance(draft.page.accentShade) < 0.18], [sides.text, sides.accent]);
+		assert.deepEqual([draft.usual.page, draft.deep], [settled.usual.page, settled.deep], 'the glass has no part in it');
+	}
+	// What it is told about one colour does not matter where only the other is chosen.
+	const alone = dressPage(dusk, { ...finish, own: { text: teal, accent: null } }, mood, { text: false, accent: true, glass: true });
+	assert.deepEqual(alone.page, dressPage(dusk, { ...finish, own: { text: teal, accent: null } }, mood).page);
+	assert.equal(dressPage(dusk, { ...finish, own: { text: null, accent: null } }, mood, { text: false, accent: false, glass: true }).sides, null);
+	// What was found on glass that has turned since then says nothing about it.
+	for (const sides of [{ text: true, accent: true, glass: false }, { text: false, accent: true, glass: false }]) assert.deepEqual(dressPage(dusk, finish, mood, sides), settled);
+});
+
+void test('the capsules of one title bar show a chosen colour together, or none of them does', () => {
+	const bright = ['#fdfdfe', '#e8eaf2', '#f2d8d4', '#c8d4ea', '#ffffff'];
+	const picture = pictureOf(bright.length, 1, (x) => hexToRgb(bright[x] ?? '#000000'));
+	const mood = moodOf(picture, [{ x: 0, y: 0, width: bright.length, height: 1 }]);
+	const finish: GlassFinish = { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: HALO, adapt: true, dark: true, ...USUAL_THEME.dark, ratio: 4.5, marks: 3, spared: 0.05 };
+	let [together, apart] = [0, 0];
+	// White paper behind one of them, dark hair behind another, a cheek behind the third. Then a calm part of the picture.
+	for (const colors of [['#ffffff', '#5a2030', '#d8a8a0'], ['#ffffff', '#f2d8d4', '#c8d4ea']]) {
+		const places = colors.map((color) => strip([color]));
+		for (const hex of ['#ffffff', '#d4527a', '#1a237e', '#808080', '#8b0000', '#000000', '#14233f']) {
+			const { needs, usual } = dressPage(strip(bright), { ...finish, own: { text: hexToRgb(hex), accent: null } }, mood);
+			const plain = capsuleVeils(places, usual.needs, usual.page);
+			const own = capsulesInOwn(places, plain, needs);
+			const alone = plain.map((veil, index) => capsuleInOwn(places[index] ?? strip(bright), veil, needs).turned);
+			assert.equal(new Set(own.map(({ turned }) => turned)).size, 1, hex);
+			assert.equal(own[0]?.turned, alone.some(Boolean), hex);
+			own.forEach((veil, index) => assert.deepEqual([veil.color, veil.strength], [plain[index]?.color, plain[index]?.strength], hex));
+			if (own[0]?.turned) assert.deepEqual(own.map(({ ink }) => ink), plain.map(({ ink }) => ink), hex);
+			if (new Set(alone).size > 1) apart += 1;
+			if (!own[0]?.turned) together += 1;
+		}
+	}
+	assert.ok(apart > 0 && together > 0, `${apart} would fall apart, ${together} show the colour`);
+});
+
+void test('without a shadow, headings do not follow a text that cannot be read', () => {
+	const bright = ['#fdfdfe', '#e8eaf2', '#f2d8d4', '#c8d4ea', '#ffffff'];
+	const picture = pictureOf(bright.length, 1, (x) => hexToRgb(bright[x] ?? '#000000'));
+	const mood = moodOf(picture, [{ x: 0, y: 0, width: bright.length, height: 1 }]);
+	const finish: GlassFinish = { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: null, adapt: true, dark: true, ...USUAL_THEME.dark, ratio: 4.5, marks: 3, spared: 0.05 };
+	const usual = dressPage(strip(bright), finish, mood).page;
+	const { page } = dressPage(strip(bright), { ...finish, own: { text: hexToRgb('#ffffff'), accent: null } }, mood);
+	assert.equal(page.legible.text, false);
+	assert.deepEqual([page.heading, page.link], [usual.heading, usual.link]);
+	assert.deepEqual(page.accentShade, usual.accentShade, 'the tick in a box lies on their colour');
+	const gold = dressPage(strip(bright), { ...finish, own: { text: hexToRgb('#ffffff'), accent: hexToRgb('#ffd060') } }, mood).page;
+	assert.equal(rgbToHex(gold.heading), '#ffd060', 'a colour of its own stays');
 });
 
 void test('the shadow of a colour of the user\'s own is as strong as it has to be, and says when that is not enough', () => {
@@ -914,7 +1017,8 @@ void test('the shadow of a colour of the user\'s own is as strong as it has to b
 	// Without a guard the shadow is simply there, but in a colour that goes with the letters all the same.
 	const free = wear('#ffffff', null, { ratio: 0, marks: 0 });
 	assert.deepEqual([free.halo, free.legible.text, luminance(free.natural) < 0.18], [1, true, true]);
-	assert.equal(wear('#ffffff', null, { ratio: 0, marks: 0, halo: null }).legible.text, false);
+	assert.deepEqual(wear('#ffffff', '#ffe070', { ratio: 0, marks: 0, halo: null }).legible, { text: false, accent: false });
+	assert.deepEqual(wear('#14233f', '#7a1f3d', { ratio: 0, marks: 0, halo: null }).legible, { text: true, accent: true });
 	// Headings and links are asked by themselves.
 	const headings = wear(null, '#ffe070');
 	assert.deepEqual([rgbToHex(headings.heading), rgbToHex(headings.link)], ['#ffe070', '#ffe070']);
@@ -937,6 +1041,23 @@ void test('with the colours of the theme, one of the user\'s own still has a sha
 	assert.equal(rgbToHex(page.heading), '#101820');
 	assert.ok(luminance(page.accentShade) > 0.5 && luminance(page.natural) < 0.1);
 	assert.deepEqual(dressPage(night, { ...finish, own: { text: null, accent: hexToRgb('#ffd0a0') } }, null).page.accentShade, page.natural);
+});
+
+void test('for a chosen colour, glass is as deep as what it shows, and not as the theme', () => {
+	const [bright, night] = [strip(['#fdfdfe', '#e8eaf2', '#f2d8d4', '#c8d4ea', '#ffffff']), strip(['#0b1030', '#1c1840', '#301c48', '#05081a', '#242050'])];
+	const finish: GlassFinish = { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: HALO, adapt: false, dark: true, ...USUAL_THEME.dark, ratio: 4.5, marks: 3, spared: 0.05 };
+	const rose = hexToRgb('#d4527a');
+	for (const theme of ['dark', 'light'] as const) {
+		const own = { ...finish, dark: theme === 'dark', ...USUAL_THEME[theme] };
+		// Its text brings a shadow along, so a thin veil in its colour leaves a picture as it is.
+		const [day, dusk] = [bright, night].map((behind) => dressPage(behind, { ...own, own: { text: rose, accent: null } }, null));
+		assert.deepEqual([day?.deep, dusk?.deep], [false, true], theme);
+		assert.ok(day && luminance(day.page.natural) > 0.5, `${theme}: a rose has a pale outline on a bright picture`);
+		// Solid glass is that of the theme on any picture.
+		for (const behind of [bright, night]) assert.equal(dressPage(behind, { ...own, veil: 0.95, own: { text: rose, accent: null } }, null).deep, own.dark, `${theme}, solid`);
+		// Without a colour of the user's own, cards go with the text, whatever is behind them.
+		for (const behind of [bright, night]) assert.equal(dressPage(behind, own, null).deep, own.dark, `${theme}, nothing chosen`);
+	}
 });
 
 void test('headings and links keep as much of the accent as reads', () => {
@@ -970,6 +1091,6 @@ void test('capsules weigh the two inks of the wallpaper where the page has them'
 	const needs = { dark: true, text: hexToRgb('#ebf5ff'), background: hexToRgb('#002839'), paper: hexToRgb('#002839'), other, ratio: 4.5, marks: 3, tint: null, veil: 0.12, halo: HALO, lift: 0, dim: 0 };
 	const page = veilFor(strip(['#2f6fc4', '#1d4d28']), needs);
 	const [cloud, night] = [capsuleVeil(strip(['#f4f4f4', '#ffffff']), needs, page), capsuleVeil(strip(['#0a0d20', '#141b4d']), needs, page)];
-	assert.deepEqual([cloud.turned, cloud.color, cloud.natural], [true, other.paper, other.paper]);
+	assert.deepEqual([cloud.turned, cloud.color, cloud.natural, cloud.ink], [true, other.paper, other.paper, other.text]);
 	assert.deepEqual([night.turned, night.color, night.natural], [false, needs.paper, needs.paper]);
 });

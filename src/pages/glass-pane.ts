@@ -1,7 +1,6 @@
 import type { PageGlass } from '../settings/model';
 import { BLACK, WHITE, hexToRgb, mix, rgbToHex, type Rgb } from '../style/color';
-import { bakeGlass, type BakeResult, type CapsuleInk, type GlassFinish, type GlassPanel } from './bake';
-import type { Mood } from './palette';
+import { bakeGlass, type BakeJob, type BakeResult, type CapsuleInk, type GlassFinish, type GlassPanel } from './bake';
 import type { PictureSource, PictureStore } from './picture-store';
 
 /** What the page around the glass looks like. */
@@ -115,7 +114,7 @@ export class GlassPane {
 	private drawnDensity = 0;
 	/** The picture could not be read, so another one stands in for it. */
 	private incomplete = false;
-	private known: KnownMood | null = null;
+	private known: Known | null = null;
 	private lastChange = 0;
 	/** One slow draft can have other reasons. Two in a row count. */
 	private slowDrafts = 0;
@@ -306,12 +305,13 @@ export class GlassPane {
 			const { glass, tone } = look;
 			const started = performance.now();
 			const subject = moodSubject(wanted ? look.picture : look.fallback, glass);
+			const chosen = sidesSubject(glass);
 			const result = bakeGlass(this.canvas, {
 				picture,
 				density,
 				panels,
 				rough: draft,
-				mood: draft ? recalled(this.known, subject) : null,
+				...(draft ? recalled(this.known, subject, chosen) : {}),
 				finish: {
 					blur: glass.blur,
 					veil: glass.opacity / 100,
@@ -326,7 +326,7 @@ export class GlassPane {
 					text: inkOf(look),
 				},
 			});
-			if (!draft) this.known = { subject, mood: result.mood };
+			if (!draft) this.known = { subject, chosen, mood: result.mood, sides: result.sides };
 			else if (this.slowDrafts < 2) this.slowDrafts = performance.now() - started > SLOW_DRAFT_MS ? this.slowDrafts + 1 : 0;
 			this.wear(result, look);
 			this.dress(capsules, result.capsules);
@@ -376,9 +376,11 @@ export class GlassPane {
 }
 
 /** What the last finished drawing found out about its picture, for the drafts that follow. */
-export interface KnownMood {
+export interface Known extends Required<Pick<BakeJob, 'mood' | 'sides'>> {
+	/** What the mood is about, */
 	subject: string;
-	mood: Mood | null;
+	/** and what the sides are about. */
+	chosen: string;
 }
 
 /** All that the mood of a page depends on. With a tint the strength of the veil has a say in whether text is light or dark. */
@@ -386,9 +388,14 @@ export function moodSubject(picture: PictureSource, { tint, opacity }: Pick<Page
 	return JSON.stringify([picture, tint, tint === null ? null : opacity]);
 }
 
+/** The user's own colors and the wallpaper. Nothing that is dragged has a say in the sides, neither the place of the picture nor the strength or the tint of the veil, as long as the glass does not turn. */
+export function sidesSubject({ source, scene, image, textColor, accentColor }: Pick<PageGlass, 'source' | 'scene' | 'image' | 'textColor' | 'accentColor'>): string {
+	return JSON.stringify([source, source === 'scene' ? scene : image, textColor, accentColor]);
+}
+
 /** What is known, as long as it is about the same thing. */
-export function recalled(known: KnownMood | null, subject: string): Mood | null {
-	return known?.subject === subject ? known.mood : null;
+export function recalled(known: Known | null, subject: string, chosen: string): Pick<Known, 'mood' | 'sides'> {
+	return { mood: known?.subject === subject ? known.mood : null, sides: known?.chosen === chosen ? known.sides : null };
 }
 
 /** The colours of a drawing as styles.css wants them. */

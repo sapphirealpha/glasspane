@@ -879,7 +879,7 @@ body.glasspane .gp-page-ready.gp-page-capsules > .view-header .gp-page-turned {
 body.glasspane .gp-page-halo > :is(.view-header, .view-content),
 body.glasspane .gp-page-halo.gp-page-capsules > .view-header .view-header-title-container,
 body.glasspane .gp-page-halo > .view-content :is(h1, h2, .inline-title, .cm-header-1, .cm-header-2),
-body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(h3, h4, h5, h6, .cm-header-3, .cm-header-4, .cm-header-5, .cm-header-6, .internal-link, .external-link, .cm-hmd-internal-link, .cm-link:not(.cm-hmd-barelink, .cm-formatting-link), .cm-url:not(.cm-formatting-link-string), .footnote-link:not(.footnote-backref), .metadata-link, .tag, .cm-hashtag, th) {
+body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(h3, h4, h5, h6, .cm-header-3, .cm-header-4, .cm-header-5, .cm-header-6, .internal-link, .external-link, .cm-hmd-internal-link, .cm-link:not(.cm-hmd-barelink, .cm-formatting-link), .cm-url:not(.cm-formatting-link-string), .footnote-link:not(.footnote-backref), .metadata-link, a.tag, .cm-hashtag, th) {
 	text-shadow:
 		1.5px 0 1.5px var(--gp-page-halo, var(--background-primary)),
 		1.06px 1.06px 1.5px var(--gp-page-halo, var(--background-primary)),
@@ -894,7 +894,7 @@ body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(h3, h4, h5, 
 /* A wallpaper that asks for more than those eight gets eight more, half way between them. */
 body.glasspane .gp-page-halo.gp-page-firm > :is(.view-header, .view-content),
 body.glasspane .gp-page-halo.gp-page-firm > .view-content :is(h1, h2, .inline-title, .cm-header-1, .cm-header-2),
-body.glasspane .gp-page-halo.gp-page-firm.gp-page-own-accent > .view-content :is(h3, h4, h5, h6, .cm-header-3, .cm-header-4, .cm-header-5, .cm-header-6, .internal-link, .external-link, .cm-hmd-internal-link, .cm-link:not(.cm-hmd-barelink, .cm-formatting-link), .cm-url:not(.cm-formatting-link-string), .footnote-link:not(.footnote-backref), .metadata-link, .tag, .cm-hashtag, th) {
+body.glasspane .gp-page-halo.gp-page-firm.gp-page-own-accent > .view-content :is(h3, h4, h5, h6, .cm-header-3, .cm-header-4, .cm-header-5, .cm-header-6, .internal-link, .external-link, .cm-hmd-internal-link, .cm-link:not(.cm-hmd-barelink, .cm-formatting-link), .cm-url:not(.cm-formatting-link-string), .footnote-link:not(.footnote-backref), .metadata-link, a.tag, .cm-hashtag, th) {
 	text-shadow:
 		1.5px 0 1.5px var(--gp-page-halo, var(--background-primary)),
 		1.06px 1.06px 1.5px var(--gp-page-halo, var(--background-primary)),
@@ -925,7 +925,7 @@ body.glasspane .gp-page-halo > .view-content :is(h1, h2, .inline-title, .cm-head
 
 /* In a colour of the user's own, headings and links can be light on a page of dark text, or the
    other way round. Then their shadow has to be of the other colour too. */
-body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(h3, h4, h5, h6, .cm-header-3, .cm-header-4, .cm-header-5, .cm-header-6, .internal-link, .external-link, .cm-hmd-internal-link, .cm-link:not(.cm-hmd-barelink, .cm-formatting-link), .cm-url:not(.cm-formatting-link-string), .footnote-link:not(.footnote-backref), .metadata-link, .tag, .cm-hashtag, th) {
+body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(h3, h4, h5, h6, .cm-header-3, .cm-header-4, .cm-header-5, .cm-header-6, .internal-link, .external-link, .cm-hmd-internal-link, .cm-link:not(.cm-hmd-barelink, .cm-formatting-link), .cm-url:not(.cm-formatting-link-string), .footnote-link:not(.footnote-backref), .metadata-link, a.tag, .cm-hashtag, th) {
 	--gp-page-halo: var(--gp-page-halo-link);
 	--gp-page-halo-more: var(--gp-page-halo-link-more);
 }
@@ -984,6 +984,22 @@ body.glasspane .gp-page-halo > .view-content :is(del, s, del *, s *, .cm-striket
 }
 
 body.glasspane .gp-page-halo > .view-content :is(del, s, .cm-strikethrough) {
+	border-radius: 4px;
+	background-color: var(--gp-page-plate, transparent);
+}
+
+/* In headings and links of a chosen colour the plate is as strong as the shadow that it stands in for.
+   At its strongest that hides 88 % of the picture (HALO_COVER in src/pages/glass-pane.ts), and a surface
+   need not hide more. An icon with a colour of its own is fitted to the glass, further down, and keeps
+   the plate of that. */
+body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(h1, h2, h3, h4, h5, h6, th, .inline-title, .internal-link, .external-link, .footnote-link, a.tag) :is(del, s, .cm-iconize-icon:not([style*='color']), .iconize-icon-in-link:not([style*='color'])),
+body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(.cm-header, .cm-hmd-internal-link, .cm-link, .cm-url, .cm-hashtag).cm-strikethrough,
+body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(.cm-header, .cm-hmd-internal-link, .cm-link) .cm-iconize-icon:not([style*='color']),
+body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(del, s) :is(.internal-link, .external-link, .footnote-link, a.tag) {
+	--gp-page-plate: rgb(from var(--gp-page-halo) r g b / min(alpha, 0.88));
+}
+
+body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(del, s) :is(.internal-link, .external-link, .footnote-link, a.tag) {
 	border-radius: 4px;
 	background-color: var(--gp-page-plate, transparent);
 }
@@ -1082,9 +1098,21 @@ body.glasspane .gp-page-halo > .view-content :is(.cm-iconize-icon, .iconize-icon
 	box-shadow: 0 0 0 2px var(--gp-page-plate, transparent);
 }
 
+/* Among words of a chosen colour that plate is a strong one, and would show a ring where its two parts meet.
+   In one piece it has the corners of the plate behind struck words, or the icon would stick out. */
+body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(.cm-iconize-icon, .iconize-icon-in-link) > svg {
+	border-radius: 4px;
+	box-shadow: none;
+}
+
 /* The same for an icon beside words that somebody has given a colour. */
 body.glasspane .gp-page-ready > .view-content :is(.cm-iconize-icon, .iconize-icon-in-link)[style*='color'] > svg {
 	color: oklch(from currentcolor var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
+}
+
+/* On the plate of a struck link that is the wrong way to go, and the icon keeps its colour. */
+body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(del, s) a > .iconize-icon-in-link[style*='color'] > svg {
+	color: inherit;
 }
 
 /* A card is a second, thinner sheet of clear glass on the first: hardly any fill, so that the
