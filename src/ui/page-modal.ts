@@ -2,6 +2,7 @@ import { ButtonComponent, FuzzySuggestModal, Modal, Setting, type App, type Even
 import { t } from '../i18n';
 import type GlasspanePlugin from '../main';
 import { firstFocus, sizeOf, switchFocus, type Focus, type Size } from '../pages/framing';
+import type { PageGlassLayer } from '../pages/page-glass';
 import { PAGE_STYLES, PAGE_STYLE_IDS, styleOf } from '../pages/page-styles';
 import { ruleFor } from '../pages/page-rules';
 import { framingOf } from '../pages/picture-store';
@@ -31,6 +32,13 @@ interface Findings {
 	color: string | null;
 	/** Where it lies before anyone has moved it. */
 	start: Focus | null;
+}
+
+/** What the page in front shows at the moment, or nothing while no page does. */
+interface Shown {
+	size: Size | null;
+	opacity: ReturnType<PageGlassLayer['shownOpacity']>;
+	inks: ReturnType<PageGlassLayer['shownInks']>;
 }
 
 interface SliderRow {
@@ -93,6 +101,7 @@ export class PageGlassModal extends Modal {
 	/** Where the picture lay in a way of showing when that was left, so that the two can be compared. */
 	private readonly left = new Map<PageFit, { image: string; focus: Focus }>();
 	private filling = false;
+	private shown: Shown = { size: null, opacity: null, inks: null };
 	/** The rule as it was last seen. Its path changes when the note is renamed meanwhile. */
 	private rule: PageRule;
 
@@ -167,6 +176,9 @@ export class PageGlassModal extends Modal {
 		}
 		this.rule = rule;
 		const name = rule.path.split('/').pop() ?? rule.path;
+		// First and in one go: the answers need the layout of the window, which would be worked out again after each of the changes below.
+		const { pages } = this.plugin;
+		this.shown = { size: pages.shownSize(rule.id), opacity: pages.shownOpacity(rule.id), inks: pages.shownInks(rule.id) };
 		this.setTitle(t('pages.modal.title', { name: name.replace(/\.md$/, '') }));
 		this.filling = true;
 		for (const sync of this.syncs) sync();
@@ -269,7 +281,7 @@ export class PageGlassModal extends Modal {
 	}
 
 	private pageSize(): Size {
-		return this.plugin.pages.shownSize(this.rule.id) ?? USUAL_PAGE;
+		return this.shown.size ?? USUAL_PAGE;
 	}
 
 	private useFit(fit: PageFit): void {
@@ -370,7 +382,7 @@ export class PageGlassModal extends Modal {
 		if (key !== 'opacity') return row;
 		// Says so when the page shows a stronger veil than the slider asks for.
 		this.syncs.push(() => {
-			const shown = this.plugin.pages.shownOpacity(this.rule.id);
+			const { opacity: shown } = this.shown;
 			const raised = shown !== null && shown > this.glass.opacity;
 			row.setDesc(raised ? t('pages.opacity.raised', { value: shown }) : t('pages.opacity.desc'));
 		});
@@ -399,7 +411,7 @@ export class PageGlassModal extends Modal {
 	/** A color for text, or for headings and links. The picker shows the one that the text or the headings have, also when it was found automatically. */
 	private addInk(key: InkKey, part: 'text' | 'accent'): void {
 		const shown = (): { color: Rgb; reads: boolean } | null => {
-			const inks = this.plugin.pages.shownInks(this.rule.id);
+			const { inks } = this.shown;
 			return inks && { color: part === 'text' ? inks.text : inks.heading, reads: inks.legible[part] };
 		};
 		const row = this.addColor(key, () => {

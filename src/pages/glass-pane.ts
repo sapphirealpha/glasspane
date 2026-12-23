@@ -255,7 +255,9 @@ export class GlassPane {
 		if (this.removed || !this.look) return;
 		const now = performance.now();
 		const isFirst = this.drawnKey === '';
-		const dragging = !isFirst && now - this.lastChange < DRAG_MS;
+		// A change while the button is down is the beginning of a drag. What a click does comes after it is released.
+		const isHeld = activeDocument.documentElement.matches(':active');
+		const dragging = !isFirst && (isHeld || now - this.lastChange < DRAG_MS);
 		this.lastChange = now;
 		// A page that opens while something slides into place still gets its glass at once. What changes after that is drawn like a drag.
 		if (isFirst && this.timer !== null) return;
