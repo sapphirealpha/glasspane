@@ -1,0 +1,72 @@
+name: Bug report
+description: Something looks wrong or does not work
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If the interface is hard to use, run the command "Reset the look to the default" first. The recovery section of the README lists more ways back.
+        Report security problems privately, as described in SECURITY.md.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens
+      description: What you did, what you expected and what you got. A screenshot helps; check that it shows no private notes.
+    validations:
+      required: true
+  - type: input
+    id: obsidian
+    attributes:
+      label: Obsidian version
+      description: The command "Show debug info" lists this and most of the answers below.
+      placeholder: 1.15.1
+    validations:
+      required: true
+  - type: input
+    id: installer
+    attributes:
+      label: Installer version
+      description: This can be older than the Obsidian version, and native glass depends on it.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system
+      description: Name and version, on Windows also the build number.
+    validations:
+      required: true
+  - type: input
+    id: theme
+    attributes:
+      label: Theme
+      description: Name of the theme, and whether it is light or dark. Mention CSS snippets if you use any.
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Window glass mode
+      options:
+        - 'Off'
+        - Wallpaper
+        - Native
+        - I do not know
+    validations:
+      required: true
+  - type: dropdown
+    id: page
+    attributes:
+      label: Does the note have page glass?
+      options:
+        - 'No'
+        - Yes, set on the note
+        - Yes, set on a folder
+    validations:
+      required: true
+  - type: textarea
+    id: look
+    attributes:
+      label: Exported look
+      description: Export your look in the Glasspane settings and paste the JSON here. The path of a wallpaper image is not part of an export.
+      render: json

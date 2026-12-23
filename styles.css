@@ -1,0 +1,1075 @@
+/*
+ * Glasspane
+ *
+ * Every rule here is inert until the plugin adds its classes to <body>, and all
+ * values arrive as --gp-* custom properties. src/style/compile.ts sets both;
+ * docs/architecture.md explains the design.
+ *
+ * Conventions
+ * - Rules start with "body.glasspane" plus a feature class, which outranks theme
+ *   rules without resorting to the important flag.
+ * - Colours blend with color-mix(), so any colour format a theme uses will work.
+ */
+
+/* -------------------------------------------------------------------- Colours */
+
+/* The app exports PDFs in the light scheme, where values chosen for the dark one would not be readable. */
+@media not print {
+	body.glasspane.gp-c-background {
+		--background-primary: var(--gp-background);
+		--background-primary-alt: var(--gp-background-alt);
+	}
+
+	body.glasspane.gp-c-surface {
+		--background-secondary: var(--gp-surface);
+		--background-secondary-alt: var(--gp-surface-alt);
+	}
+
+	body.glasspane.gp-c-text {
+		--text-normal: var(--gp-text);
+		--text-muted: var(--gp-text-muted);
+		--text-faint: var(--gp-text-faint);
+	}
+
+	/* The app writes --accent-h, -s and -l inline when the user picks an accent, so
+	   the variables derived from them have to be replaced as well. */
+	body.glasspane.gp-c-accent {
+		--accent-h: var(--gp-accent-h);
+		--accent-s: var(--gp-accent-s);
+		--accent-l: var(--gp-accent-l);
+		--color-accent: var(--gp-accent);
+		--color-accent-1: var(--gp-accent);
+		--color-accent-2: var(--gp-accent-hover);
+		--color-accent-hsl: var(--gp-accent-h), var(--gp-accent-s), var(--gp-accent-l);
+		--interactive-accent: var(--gp-accent);
+		--interactive-accent-hover: var(--gp-accent-hover);
+		--text-accent: var(--gp-accent);
+		--text-accent-hover: var(--gp-accent-hover);
+		--text-on-accent: var(--gp-on-accent);
+		--text-on-accent-inverted: var(--gp-on-accent);
+	}
+}
+
+/* ----------------------------------------------------------------- Typography */
+
+body.glasspane.gp-font-interface {
+	--font-interface: var(--gp-font-interface), var(--font-interface-theme), var(--font-default);
+}
+
+body.glasspane.gp-font-text {
+	--font-text: var(--gp-font-text), var(--font-text-theme), var(--font-default);
+}
+
+body.glasspane.gp-font-monospace {
+	--font-monospace: var(--gp-font-monospace), var(--font-monospace-theme), var(--font-monospace-default);
+}
+
+body.glasspane.gp-text-size .markdown-source-view,
+body.glasspane.gp-text-size .markdown-preview-view {
+	--font-text-size: var(--gp-text-size);
+}
+
+body.glasspane.gp-line-height {
+	--line-height-normal: var(--gp-line-height);
+}
+
+body.glasspane.gp-line-width {
+	--file-line-width: var(--gp-line-width);
+}
+
+/* ---------------------------------------------------------- Shape and density */
+
+body.glasspane.gp-corners {
+	--radius-s: var(--gp-radius-s);
+	--radius-m: var(--gp-radius-m);
+	--radius-l: var(--gp-radius-l);
+	--radius-xl: var(--gp-radius-xl);
+	--tab-radius-active: var(--gp-radius-m) var(--gp-radius-m) 0 0;
+}
+
+body.glasspane.gp-density-compact {
+	--nav-item-padding: 2px 8px 2px 24px;
+	--nav-item-margin-bottom: 0;
+	--header-height: 34px;
+	--ribbon-padding: 4px 4px 8px;
+}
+
+body.glasspane.gp-density-comfortable {
+	--nav-item-padding: 7px 10px 7px 26px;
+	--nav-item-margin-bottom: 3px;
+	--header-height: 46px;
+	--ribbon-padding: 10px 4px 14px;
+}
+
+/* ------------------------------------------------------------------ Wallpaper */
+
+body.glasspane.gp-wall-aurora {
+	--gp-wall:
+		radial-gradient(at 12% 18%, #b9e8dd 0%, transparent 52%),
+		radial-gradient(at 86% 12%, #c9dcfb 0%, transparent 50%),
+		radial-gradient(at 70% 88%, #8fd6c8 0%, transparent 55%),
+		linear-gradient(150deg, #e6f1ff, #cfe6f2);
+}
+
+body.glasspane.gp-wall-aurora.theme-dark {
+	--gp-wall:
+		radial-gradient(at 14% 16%, #2f7f86 0%, transparent 48%),
+		radial-gradient(at 84% 10%, #3a4a9a 0%, transparent 46%),
+		radial-gradient(at 72% 92%, #245b78 0%, transparent 52%),
+		linear-gradient(150deg, #0b1026, #14213f);
+}
+
+body.glasspane.gp-wall-dusk {
+	--gp-wall:
+		radial-gradient(at 18% 82%, #f3c1b4 0%, transparent 54%),
+		radial-gradient(at 82% 16%, #e8a6b8 0%, transparent 52%),
+		linear-gradient(165deg, #fdeedd, #ecc7d6);
+}
+
+body.glasspane.gp-wall-dusk.theme-dark {
+	--gp-wall:
+		radial-gradient(at 18% 84%, #8a4a6d 0%, transparent 52%),
+		radial-gradient(at 84% 14%, #4d357c 0%, transparent 52%),
+		linear-gradient(165deg, #1a1030, #35204a);
+}
+
+body.glasspane.gp-wall-lagoon {
+	--gp-wall:
+		radial-gradient(at 80% 80%, #7cc4e8 0%, transparent 56%),
+		radial-gradient(at 16% 22%, #bfe9ef 0%, transparent 50%),
+		linear-gradient(140deg, #e4f7fb, #a8dbe9);
+}
+
+body.glasspane.gp-wall-lagoon.theme-dark {
+	--gp-wall:
+		radial-gradient(at 82% 82%, #17697f 0%, transparent 54%),
+		radial-gradient(at 14% 20%, #0f4660 0%, transparent 50%),
+		linear-gradient(140deg, #04161f, #0a2c3a);
+}
+
+body.glasspane.gp-wall-ember {
+	--gp-wall:
+		radial-gradient(at 78% 24%, #f0b08a 0%, transparent 52%),
+		radial-gradient(at 20% 80%, #f7d0a4 0%, transparent 54%),
+		linear-gradient(155deg, #fff2e2, #f5cdb0);
+}
+
+body.glasspane.gp-wall-ember.theme-dark {
+	--gp-wall:
+		radial-gradient(at 78% 22%, #8c4526 0%, transparent 50%),
+		radial-gradient(at 18% 84%, #6a2a22 0%, transparent 52%),
+		linear-gradient(155deg, #1b0d0a, #33170f);
+}
+
+body.glasspane.gp-wall-mist {
+	--gp-wall:
+		radial-gradient(at 24% 20%, #d9e1ea 0%, transparent 56%),
+		radial-gradient(at 80% 78%, #b9c6d6 0%, transparent 56%),
+		linear-gradient(160deg, #f6f8fb, #d3dce6);
+}
+
+body.glasspane.gp-wall-mist.theme-dark {
+	--gp-wall:
+		radial-gradient(at 24% 18%, #46566b 0%, transparent 54%),
+		radial-gradient(at 80% 82%, #2f3c4e 0%, transparent 54%),
+		linear-gradient(160deg, #12161d, #222b37);
+}
+
+body.glasspane.gp-wall-graphite {
+	--gp-wall:
+		radial-gradient(at 76% 18%, #d6d9dd 0%, transparent 56%),
+		linear-gradient(145deg, #f3f4f6, #c3c7cc);
+}
+
+body.glasspane.gp-wall-graphite.theme-dark {
+	--gp-wall:
+		radial-gradient(at 76% 16%, #3a3e46 0%, transparent 54%),
+		linear-gradient(145deg, #0e0f12, #23262b);
+}
+
+body.glasspane.gp-wall-blossom {
+	--gp-wall:
+		radial-gradient(at 20% 24%, #f8d2e2 0%, transparent 52%),
+		radial-gradient(at 82% 76%, #f3b5cf 0%, transparent 54%),
+		linear-gradient(150deg, #fff1f6, #f6d3e3);
+}
+
+body.glasspane.gp-wall-blossom.theme-dark {
+	--gp-wall:
+		radial-gradient(at 20% 22%, #7d4468 0%, transparent 50%),
+		radial-gradient(at 82% 80%, #54305a 0%, transparent 52%),
+		linear-gradient(150deg, #1d0f1a, #351d30);
+}
+
+body.glasspane.gp-wall-paper {
+	--gp-wall:
+		radial-gradient(at 70% 20%, #f4ebdb 0%, transparent 58%),
+		linear-gradient(170deg, #fbf6ec, #e2d6c0);
+}
+
+body.glasspane.gp-wall-paper.theme-dark {
+	--gp-wall:
+		radial-gradient(at 70% 18%, #4b4234 0%, transparent 56%),
+		linear-gradient(170deg, #171410, #2b261e);
+}
+
+/* An opaque root is what lets backdrop-filter: blur() work on the panels above.
+   The layer overscans by twice the blur so the soft edge stays out of view. */
+body.glasspane.gp-wallpaper {
+	background-color: var(--background-primary);
+}
+
+body.glasspane.gp-wallpaper::before {
+	--gp-veil: color-mix(in srgb, var(--background-primary) var(--gp-wall-dim, 0%), transparent);
+
+	content: "";
+	position: fixed;
+	z-index: -1;
+	inset: calc(var(--gp-wall-blur, 0px) * -2);
+	pointer-events: none;
+	background-image: linear-gradient(var(--gp-veil), var(--gp-veil)), var(--gp-wall);
+	background-position: center;
+	background-repeat: no-repeat;
+	background-size: 100% 100%;
+	filter: blur(var(--gp-wall-blur, 0));
+}
+
+/* For export plugins that print backgrounds. */
+@media print {
+	body.glasspane.gp-wallpaper::before,
+	.gp-page-backdrop {
+		display: none;
+	}
+}
+
+body.glasspane.gp-wallpaper.gp-wall-cover::before {
+	background-size: 100% 100%, cover;
+}
+
+body.glasspane.gp-wallpaper.gp-wall-contain::before {
+	background-size: 100% 100%, contain;
+}
+
+body.glasspane.gp-wallpaper.gp-wall-tile::before {
+	background-repeat: no-repeat, repeat;
+	background-size: 100% 100%, auto;
+}
+
+/* -------------------------------------------------------------- Native window */
+
+body.glasspane.gp-native {
+	background-color: transparent;
+}
+
+/* -------------------------------------------------------- Shared glass values */
+
+body.glasspane.gp-glass {
+	--gp-line: color-mix(in srgb, var(--text-normal) 10%, transparent);
+	--gp-rim: inset 0 1px 0 rgb(255 255 255 / var(--gp-edge, 0%));
+	--gp-drop: 0 10px 30px rgb(0 0 0 / var(--gp-shadow, 0%));
+	--divider-color: var(--gp-line);
+	--titlebar-background: transparent;
+	--titlebar-background-focused: transparent;
+}
+
+/* Some themes paint these containers, which would cover the wallpaper or the desktop. */
+body.glasspane.gp-glass :is(.app-container, .horizontal-main-container, .workspace) {
+	background-color: transparent;
+}
+
+/* A title bar that is a strip of its own has no region behind it, so it stays solid. */
+body.glasspane.gp-glass.is-popout-modal .titlebar,
+body.glasspane.gp-glass.is-frameless:not(.is-hidden-frameless) .titlebar {
+	background-color: var(--background-secondary);
+}
+
+/* ----------------------------------------------------------------- Page glass */
+
+/* Glass on single notes. src/pages draws wallpaper, blur, refraction and highlights into one
+   canvas when a note opens or changes size. After that it is a still picture on a layer of
+   its own, so scrolling redraws nothing but the text. */
+body.glasspane .workspace-leaf-content.gp-page {
+	--gp-page-ink: color-mix(in srgb, var(--text-normal) 20%, transparent);
+	--file-header-background: transparent;
+	--file-header-background-focused: transparent;
+	--link-color: color-mix(in oklab, var(--text-accent) 50%, var(--text-normal));
+	--link-color-hover: var(--text-normal);
+	--link-external-color: var(--link-color);
+	--link-external-color-hover: var(--text-normal);
+	--text-muted: color-mix(in srgb, var(--text-normal) 86%, transparent);
+	--text-faint: color-mix(in srgb, var(--text-normal) 70%, transparent);
+	--background-modifier-border: var(--gp-page-ink);
+	--table-border-color: var(--gp-page-ink);
+	--table-header-border-color: var(--gp-page-ink);
+	--hr-color: var(--gp-page-ink);
+	--code-background: color-mix(in srgb, var(--background-primary) 45%, transparent);
+	--blockquote-background-color: transparent;
+	--metadata-border-color: transparent;
+	--list-marker-color: var(--text-faint);
+
+	/* The app works these out from the colours above on the body, where the changes are not known. */
+	--metadata-label-text-color: var(--text-muted);
+	--metadata-label-text-color-hover: var(--text-muted);
+	--checkbox-border-color: var(--text-faint);
+	--checkbox-border-color-hover: var(--text-muted);
+	--checklist-done-color: var(--text-muted);
+	--collapse-icon-color: var(--text-faint);
+	--code-comment: var(--text-faint);
+	--code-punctuation: var(--text-muted);
+	--link-unresolved-color: var(--link-color);
+	--tag-color: var(--link-color);
+	--tag-color-hover: var(--link-color);
+	--table-header-color: var(--text-normal);
+	--metadata-input-text-color: var(--text-normal);
+	--code-normal: var(--text-normal);
+	--caret-color: var(--text-normal);
+
+	isolation: isolate;
+	padding: var(--gp-page-margin);
+	background-color: var(--background-primary);
+}
+
+/* The thumb of the scrollbar as a thin pill well inside the glass. At its usual place it lies on
+   the bright rim and makes that look like two lines. */
+body.glasspane:not(.gp-hide-scrollbars) .workspace-leaf-content.gp-page {
+	--scrollbar-width: 16px;
+	--scrollbar-border-width: 5px 8px 5px 3px;
+	--scrollbar-thumb-bg: color-mix(in srgb, var(--text-normal) 32%, transparent);
+	--scrollbar-active-thumb-bg: color-mix(in srgb, var(--text-normal) 55%, transparent);
+}
+
+/* The thumb of the scrollbar is a faint film of the text colour. A line around it keeps it apart
+   from a wallpaper of nearly that colour. */
+body.glasspane.styled-scrollbars .gp-page-halo ::-webkit-scrollbar-thumb {
+	box-shadow: inset 0 0 0 1px var(--gp-page-plate, transparent);
+}
+
+/* Those borders are for an upright bar. One that lies flat is lower than it is wide, and would be
+   left with a hairline. */
+body.glasspane:not(.gp-hide-scrollbars) .gp-page ::-webkit-scrollbar-thumb:horizontal {
+	border-width: 4px 5px 3px;
+}
+
+/* A light accent on a light page would leave links the faintest words on it. */
+body.glasspane.theme-light .workspace-leaf-content.gp-page {
+	--link-color: color-mix(in oklab, var(--text-accent) 25%, var(--text-normal));
+}
+
+/* Leaves room for the status bar, which floats over the bottom right corner. */
+body.glasspane:not(.gp-hide-status-bar, .is-popout-window) .mod-root .workspace-leaf-content.gp-page {
+	padding-bottom: max(var(--gp-page-margin), 34px);
+}
+
+body.glasspane .gp-page > :is(.view-header, .view-content),
+body.glasspane .gp-page .view-header-title-container,
+body.glasspane .gp-page .view-content > :is(.markdown-reading-view, .markdown-source-view),
+body.glasspane .gp-page :is(.markdown-preview-view, .cm-editor, .cm-scroller, .cm-gutters, .document-search-container) {
+	background: transparent;
+}
+
+body.glasspane .gp-page > .view-content {
+	border-radius: var(--gp-page-radius);
+}
+
+/* Text fades out at the edge of the glass instead of being cut off. Bars above and below it, such as the search, do not. */
+body.glasspane .gp-page > .view-content > .markdown-reading-view > .markdown-preview-view,
+body.glasspane .gp-page > .view-content > .markdown-source-view > .cm-editor > .cm-scroller {
+	mask-image: linear-gradient(to bottom, transparent, #000 20px, #000 calc(100% - 32px), rgb(0 0 0 / 40%) calc(100% - 14px), transparent);
+}
+
+.gp-page-backdrop {
+	position: absolute;
+	z-index: -1;
+	inset: 0;
+	overflow: hidden;
+	contain: strict;
+	pointer-events: none;
+	opacity: 0;
+	will-change: transform;
+}
+
+.gp-page-ready > .gp-page-backdrop {
+	opacity: 1;
+}
+
+.gp-page-backdrop > canvas {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.gp-page-backdrop {
+		transition: opacity 160ms ease-out;
+	}
+}
+
+/* Icons in the colour of the text and at its full strength, which is what the drawing reckons with. */
+body.glasspane .gp-page > .view-header {
+	--icon-color: var(--text-normal);
+	--icon-color-hover: var(--text-normal);
+	--icon-color-focused: var(--text-normal);
+	--icon-opacity: 1;
+}
+
+/* The app shows the title of a pane that is not the active one in a fainter colour. On a picture
+   that is contrast it cannot spare. */
+body.glasspane .gp-page > .view-header .view-header-title {
+	color: var(--text-normal);
+}
+
+/* Title and buttons in capsules of their own. The canvas draws the glass, so these boxes only
+   give it a shape to follow. */
+body.glasspane .gp-page-capsules > .view-header {
+	gap: 10px;
+	height: 38px;
+	margin-bottom: 10px;
+	padding: 0;
+	border: 0;
+}
+
+body.glasspane .gp-page-capsules > .view-header :is(.view-header-nav-buttons, .view-actions) {
+	display: flex;
+	align-items: center;
+	height: 38px;
+	margin: 0;
+	padding: 0 6px;
+}
+
+body.glasspane .gp-page-capsules > .view-header .view-header-title-container {
+	flex: 0 1 auto;
+	height: 38px;
+	margin: 0 auto;
+	padding: 0 20px;
+	color: var(--text-normal);
+}
+
+/* The fade at the end of long titles is painted in the header's own colour. */
+body.glasspane .gp-page-capsules > .view-header .view-header-title-container::after {
+	content: none;
+}
+
+body.glasspane .gp-page-capsules > .view-header .view-header-title-parent {
+	color: var(--text-muted);
+}
+
+/* A capsule over a part of the wallpaper that the theme's text colour does not suit shows the
+   background colour as its ink instead. Its glass can stay clear that way. Only while the glass is
+   there: a tab that comes back from the background has the plain background until it is drawn
+   again, and this ink would not show on that. */
+body.glasspane .gp-page-ready.gp-page-capsules > .view-header .gp-page-turned {
+	--text-normal: var(--gp-page-turn);
+	--text-muted: color-mix(in srgb, var(--gp-page-turn) 86%, transparent);
+	--text-faint: color-mix(in srgb, var(--gp-page-turn) 70%, transparent);
+	--icon-color: var(--gp-page-turn);
+	--icon-color-hover: var(--gp-page-turn);
+	--icon-color-active: var(--gp-page-turn);
+	--icon-color-focused: var(--gp-page-turn);
+	--background-modifier-hover: color-mix(in srgb, var(--gp-page-turn) 12%, transparent);
+
+	color: var(--gp-page-turn);
+	caret-color: var(--gp-page-turn);
+}
+
+/* Letters carry a soft outline in the colour of the glass, which keeps them apart from a wallpaper
+   that is neither blurred nor toned down. The drawing sets its strength for each wallpaper. Eight
+   copies of the letter, 1.5px out in every direction: that hides far more beside a letter than
+   shadows straight below it would, for the same number of layers. Every layer is drawn again while
+   the page scrolls. HALO_COVER in src/pages/glass-pane.ts says how much these hide, so measure
+   again after a change. The title of a capsule and the headings are named too, because their shadow
+   has a colour or a strength of its own, and one that is only inherited keeps that of the page. */
+body.glasspane .gp-page-halo > :is(.view-header, .view-content),
+body.glasspane .gp-page-halo.gp-page-capsules > .view-header .view-header-title-container,
+body.glasspane .gp-page-halo > .view-content :is(h1, h2, .inline-title, .cm-header-1, .cm-header-2) {
+	text-shadow:
+		1.5px 0 1.5px var(--gp-page-halo, var(--background-primary)),
+		1.06px 1.06px 1.5px var(--gp-page-halo, var(--background-primary)),
+		0 1.5px 1.5px var(--gp-page-halo, var(--background-primary)),
+		-1.06px 1.06px 1.5px var(--gp-page-halo, var(--background-primary)),
+		-1.5px 0 1.5px var(--gp-page-halo, var(--background-primary)),
+		-1.06px -1.06px 1.5px var(--gp-page-halo, var(--background-primary)),
+		0 -1.5px 1.5px var(--gp-page-halo, var(--background-primary)),
+		1.06px -1.06px 1.5px var(--gp-page-halo, var(--background-primary));
+}
+
+/* A wallpaper that asks for more than those eight gets eight more, half way between them. */
+body.glasspane .gp-page-halo.gp-page-firm > :is(.view-header, .view-content),
+body.glasspane .gp-page-halo.gp-page-firm > .view-content :is(h1, h2, .inline-title, .cm-header-1, .cm-header-2) {
+	text-shadow:
+		1.5px 0 1.5px var(--gp-page-halo, var(--background-primary)),
+		1.06px 1.06px 1.5px var(--gp-page-halo, var(--background-primary)),
+		0 1.5px 1.5px var(--gp-page-halo, var(--background-primary)),
+		-1.06px 1.06px 1.5px var(--gp-page-halo, var(--background-primary)),
+		-1.5px 0 1.5px var(--gp-page-halo, var(--background-primary)),
+		-1.06px -1.06px 1.5px var(--gp-page-halo, var(--background-primary)),
+		0 -1.5px 1.5px var(--gp-page-halo, var(--background-primary)),
+		1.06px -1.06px 1.5px var(--gp-page-halo, var(--background-primary)),
+		1.39px 0.57px 1.5px var(--gp-page-halo-more, transparent),
+		0.57px 1.39px 1.5px var(--gp-page-halo-more, transparent),
+		-0.57px 1.39px 1.5px var(--gp-page-halo-more, transparent),
+		-1.39px 0.57px 1.5px var(--gp-page-halo-more, transparent),
+		-1.39px -0.57px 1.5px var(--gp-page-halo-more, transparent),
+		-0.57px -1.39px 1.5px var(--gp-page-halo-more, transparent),
+		0.57px -1.39px 1.5px var(--gp-page-halo-more, transparent),
+		1.39px -0.57px 1.5px var(--gp-page-halo-more, transparent);
+}
+
+/* The first two levels of headings and the title of the note are large and bold. They read at less
+   contrast, and the shadow is denser beside their thick strokes, so theirs can be weaker. At the
+   strength of small text they would look like lettering in a comic. A theme that makes these
+   headings small or thin leaves them a little less contrast than its other text. */
+body.glasspane .gp-page-halo > .view-content :is(h1, h2, .inline-title, .cm-header-1, .cm-header-2) {
+	--gp-page-halo: var(--gp-page-halo-large);
+	--gp-page-halo-more: var(--gp-page-halo-large-more);
+}
+
+/* The names and values of properties are form fields, which take no shadow from the text around
+   them unless told to. Fields with a surface of their own, like the search, need none. */
+body.glasspane .gp-page-halo > .view-content .metadata-container :is(input, textarea) {
+	text-shadow: inherit;
+}
+
+/* The text of an embedded PDF is see-through, and lies on a page of its own. */
+body.glasspane .gp-page-halo .pdf-container {
+	text-shadow: none;
+}
+
+/* Marks that live preview hides by making them see-through would still throw their shadow, and
+   leave a smudge where the mark of a quote or a list item is. */
+body.glasspane .gp-page-halo > .view-content :is(.cm-transparent, .list-bullet) {
+	text-shadow: none;
+}
+
+/* The caret has no shadow either. Beside letters it has theirs. Where a line begins there are none
+   yet, and src/pages/caret.ts puts a small box behind it, which is its plate here. */
+body.glasspane .gp-page-halo .cm-editor.cm-focused .gp-page-caret {
+	width: 9px;
+	margin-left: -4px;
+	border-radius: 3px;
+	background-color: var(--gp-page-plate, transparent);
+}
+
+/* Icons, checkboxes and bullets have no shadow. Where the wallpaper calls for it, they get a little
+   of the colour of the glass around them instead: the buttons of a header without capsules as one
+   plate for each group, a checkbox as a fill and a ring, a bullet as a ring, the icon of a callout
+   and a fold arrow as a small round plate. In capsules the glass itself does that. Their own
+   colour is the full colour of the text here, which is what the drawing reckons with. */
+body.glasspane .workspace-leaf-content.gp-page-halo {
+	--checkbox-border-color: var(--text-normal);
+	--checkbox-border-color-hover: var(--text-normal);
+	--list-marker-color: var(--text-normal);
+	--collapse-icon-color: var(--text-normal);
+	--collapse-icon-color-collapsed: var(--text-normal);
+}
+
+/* Text on a picture reads by how far it is from the shadow around it. So it is nearer to white
+   than the theme's text in a dark theme, and nearer to black in a light one, which is shadow that
+   the letters need not carry. A line through a finished task would carry the shadow too, and turn
+   into a thick bar across the words; the tick and the fainter colour say the same. */
+body.glasspane .workspace-leaf-content.gp-page-halo {
+	--text-normal: var(--gp-page-text);
+	--checklist-done-decoration: none;
+
+	/* Most text takes its colour from further up, where the variable still has the theme's value. */
+	color: var(--text-normal);
+	caret-color: var(--text-normal);
+}
+
+body.glasspane .gp-page-halo:not(.gp-page-capsules) > .view-header :is(.view-header-nav-buttons, .view-actions) {
+	align-self: center;
+	padding: 2px;
+	border-radius: 999px;
+	background-color: var(--gp-page-plate, transparent);
+}
+
+body.glasspane .gp-page:not(.gp-page-capsules) > .view-header .clickable-icon {
+	border-radius: 999px;
+}
+
+body.glasspane .gp-page-halo > .view-content input[type='checkbox']:not(:checked, :focus-visible) {
+	background-color: var(--gp-page-plate, transparent);
+	box-shadow: 0 0 0 1.5px var(--gp-page-plate, transparent);
+}
+
+/* The lines of a table get a line in the colour of the glass beside them, where the wallpaper calls for it. */
+body.glasspane .gp-page-halo .markdown-rendered :is(thead th, tbody tr:not(:last-child) > td) {
+	box-shadow: inset 0 -1px 0 var(--gp-page-plate, transparent);
+}
+
+/* Of little weight, so that the app's own ring around the bullet of a folded item still wins. */
+:where(body.glasspane .gp-page-halo > .view-content) .list-bullet::after {
+	box-shadow: 0 0 0 1.5px var(--gp-page-plate, transparent);
+}
+
+body.glasspane .gp-page-halo > .view-content :is(.callout-icon, .callout-fold, .collapse-indicator) .svg-icon {
+	border-radius: 999px;
+	background-color: var(--gp-page-plate, transparent);
+	box-shadow: 0 0 0 2px var(--gp-page-plate, transparent);
+}
+
+/* The icon and the fold arrow of a callout keep its hue, but at about the lightness of the text.
+   Colours of callouts lie half way between light and dark, where a plate makes some of them
+   harder to see instead of easier. The gap makes room for the plates. */
+body.glasspane.theme-dark .gp-page-halo > .view-content :is(.callout-icon, .callout-fold) .svg-icon {
+	color: oklch(from currentcolor 92% min(c, 0.09) h);
+}
+
+body.glasspane.theme-light .gp-page-halo > .view-content :is(.callout-icon, .callout-fold) .svg-icon {
+	color: oklch(from currentcolor 23% min(c, 0.09) h);
+}
+
+body.glasspane .gp-page-halo > .view-content .callout-title {
+	gap: 8px;
+}
+
+/* A card is a second, thinner sheet of clear glass on the first: hardly any fill, so that the
+   wallpaper keeps its colours inside it too, and three hairlines that give it an edge. A light line
+   inside, a lighter one along the top where the light comes from, and a dark one outside that
+   keeps it apart from a bright wallpaper. Its title has the colour of the text, which is the
+   colour that the drawing keeps readable; the icon keeps the hue of the callout. */
+body.glasspane .gp-page-cards .callout {
+	--callout-padding: 14px 18px;
+	--callout-title-color: var(--text-normal);
+
+	border: 0;
+	border-radius: max(8px, calc(var(--gp-page-radius) * 0.6));
+	background-color: rgb(255 255 255 / 6%);
+	box-shadow:
+		inset 0 0 0 1px rgb(255 255 255 / 50%),
+		inset 0 1px 0 rgb(255 255 255 / 70%),
+		0 0 0 1px rgb(0 0 0 / 10%);
+	mix-blend-mode: normal;
+}
+
+/* Darker than the glass, not lighter: the veil is only as strong as text on the bare glass needs. */
+body.glasspane.theme-dark .gp-page-cards .callout {
+	background-color: color-mix(in srgb, var(--background-primary) 5%, transparent);
+	box-shadow:
+		inset 0 0 0 1px rgb(255 255 255 / 14%),
+		inset 0 1px 0 rgb(255 255 255 / 24%),
+		0 0 0 1px rgb(0 0 0 / 22%);
+}
+
+/* A table drawn as a grid looks like a cage on a picture. Lines between the rows are enough, with
+   a stronger one under the head. */
+body.glasspane .gp-page .markdown-rendered :is(th, td) {
+	border-width: 0 0 1px;
+}
+
+body.glasspane .gp-page .markdown-rendered thead tr > th {
+	border-bottom-color: color-mix(in srgb, var(--text-normal) 45%, transparent);
+}
+
+body.glasspane .gp-page .markdown-rendered tbody tr:last-child > td {
+	border-bottom-width: 0;
+}
+
+@media print {
+	.gp-page-backdrop {
+		display: none;
+	}
+
+	/* Without the glass behind them, the shadows of the letters would be smudges on paper. */
+	body.glasspane .gp-page-halo > :is(.view-header, .view-content) {
+		--gp-page-halo: transparent;
+		--gp-page-halo-more: transparent;
+		--gp-page-halo-large: transparent;
+		--gp-page-halo-large-more: transparent;
+		--gp-page-plate: transparent;
+	}
+}
+
+/* The dialog leaves the page visible, because every change shows there at once. */
+.gp-page-dialog {
+	justify-content: flex-end;
+}
+
+.gp-page-dialog > .modal-bg {
+	background: none;
+	backdrop-filter: none;
+}
+
+.gp-page-dialog > .modal {
+	width: 400px;
+	max-height: calc(100% - 96px);
+	margin-inline: 24px;
+}
+
+/* ----------------------------------------------------------- Ribbon placement */
+
+/* Low weight on purpose: a theme that floats the ribbon elsewhere keeps its placement. */
+:where(body.glasspane:is(.gp-r-ribbon, .gp-cards)) .workspace-ribbon.mod-primary {
+	position: relative;
+	margin-top: 0;
+}
+
+:where(body.glasspane:is(.gp-r-ribbon, .gp-cards) .workspace-ribbon.mod-primary) .side-dock-actions {
+	margin-top: var(--header-height);
+}
+
+/* ----------------------------------------------------------------- Visibility */
+
+body.glasspane.gp-hide-ribbon .workspace-ribbon .side-dock-actions,
+body.glasspane.gp-hide-ribbon .workspace-ribbon .side-dock-settings,
+body.glasspane.gp-hide-status-bar .status-bar,
+body.glasspane.gp-hide-view-header .workspace-split.mod-root .view-header,
+body.glasspane.gp-hide-nav-buttons .mod-sidedock .nav-buttons-container,
+body.glasspane.gp-hide-vault-profile .workspace-sidedock-vault-profile,
+body.glasspane.gp-hide-tab-actions .workspace-tab-header-new-tab,
+body.glasspane.gp-hide-tab-actions .workspace-tab-header-tab-list {
+	display: none;
+}
+
+body.glasspane.gp-fade-ribbon .workspace-ribbon .side-dock-actions,
+body.glasspane.gp-fade-ribbon .workspace-ribbon .side-dock-settings,
+body.glasspane.gp-fade-status-bar .status-bar,
+body.glasspane.gp-fade-view-header .workspace-split.mod-root .view-header,
+body.glasspane.gp-fade-nav-buttons .mod-sidedock .nav-buttons-container,
+body.glasspane.gp-fade-vault-profile .workspace-sidedock-vault-profile,
+body.glasspane.gp-fade-tab-actions .workspace-tab-header-new-tab,
+body.glasspane.gp-fade-tab-actions .workspace-tab-header-tab-list {
+	opacity: 0.12;
+}
+
+/* The capsules of a page are part of its picture and stay, so what is in them stays too. */
+body.glasspane.gp-fade-view-header .workspace-split.mod-root .gp-page-capsules > .view-header {
+	opacity: 1;
+}
+
+body.glasspane.gp-hide-scrollbars {
+	--scrollbar-width: 0;
+	--scrollbar-height: 0;
+	--scrollbar-thumb-bg: transparent;
+	--scrollbar-active-thumb-bg: transparent;
+}
+
+/* ------------------------------------------------------------- Docked regions */
+
+body.glasspane.gp-r-ribbon {
+	--ribbon-background: color-mix(in srgb, var(--gp-ribbon-tint, var(--background-secondary)) var(--gp-ribbon-opacity), transparent);
+	--ribbon-background-collapsed: var(--ribbon-background);
+}
+
+body.glasspane.gp-r-ribbon .workspace-ribbon,
+body.glasspane.gp-r-ribbon .workspace-ribbon.is-collapsed {
+	background-color: var(--ribbon-background);
+}
+
+body.glasspane.gp-r-sidebar-left .workspace-split.mod-left-split {
+	background-color: color-mix(in srgb, var(--gp-sidebar-left-tint, var(--background-secondary)) var(--gp-sidebar-left-opacity), transparent);
+}
+
+body.glasspane.gp-r-sidebar-right .workspace-split.mod-right-split {
+	background-color: color-mix(in srgb, var(--gp-sidebar-right-tint, var(--background-secondary)) var(--gp-sidebar-right-opacity), transparent);
+}
+
+body.glasspane.gp-r-sidebar-left .mod-left-split .workspace-tab-header-container,
+body.glasspane.gp-r-sidebar-left .mod-left-split .workspace-sidedock-vault-profile,
+body.glasspane.gp-r-sidebar-left .mod-left-split .workspace-tabs .workspace-leaf,
+body.glasspane.gp-r-sidebar-right .mod-right-split .workspace-tab-header-container,
+body.glasspane.gp-r-sidebar-right .mod-right-split .workspace-tabs .workspace-leaf {
+	background-color: transparent;
+}
+
+body.glasspane.gp-r-editor .workspace-split.mod-root {
+	--gp-editor-surface: color-mix(in srgb, var(--gp-editor-tint, var(--background-primary)) var(--gp-editor-opacity), transparent);
+	--file-header-background: transparent;
+	--file-header-background-focused: transparent;
+}
+
+body.glasspane.gp-r-editor:not(.gp-cards) .workspace-split.mod-root {
+	background-color: var(--gp-editor-surface);
+}
+
+/* Stacked tabs slide over each other, so they keep their own solid background. */
+body.glasspane.gp-r-editor .mod-root .workspace-split,
+body.glasspane.gp-r-editor .mod-root .workspace-tab-header-container,
+body.glasspane.gp-r-editor .mod-root .workspace-tabs:not(.mod-stacked) .view-header,
+body.glasspane.gp-r-editor .mod-root .workspace-tabs:not(.mod-stacked) .workspace-leaf,
+body.glasspane.gp-r-editor .mod-root .workspace-tabs:not(.mod-stacked) .view-content,
+body.glasspane.gp-r-editor .mod-root .workspace-tabs:not(.mod-stacked) .markdown-preview-view {
+	background-color: transparent;
+}
+
+body.glasspane.gp-r-tabs .workspace-split .workspace-tabs .workspace-tab-header-container {
+	background-color: color-mix(in srgb, var(--gp-tabs-tint, var(--background-secondary)) var(--gp-tabs-opacity), transparent);
+}
+
+body.glasspane.gp-r-tabs {
+	--tab-background-active: color-mix(in srgb, var(--background-primary) 45%, transparent);
+	--tab-outline-color: var(--gp-line);
+}
+
+/* The active tab has two curved feet that reach under the tab itself. A translucent colour
+   would show that overlap as dark corners. */
+body.glasspane.gp-r-tabs .mod-root .workspace-tab-header.is-active::before,
+body.glasspane.gp-r-tabs .mod-root .workspace-tab-header.is-active::after {
+	content: none;
+}
+
+body.glasspane.gp-r-status-bar .status-bar {
+	background-color: color-mix(in srgb, var(--gp-status-bar-tint, var(--background-secondary)) var(--gp-status-bar-opacity), transparent);
+	border-color: var(--gp-line);
+}
+
+/* File names use the muted colour, which was picked for a plain background. Over a photo or
+   the desktop they take the text colour, thinned out so that they still step back. */
+body.glasspane.gp-native .mod-sidedock,
+body.glasspane.gp-wall-cover .mod-sidedock,
+body.glasspane.gp-wall-contain .mod-sidedock,
+body.glasspane.gp-wall-tile .mod-sidedock {
+	--nav-item-color: color-mix(in srgb, var(--text-normal) 82%, transparent);
+}
+
+/* ---------------------------------------------------------------------- Cards */
+
+body.glasspane.gp-cards {
+	--gp-card-border: var(--gp-outline, 1px) solid color-mix(in srgb, var(--text-normal) 12%, transparent);
+	--gp-card-shadow: var(--gp-rim, 0 0 0 0 transparent), var(--gp-drop, var(--shadow-xs));
+}
+
+body.glasspane.gp-cards .workspace {
+	padding: var(--gp-gap);
+	background-color: transparent;
+}
+
+body.glasspane.gp-cards .status-bar {
+	inset-block-end: var(--gp-gap);
+	inset-inline-end: var(--gp-gap);
+	border-radius: 0;
+	border-start-start-radius: var(--radius-m);
+	border-end-end-radius: var(--radius-l);
+}
+
+/* Keep the window buttons inside the card they belong to. */
+body.glasspane.gp-cards.is-hidden-frameless:not(.is-fullscreen, .is-popout-modal) .titlebar-button-container.mod-right {
+	margin-top: var(--gp-gap);
+	margin-inline-end: var(--gp-gap);
+}
+
+body.glasspane.gp-cards .workspace-ribbon,
+body.glasspane.gp-cards .workspace-split.mod-sidedock,
+body.glasspane.gp-cards .workspace-split.mod-root .workspace-tabs {
+	overflow: hidden;
+	border: var(--gp-card-border);
+	border-radius: var(--radius-l);
+	box-shadow: var(--gp-card-shadow);
+}
+
+body.glasspane.gp-cards .workspace-ribbon,
+body.glasspane.gp-cards .workspace-split.mod-left-split:not(.is-sidedock-collapsed) {
+	margin-inline-end: var(--gp-gap);
+}
+
+body.glasspane.gp-cards .workspace-split.mod-right-split:not(.is-sidedock-collapsed) {
+	margin-inline-start: var(--gp-gap);
+}
+
+body.glasspane.gp-cards .workspace-split.mod-sidedock.is-sidedock-collapsed {
+	border-width: 0;
+	box-shadow: none;
+}
+
+body.glasspane.gp-cards .workspace .workspace-split.mod-root,
+body.glasspane.gp-cards .workspace .workspace-split.mod-root .workspace-split {
+	gap: var(--gp-gap);
+	background-color: transparent;
+}
+
+/* Each editor group becomes the pane surface, so the glass moves down one level. */
+body.glasspane.gp-cards.gp-r-editor .workspace-split.mod-root .workspace-tabs {
+	background-color: var(--gp-editor-surface);
+}
+
+/* ---------------------------------------------------------------- Docked blur */
+
+/* The corner button is placed against the ribbon's containing block, and a filter turns the
+   ribbon into one. Making that explicit keeps the button above the icons. */
+body.glasspane.gp-r-ribbon.gp-blur .workspace-ribbon {
+	backdrop-filter: blur(var(--gp-ribbon-blur)) saturate(var(--gp-saturate));
+}
+
+body.glasspane.gp-r-sidebar-left.gp-blur .workspace-split.mod-left-split {
+	backdrop-filter: blur(var(--gp-sidebar-left-blur)) saturate(var(--gp-saturate));
+}
+
+body.glasspane.gp-r-sidebar-right.gp-blur .workspace-split.mod-right-split {
+	backdrop-filter: blur(var(--gp-sidebar-right-blur)) saturate(var(--gp-saturate));
+}
+
+body.glasspane.gp-r-editor.gp-blur:not(.gp-cards) .workspace-split.mod-root {
+	backdrop-filter: blur(var(--gp-editor-blur)) saturate(var(--gp-saturate));
+}
+
+body.glasspane.gp-cards.gp-r-editor.gp-blur .workspace-split.mod-root .workspace-tabs {
+	backdrop-filter: blur(var(--gp-editor-blur)) saturate(var(--gp-saturate));
+}
+
+body.glasspane.gp-r-status-bar.gp-blur .status-bar {
+	backdrop-filter: blur(var(--gp-status-bar-blur)) saturate(var(--gp-saturate));
+}
+
+/* ----------------------------------------------------------- Floating regions */
+
+body.glasspane.gp-r-menus :is(.menu, .suggestion-container, .popover.hover-popover, .notice:not(.gp-safe)) {
+	background-color: color-mix(in srgb, var(--gp-menus-tint, var(--background-secondary)) var(--gp-menus-opacity), transparent);
+	box-shadow: var(--gp-rim), var(--gp-drop);
+}
+
+body.glasspane.gp-r-menus .suggestion-container.mod-search-suggestion .suggestion {
+	background-color: transparent;
+}
+
+body.glasspane.gp-r-menus .notice:not(.gp-safe) {
+	color: var(--text-normal);
+}
+
+body.glasspane.gp-r-palette .prompt {
+	background-color: color-mix(in srgb, var(--gp-palette-tint, var(--background-primary)) var(--gp-palette-opacity), transparent);
+	box-shadow: var(--gp-rim), var(--gp-drop);
+}
+
+body.glasspane.gp-r-dialogs .modal-container .modal:not(.mod-settings) {
+	background-color: color-mix(in srgb, var(--gp-dialogs-tint, var(--background-primary)) var(--gp-dialogs-opacity), transparent);
+	box-shadow: var(--gp-rim), var(--gp-drop);
+}
+
+body.glasspane.gp-r-menus.gp-blur :is(.menu, .suggestion-container, .popover.hover-popover, .notice:not(.gp-safe)) {
+	backdrop-filter: blur(var(--gp-menus-blur)) saturate(var(--gp-saturate));
+}
+
+body.glasspane.gp-r-palette.gp-blur .prompt {
+	backdrop-filter: blur(var(--gp-palette-blur)) saturate(var(--gp-saturate));
+}
+
+body.glasspane.gp-r-dialogs.gp-blur .modal-container .modal:not(.mod-settings) {
+	backdrop-filter: blur(var(--gp-dialogs-blur)) saturate(var(--gp-saturate));
+}
+
+/* With a see-through window root, blur() lets the sharp original show through.
+   These SVG filters lay an opaque base under the content before blurring it. */
+body.glasspane.gp-r-menus.gp-frost :is(.menu, .suggestion-container, .popover.hover-popover, .notice:not(.gp-safe)) {
+	backdrop-filter: url("#gp-frost-menus");
+}
+
+body.glasspane.gp-r-palette.gp-frost .prompt {
+	backdrop-filter: url("#gp-frost-palette");
+}
+
+body.glasspane.gp-r-dialogs.gp-frost .modal-container .modal:not(.mod-settings) {
+	backdrop-filter: url("#gp-frost-dialogs");
+}
+
+/* ------------------------------------------------------------------- Settings */
+
+body.glasspane.gp-r-settings :is(.modal.mod-settings, .is-popout-modal > .modal) {
+	--gp-settings-surface: color-mix(in srgb, var(--gp-settings-tint, var(--background-primary)) var(--gp-settings-opacity), transparent);
+	--setting-items-background: color-mix(in srgb, var(--background-primary-alt) 60%, transparent);
+
+	background-color: var(--gp-settings-surface);
+}
+
+body.glasspane.gp-r-settings .modal.mod-settings :is(.vertical-tab-header, .vertical-tab-content) {
+	background-color: transparent;
+}
+
+body.glasspane.gp-r-settings.gp-blur :is(.modal.mod-settings, .is-popout-modal > .modal) {
+	backdrop-filter: blur(var(--gp-settings-blur)) saturate(var(--gp-saturate));
+}
+
+/* Inside the main window the workspace is behind the dialog, not the desktop. */
+body.glasspane.gp-r-settings:not(.is-popout-modal, .gp-blur, .gp-frost) .modal.mod-settings {
+	background-color: var(--gp-settings-tint, var(--background-primary));
+}
+
+body.glasspane.gp-r-settings.gp-native.gp-frost:not(.is-popout-modal) .modal.mod-settings {
+	background-color: var(--gp-settings-surface);
+	backdrop-filter: url("#gp-frost-dialogs");
+}
+
+/* ----------------------------------------------------------- Floating outline */
+
+body.glasspane.gp-glass :is(.menu, .suggestion-container, .prompt, .popover.hover-popover, .modal:not(.mod-settings)) {
+	border-width: var(--gp-outline, 1px);
+	border-color: var(--gp-line);
+}
+
+/* ------------------------------------------------------------ Reveal on hover */
+
+@media (prefers-reduced-motion: no-preference) {
+	body.glasspane.gp-fade-ribbon .workspace-ribbon .side-dock-actions,
+	body.glasspane.gp-fade-ribbon .workspace-ribbon .side-dock-settings,
+	body.glasspane.gp-fade-status-bar .status-bar,
+	body.glasspane.gp-fade-view-header .workspace-split.mod-root .view-header,
+	body.glasspane.gp-fade-nav-buttons .mod-sidedock .nav-buttons-container,
+	body.glasspane.gp-fade-vault-profile .workspace-sidedock-vault-profile,
+	body.glasspane.gp-fade-tab-actions .workspace-tab-header-new-tab,
+	body.glasspane.gp-fade-tab-actions .workspace-tab-header-tab-list {
+		transition: opacity 140ms ease-out;
+	}
+}
+
+body.glasspane.gp-fade-ribbon .workspace-ribbon:hover .side-dock-actions,
+body.glasspane.gp-fade-ribbon .workspace-ribbon:hover .side-dock-settings,
+body.glasspane.gp-fade-ribbon .workspace-ribbon:focus-within .side-dock-actions,
+body.glasspane.gp-fade-ribbon .workspace-ribbon:focus-within .side-dock-settings,
+body.glasspane.gp-fade-status-bar .status-bar:is(:hover, :focus-within),
+body.glasspane.gp-fade-view-header .workspace-split.mod-root .view-header:is(:hover, :focus-within),
+body.glasspane.gp-fade-nav-buttons .mod-sidedock .nav-buttons-container:is(:hover, :focus-within),
+body.glasspane.gp-fade-vault-profile .workspace-sidedock-vault-profile:is(:hover, :focus-within),
+body.glasspane.gp-fade-tab-actions .workspace-tab-header-container:is(:hover, :focus-within) .workspace-tab-header-new-tab,
+body.glasspane.gp-fade-tab-actions .workspace-tab-header-container:is(:hover, :focus-within) .workspace-tab-header-tab-list {
+	opacity: 1;
+}
+
+body.glasspane.gp-fade-scrollbars .workspace-leaf-content:not(:hover) {
+	--scrollbar-thumb-bg: transparent;
+}
+
+/* The line around the thumb on pages whose text has a shadow goes with it. */
+body.glasspane.styled-scrollbars.gp-fade-scrollbars .gp-page-halo:not(:hover) ::-webkit-scrollbar-thumb {
+	box-shadow: none;
+}
+
+/* macOS uses the native bars, whose colour is settled on <body> and inherited. */
+body.glasspane.gp-fade-scrollbars:not(.styled-scrollbars) .workspace-leaf-content:not(:hover) {
+	scrollbar-color: transparent transparent;
+}
+
+/* --------------------------------------------------- Recovery and settings UI */
+
+/* The keep-or-revert notice must stay readable whatever the current look does. */
+.notice.gp-safe {
+	--gp-safe-text: #1c1c1e;
+	--text-normal: var(--gp-safe-text);
+	--interactive-normal: #ececee;
+	--interactive-hover: #dededf;
+
+	max-width: 360px;
+	background-color: #fff;
+	color: var(--gp-safe-text);
+	box-shadow: 0 0 0 1px rgb(0 0 0 / 20%), 0 12px 32px rgb(0 0 0 / 35%);
+	opacity: 1;
+}
+
+.theme-dark .notice.gp-safe {
+	--gp-safe-text: #f5f5f7;
+	--interactive-normal: #48484a;
+	--interactive-hover: #545456;
+
+	background-color: #2c2c2e;
+}
+
+.gp-notice-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 10px;
+}
+
+@media (forced-colors: active) {
+	body.glasspane.gp-wallpaper::before,
+	.gp-page-backdrop {
+		display: none;
+	}
+}

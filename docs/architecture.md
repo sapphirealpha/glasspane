@@ -1,0 +1,113 @@
+# Architecture
+
+Glasspane changes how the whole app looks, so its design is mostly about limits: what the directory review allows, what the renderer can do, and how a user gets back when a look goes wrong. This page records those decisions and the reasons behind them.
+
+## Flow
+
+```text
+data.json ─┐
+           ├─ sanitize ─► Look ─► compileLook() ─► classes + --gp-* variables ─► every window
+local ─────┘                          ▲
+storage                               └─ environment: theme colors, platform, battery, system settings
+```
+
+- `src/settings/model.ts` holds the data model, defaults and limits.
+- `src/settings/sanitize.ts` rebuilds every field from an allow-list. Files, imports and synced data all pass through it.
+- `src/style/compile.ts` is a pure function from a look to body classes and custom properties.
+- `styles.css` holds every rule. It is inert until the classes appear.
+- `src/engine.ts` decides when to recompile and keeps each window painted.
+- `src/windows/` finds windows and writes to one document at a time.
+- `src/pages/` draws glass behind single notes. It has its own data (`pages` in `data.json`) and does not go through the compiler.
+- `src/native/window-material.ts` is the only file that touches Electron.
+- `src/safety/` holds the ways back: trial period, start guard, conflict check.
+- `src/main.ts` owns the data and is the only place that changes it.
+
+## Decisions
+
+### Static CSS, variable values
+
+The community directory rejects plugins that create `<style>` or `<link>` elements, and fixed inline styles. All rules therefore live in `styles.css`, and code only toggles classes and writes `--gp-*` properties. Rules use a `body.glasspane.gp-…` prefix to outrank themes without `!important`. Elements that belong to the plugin, such as `.gp-page-backdrop` and its dialogs, do without the prefix.
+
+### Page glass is a picture, not a filter
+
+Glass over the whole window uses `backdrop-filter`, which the graphics card works out again for every frame in which something moves. For a note that is not necessary: the wallpaper behind it stands still. `src/pages/bake.ts` therefore draws the wallpaper, the blur, the bent edge and the highlights into one canvas. It does so when the note opens, when its size changes and when its settings change.
+
+- `lens.ts` holds the optics as plain functions: the distance to the edge, how far a ray moves sideways in glass with a refractive index of 1.5, and where the edge catches light.
+- `scenes.ts` draws the wallpapers. Refraction only shows on a picture with edges, which the smooth gradients of the window wallpapers do not have.
+- `glass-pane.ts` measures the real header and content, so a theme can give them any size. While a slider moves, it draws at half the density and adds the sharp version when things rest. A tab that stays in the background gives its canvas back after a few seconds.
+- `page-glass.ts` follows open notes in all windows and takes the glass away again.
+- `caret.ts` marks the place of the caret where no letter stands beside it. It is part of every editor, and shows nothing on a page without a text shadow.
+
+The canvas has a compositor layer of its own (`will-change: transform`). Without one, the picture was drawn again with every scrolled line, and drawing it ahead of time saved nothing. Graphics time per frame while scrolling the same note, measured on one laptop with integrated graphics, two runs each:
+
+| | ms per frame |
+| --- | --- |
+| No glass | 4.6 |
+| Page glass | 4.1 |
+| The same page with live blur | 6.6 |
+
+Page glass comes out below no glass because the page has margins and the text lies on a layer without a background of its own. Take the numbers as a comparison, not as a promise for other machines.
+
+Glass without blur has to show its thickness in another way, and the Depth setting does that with things that are all part of the still picture. The picture is drawn a few percent larger inside a panel than beside it, as it looks under a slab of glass. The near edge throws a narrow shadow onto the picture below, and the far edge gathers a little light. Both keep within a few pixels of the edge: a line that narrow reads as the side of a slab, while a wide soft one reads as dirt on the glass and turns a bright picture grey. In a dark theme a faint reflection lies at the near corner. These three are soft all over, so they are drawn at half the size and stretched. The bright rim is not equally bright along a straight edge, as it would be if only the direction of the edge counted: it is strongest at the corner that faces the light, fades along the edge and comes back at the far corner. Outside, the panel has two shadows, a wide one and one close to the glass that is gone within the margin, and it is the close one that lifts the panel off the picture. Where the middle is blurred, the bent edge shows the blurred picture too: the sharp one would leave scratches where the bend folds the picture over. Where the middle is sharp, the bent edge has to run into it line for line: the edge then follows the same picture at the same scale, instead of fading from a sharp picture into a blurred one.
+
+One part of this is not a still picture: the shadow of the text, which is a `text-shadow` in `styles.css` and is drawn again for every piece of the page that scrolls into view. Its layers are copies of the letter 1.5px out in eight directions, because that hides far more beside a letter than the same number of shadows straight below it. A wallpaper that needs more gets eight more, half way between the first. A later run on a note with much text, with glass without blur:
+
+| | ms per frame |
+| --- | --- |
+| No glass | 4.3 |
+| Page glass | 4.1 |
+| Page glass with text shadow, eight layers | 5.1 |
+| The same with sixteen layers | 6.0 |
+
+All four ran at 60 frames a second. A shadow filter on the icons of the title bar cost another 0.3 ms per frame, so icons get no shadow: they are looked after in other ways, described below. Drawing the picture once took about 0.15 seconds on the same laptop for a pane of 1.1 million device pixels, and takes longer in step with that number.
+
+### Two window glass modes that exclude each other
+
+| | Wallpaper | Native |
+| --- | --- | --- |
+| Shows | An image or gradient drawn by the plugin | The desktop behind the window |
+| Blur | Adjustable, per region | Fixed by the system |
+| Window root | Opaque | Transparent |
+| Systems | All desktop systems | Windows 11 22H2 and later, macOS |
+
+They cannot be combined, because of how the renderer composites. Chromium draws a `backdrop-filter` result over the original content. With a transparent window root the blurred copy is transparent too, so the sharp original shows through and nothing looks blurred. Measured in Obsidian 1.15.1 on Electron 39.8.3, a striped test pattern kept a brightness range of 77 through a panel in a transparent window, against 4 in an opaque one.
+
+An SVG filter alone does not help. Laying an opaque color under the content first does: the range drops to 1. That is what `src/windows/frost-filter.ts` does for menus, the command palette and dialogs in native mode. The price is that those panels show frosted notes and not the desktop.
+
+### Finding every window
+
+Pop-out windows fire `window-open`. The settings window, separate since Obsidian 1.13, does not. Opening it does move focus, so `WindowTracker` checks `activeDocument` whenever a known window loses focus.
+
+The app copies the main window's body classes and custom properties to every other window, when it opens and again after each change. It does not copy SVG filters. A window that should look different, for example without glass, is therefore overwritten every time focus moves. `WindowTracker` watches the body of each extra window and has it painted again. That only settles because `writeLook()` compares with the page and writes nothing when nothing differs.
+
+### Readability guard
+
+For page glass, the baker looks at the blurred picture itself and raises the veil in the same way. There it counts even the brightest and darkest spots, since a small sun can still lie behind a whole word. The colour of the veil comes from the picture and is matched to the theme, so that the veil can be thin. A tint of the user's own gives way before the glass does. Most colours leave text so little contrast that only a solid veil could carry it, and a page of clear glass would turn into a coloured slab. So the tint gets darker in a dark theme and lighter in a light one, until the veil can be as thin as in the picture's own colour (`closestTint`). On glass without a text shadow, where the veil alone carries the text, it may take a tenth more than that, because hardly a hint of the colour would be left otherwise.
+
+Glass without blur would need a veil so strong that little of the wallpaper is left. With the text shadow on, the shadow carries the text instead, and the wallpaper is never changed. An earlier version toned the picture down behind the glass, which kept the veil thin but turned a bright sky grey. Now the baker works out how strong the shadow has to be for this wallpaper: `HALO_COVER` says how much of the picture the shadow hides one CSS pixel away from a letter, measured at several sizes of text and scales of screen, and the baker takes the weakest strength at which every colour of the wallpaper leaves the text its contrast. On a dark picture under light text that is next to nothing. The second eight layers come in only when the first eight at full strength are not enough, and the veil rises only when all sixteen are not.
+
+Two more things keep the shadow light. Text that carries one is not shown in the theme's own text colour but half way from it to white in a dark theme, and two thirds of the way to black in a light one (`INK_PUSH`): text on a picture reads by its distance from the shadow around it, so this is shadow that the letters need not carry. With the text of one light theme, a dark picture needed all sixteen layers before and needs the first eight at three quarters of their strength now. Headings of the first two levels and the title of the note get a shadow of their own strength, because large bold text reads at two thirds of the contrast and the same layers hide more beside its thick strokes.
+
+Icons, checkboxes, bullets and fold arrows have no shadow, and neither has the caret. So the baker also works out how much of the colour of the glass they need around them, and `styles.css` gives them that: the buttons of a header without capsules get one plate for each group, a checkbox a fill and a ring, a bullet a ring, the icon of a callout and every fold arrow a small round plate, and the lines of a table a line beside them. The plates are worked out for marks in the colour of the text, so that is the colour these marks have. The icon and the fold arrow of a callout keep its hue, but at about the lightness of the text: colours of callouts lie half way between light and dark, where a plate would make some of them harder to see. The caret borrows the shadow of the letters beside it. Where the text of a line would begin there are no letters yet, so `caret.ts` adds a small layer to the editor that puts a box behind the caret there. A capsule of the floating title bar is judged on its own, by what lies behind it. Its veil has to carry its icons without help, and where the theme's text colour would need much of it, the capsule shows the theme's background colour as its ink instead, on a veil from the other end of the scale. Capsules side by side should not differ for nothing, so where one has turned, the others follow if that costs them no veil.
+
+The wallpaper is judged by the average of a square of two CSS pixels, taken at every place that the square fits into, for the page and for every capsule alike (`coloursBehind`). That way a bright line as thin as two strokes of a letter counts for at least three quarters of what it is wherever it lies, and a single star does not. Where a strong blur works on a smaller copy of the picture, one pixel of that copy is the least, which holds no finer detail anyway. A grid of such squares would be cheaper, but a line that falls between two of them would count half. Every colour that is found is checked, not only the darkest and the lightest, because under a coloured veil one in between can come out worse. Colours are gathered in steps of eight levels a channel, and both ends of each step are asked, so that the answer does not depend on which pixel of a step came first. The reflection and the inner shadow of the glass are counted as far as they can lie under text, and they give way where text would not read with them even on a solid veil, or where keeping them would cost more than a little veil.
+
+A translucent pane is only as readable as the worst color behind it. For each region the compiler works out the lowest opacity at which the theme's text still reaches the chosen contrast against the darkest and lightest backdrop colors, and raises the opacity if the user went below it. Image wallpapers are sampled so that the real picture is judged. In native mode anything can be behind the window, so black and white are assumed. The same goes for menus, the command palette and dialogs in both modes, because they cover notes. The tab bar is left out: it lies on another region, which is checked itself.
+
+### Ways back
+
+1. Risky changes start a 15 second trial: hiding interface parts, switching to native glass, or colors and tints close to the text color. No answer restores the previous look, and a look on trial is not saved. Risky changes made while the look is off go on trial when it is turned on.
+2. Two starts in a row that end in a crash or a hang leave the plugin off on the third. Closing the window normally counts as a finished start.
+3. The commands "Reset the look to the default" and "Turn the look on or off" are always available, also from the Obsidian command line as `glasspane:reset`, `glasspane:off` and `glasspane:on`.
+4. Turning the plugin off removes every class, variable, filter and canvas, and gives the window its solid background back.
+
+### Data that stays on the device
+
+Performance level, battery saving and permission for native glass live in local storage, because they describe a machine. Everything else is in `data.json` and can be synced.
+
+## Compatibility notes
+
+- The Electron version comes from the Obsidian installer, not from the app version. On Windows, native glass needs Electron 38 or later; this is checked at run time.
+- Structural selectors use descendants, not direct children, because Obsidian 1.16 adds wrappers around some views and settings tabs.
+- A `backdrop-filter` turns its element into the containing block for absolutely positioned children. The ribbon needed an explicit position for that reason, or its corner button dropped onto the first icon.
+- Accent colors: the app writes `--accent-h`, `-s` and `-l` inline, so `styles.css` replaces the variables derived from them too.

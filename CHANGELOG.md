@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to this project are listed here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## 0.1.0 - Unreleased
+
+First version.
+
+### Added
+
+- Page glass for single notes and folders, with a wallpaper of its own, refraction and highlights along the edge, a floating title bar and callouts as cards. It is drawn once and does not blur live.
+- Depth for page glass, and a style without any blur: the wallpaper looks a little larger through the glass, the edge throws a shadow onto it, and text can carry a soft outline of its own, only as strong as each wallpaper calls for, so that the wallpaper stays visible and keeps its colors.
+- Capsules of the floating title bar pick light or dark for their title and icons by what lies behind them.
+- Glass over the whole window, off by default, in two modes: a wallpaper drawn by the plugin on every desktop system, and experimental native glass on Windows 11 22H2 or later and on macOS.
+- Opacity, blur and tint for ten regions of the interface.
+- Built-in wallpapers, three-color gradients and images from the vault.
+- Card layout, corners, outlines and spacing.
+- Colors for light and dark mode, fonts, text size, line height and line width.
+- Showing, fading or hiding seven parts of the interface.
+- Ready-made looks, saved looks, and import and export as JSON.
+- A readability guard that raises the opacity when text would lose contrast.
+- Ways back from a look that went wrong: a 15 second trial for risky changes, a pause after two unfinished starts, commands and command line handlers.
+- A light performance level, also used on battery power.
+- English and Traditional Chinese.

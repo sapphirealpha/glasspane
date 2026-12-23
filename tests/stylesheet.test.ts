@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { BUILTIN_WALLPAPERS, FLOATING_REGIONS, PERFORMANCE_LEVELS, REGION_IDS } from '../src/settings/model';
+import { CARET_CLASS } from '../src/pages/caret';
+import { FIRM_CLASS, OPTION_CLASSES, PAGE_CLASS, PAGE_VARS, READY_CLASS, TURNED_CLASS } from '../src/pages/glass-pane';
+import { contrast, hexToRgb, luminance, mix, type Rgb } from '../src/style/color';
+import { BUILTIN_EXTREMES, compileLook, kebab, type CompiledLook } from '../src/style/compile';
+import { FAINT_THEME, change, environment, lookVariants, withOpacity, glassLook } from './support/environment';
+import { RULES, bodyCondition, variablesDefined, variablesRead, wallpaperStops, type Rule } from './support/stylesheet';
+
+/** compile.ts and styles.css only meet through names, so nothing but these tests notices when they drift apart. */
+
+interface Case extends CompiledLook {
+	dark: boolean;
+}
+
+const CASES: Case[] = lookVariants().flatMap((look) =>
+	PERFORMANCE_LEVELS.flatMap((performance) =>
+		[false, true].map((dark) => ({ dark, ...compileLook(look, environment({ dark, performance, wallpaperUrl: 'app://local/a.png' })) })),
+	),
+);
+
+/** Classes the app sets itself, such as is-fullscreen, may be there or not. */
+function isDecidedHere(name: string): boolean {
+	return name.startsWith('gp-') || name.startsWith('theme-');
+}
+
+function canApply(rule: Rule, present: ReadonlySet<string>): boolean {
+	return rule.selectors.some((selector) => {
+		const { needs, refuses } = bodyCondition(selector) ?? { needs: [], refuses: [] };
+		return needs.filter(isDecidedHere).every((name) => present.has(name)) && !refuses.some((name) => present.has(name));
+	});
+}
+
+function classesOnBody({ classes, dark }: Case): Set<string> {
+	return new Set([...classes, dark ? 'theme-dark' : 'theme-light']);
+}
+
+/** These are set on the page itself, so only rules about a page may read them. */
+function isPageVariable(rule: Rule, name: string): boolean {
+	return (PAGE_VARS as readonly string[]).includes(name) && rule.selectors.every((selector) => selector.includes(`.${PAGE_CLASS}`));
+}
+
+void test('page glass and the stylesheet agree on names', () => {
+	const used = new Set(RULES.flatMap((rule) => rule.selectors.flatMap((selector) => Array.from(selector.matchAll(/\.(gp-page[\w-]*)/g), ([, name = '']) => name))));
+	for (const name of [PAGE_CLASS, READY_CLASS, TURNED_CLASS, FIRM_CLASS, CARET_CLASS, ...Object.values(OPTION_CLASSES), 'gp-page-backdrop', 'gp-page-dialog']) {
+		assert.ok(used.delete(name), `${name} has no rule`);
+	}
+	assert.deepEqual(Array.from(used), []);
+	const read = new Set(RULES.flatMap((rule) => variablesRead(rule.declarations).map(({ name }) => name)));
+	assert.deepEqual(PAGE_VARS.filter((name) => !read.has(name)), []);
+});
+
+void test('every class that can be emitted has a rule', () => {
+	const styled = new Set(RULES.flatMap((rule) => rule.selectors.flatMap((selector) => bodyCondition(selector)?.needs ?? [])));
+	const emitted = new Set(CASES.flatMap(({ classes }) => classes));
+	assert.deepEqual(Array.from(emitted).filter((name) => !styled.has(name)), []);
+});
+
+void test('every rule can take effect', () => {
+	const known = CASES.map(classesOnBody);
+	const dead = RULES.filter((rule) => !known.some((present) => canApply(rule, present)));
+	assert.deepEqual(
+		dead.map((rule) => rule.selectors[0]),
+		[],
+	);
+});
+
+void test('rules find every variable they read, in every look they apply to', () => {
+	const missing = new Set<string>();
+	for (const current of CASES) {
+		const present = classesOnBody(current);
+		const active = RULES.filter((rule) => canApply(rule, present));
+		const known = new Set([...Object.keys(current.vars), ...active.flatMap((rule) => variablesDefined(rule.declarations))]);
+		for (const rule of active) {
+			for (const { name, hasFallback } of variablesRead(rule.declarations)) {
+				if (!hasFallback && !known.has(name) && !isPageVariable(rule, name)) missing.add(`${name} in ${rule.selectors[0] ?? ''}`);
+			}
+		}
+	}
+	assert.deepEqual(Array.from(missing), []);
+});
+
+void test('frost filters are referenced by the names they are created with', () => {
+	const referenced = new Set(RULES.flatMap((rule) => Array.from(rule.declarations.matchAll(/url\("#gp-frost-([\w-]+)"\)/g), ([, id = '']) => id)));
+	assert.deepEqual(Array.from(referenced).sort(), [...FLOATING_REGIONS].sort());
+});
+
+void test('the declared extremes cover every stop of the built-in wallpapers', () => {
+	const tolerance = 0.002;
+	for (const name of BUILTIN_WALLPAPERS) {
+		for (const dark of [false, true]) {
+			const label = `${name} ${dark ? 'dark' : 'light'}`;
+			const stops = wallpaperStops(name, dark);
+			assert.ok(stops.length >= 3, `${label} has too few colours to be a wallpaper`);
+			const [darkest, lightest] = BUILTIN_EXTREMES[name][dark ? 'dark' : 'light'];
+			for (const stop of stops) {
+				const light = luminance(hexToRgb(stop));
+				assert.ok(light >= luminance(hexToRgb(darkest)) - tolerance, `${label}: ${stop} is darker than ${darkest}`);
+				assert.ok(light <= luminance(hexToRgb(lightest)) + tolerance, `${label}: ${stop} is lighter than ${lightest}`);
+			}
+		}
+	}
+});
+
+void test('what the stylesheet paints reaches the promised contrast', () => {
+	// Extremes are picked by luminance, but colours blend per channel, so another hue can end up a hair worse.
+	const tolerance = 0.05;
+	const css = RULES.map((rule) => rule.declarations).join('\n');
+	for (const builtin of BUILTIN_WALLPAPERS) {
+		for (const dark of [false, true]) {
+			const theme = FAINT_THEME[dark ? 'dark' : 'light'];
+			const look = change(withOpacity(glassLook(), 0), { 'wallpaper.builtin': builtin, 'wallpaper.dim': 0 });
+			const { vars } = compileLook(look, environment({ dark, theme }));
+			for (const id of REGION_IDS) {
+				if (id === 'tabs') continue;
+				const source = new RegExp(`var\\(--gp-${kebab(id)}-tint, var\\(--background-(primary|secondary)\\)\\)`).exec(css)?.[1];
+				assert.ok(source, `${id} has no surface in styles.css`);
+				const surface: Rgb = source === 'primary' ? theme.background : theme.surface;
+				const target = Math.min(source === 'primary' ? 4.5 : 3, contrast(theme.text, surface));
+				const opacity = Number.parseFloat(vars[`--gp-${kebab(id)}-opacity`] ?? '');
+				for (const stop of wallpaperStops(builtin, dark)) {
+					const reached = contrast(theme.text, mix(surface, hexToRgb(stop), opacity / 100));
+					assert.ok(reached >= target - tolerance, `${id} over ${builtin} ${stop} (${dark ? 'dark' : 'light'}): ${reached.toFixed(2)} of ${target.toFixed(2)}`);
+				}
+			}
+		}
+	}
+});

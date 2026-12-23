@@ -1,0 +1,368 @@
+import { MarkdownView, Notice, Plugin, normalizePath } from 'obsidian';
+import { LookEngine } from './engine';
+import { t } from './i18n';
+import { caretPlate } from './pages/caret';
+import { PageGlassLayer } from './pages/page-glass';
+import { followRename, ruleFor } from './pages/page-rules';
+import { BootGuard } from './safety/boot-guard';
+import { isRisky } from './safety/risk';
+import { LookTrial } from './safety/trial';
+import {
+	MAX_PAGE_RULES,
+	defaultLook,
+	defaultPageGlass,
+	type DevicePrefs,
+	type GlasspaneData,
+	type Look,
+	type PageGlass,
+	type PageRule,
+	type PageRuleKind,
+	type SavedLook,
+} from './settings/model';
+import { withPath } from './settings/path';
+import { sanitizeData, sanitizeDevicePrefs, sanitizeLook, sanitizePageGlass } from './settings/sanitize';
+import { LookPicker } from './ui/look-picker';
+import { addPageGlassItems, ruleKindOf } from './ui/page-menu';
+import { PageGlassModal } from './ui/page-modal';
+import { GlasspaneSettingTab } from './ui/settings-tab';
+
+const DEVICE_KEY = 'glasspane-device';
+const SAVE_DELAY_MS = 400;
+/** How long the interface has to survive before a start counts as successful. */
+const HEALTHY_AFTER_MS = 8000;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Everything about the rules that the list in the settings shows. */
+function listed(pages: readonly PageRule[]): string {
+	return JSON.stringify(pages.map(({ id, kind, path, glass }) => [id, kind, path, glass.source, glass.scene, glass.image]));
+}
+
+export default class GlasspanePlugin extends Plugin {
+	data: GlasspaneData = sanitizeData(null);
+	device: DevicePrefs = sanitizeDevicePrefs(null);
+	engine!: LookEngine;
+	pages!: PageGlassLayer;
+
+	private readonly guard = new BootGuard({
+		loadLocalStorage: (key) => this.app.loadLocalStorage(key) as unknown,
+		saveLocalStorage: (key, value) => this.app.saveLocalStorage(key, value),
+	});
+	private readonly trial = new LookTrial(
+		(look) => this.replaceLook(look),
+		() => this.requestSave(),
+	);
+	/** The look that was last replaced as a whole, until the next start. */
+	previousLook: Look | null = null;
+	/** Look from before the first risky change made while the look was off or paused. */
+	private unseenSince: Look | null = null;
+	private paused = false;
+	private saveTimer: number | null = null;
+	private healthTimer: number | null = null;
+	private settingTab: GlasspaneSettingTab | null = null;
+
+	override async onload(): Promise<void> {
+		this.paused = this.guard.begin();
+		this.device = sanitizeDevicePrefs(this.app.loadLocalStorage(DEVICE_KEY));
+		const raw: unknown = await this.loadData();
+		if (!isRecord(raw)) await this.backUpUnreadableData();
+		this.data = sanitizeData(raw);
+
+		this.engine = this.addChild(
+			new LookEngine(this.app, () => ({ data: this.data, device: this.device, paused: this.paused })),
+		);
+		this.pages = this.addChild(
+			new PageGlassLayer(this.app, () => ({ rules: this.data.pages, tone: this.engine.pageTone() })),
+		);
+		this.register(this.engine.onRepaint(() => this.pages.sync()));
+		this.registerEditorExtension(caretPlate);
+		this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => addPageGlassItems(this, menu, file)));
+		this.registerEvent(
+			this.app.vault.on('rename', (file, oldPath) => this.replacePages(followRename(this.data.pages, oldPath, file.path))),
+		);
+		this.settingTab = new GlasspaneSettingTab(this.app, this);
+		this.addSettingTab(this.settingTab);
+		this.addCommands();
+		// Closing the window normally right after a start is not a failed start.
+		this.registerDomEvent(window, 'beforeunload', () => {
+			this.finishStart();
+			this.engine.releaseWindow();
+		});
+		this.registerEvent(
+			this.app.workspace.on('quit', (tasks) => {
+				if (this.saveTimer !== null) tasks.addPromise(this.flush());
+			}),
+		);
+
+		this.app.workspace.onLayoutReady(() => {
+			if (this.paused) this.explainPause();
+			else this.healthTimer = window.setTimeout(() => this.finishStart(), HEALTHY_AFTER_MS);
+		});
+	}
+
+	override onunload(): void {
+		if (this.healthTimer !== null) window.clearTimeout(this.healthTimer);
+		this.finishStart();
+		this.trial.revert();
+		void this.flush();
+	}
+
+	override async onExternalSettingsChange(): Promise<void> {
+		const raw: unknown = await this.loadData();
+		if (!isRecord(raw)) {
+			// Often a sync that is still writing. What is in memory is intact, and the next save repairs the file.
+			console.warn('Glasspane: ignored a settings file that could not be read');
+			return;
+		}
+		this.trial.revert();
+		this.data = sanitizeData(raw);
+		this.engine.requestRefresh();
+	}
+
+	/** Changes one value by its dotted path, for example `look.glass.mode`. */
+	changeData(path: string, value: unknown): void {
+		if (path === 'enabled') {
+			this.switchLook(value === true);
+			return;
+		}
+		const next = sanitizeData(withPath(this.data, path, value));
+		if (path.startsWith('look.')) this.changeLook(next.look);
+		else {
+			this.data = next;
+			this.commit();
+		}
+	}
+
+	changeDevice(path: string, value: unknown): void {
+		const couldBeNative = this.device.allowNative;
+		this.device = sanitizeDevicePrefs(withPath(this.device, path, value));
+		this.app.saveLocalStorage(DEVICE_KEY, this.device);
+		const { look } = this.data;
+		const turnsNative = !couldBeNative && this.device.allowNative && look.glass.mode === 'native';
+		if (turnsNative && this.isShowing && this.data.confirmRisky && this.engine.riskContext().nativeAvailable) {
+			// Until now the wallpaper stood in for native glass, so that is what a revert returns to.
+			this.trial.start({ ...look, glass: { ...look.glass, mode: 'wallpaper' } });
+		}
+		this.engine.requestRefresh();
+	}
+
+	/** Applies a change to the look, asking for confirmation when it could make the interface hard to use. */
+	changeLook(look: Look): void {
+		const before = this.data.look;
+		const after = sanitizeLook(look);
+		const context = this.engine.riskContext();
+		const { confirmed } = this.trial;
+		this.data = { ...this.data, look: after };
+		if (confirmed && !isRisky(confirmed, after, context)) {
+			// The change under trial was undone by hand; reverting now would only cost what came after.
+			this.trial.keep();
+		} else if (this.data.confirmRisky && isRisky(before, after, context)) {
+			if (this.isShowing) this.trial.start(before);
+			else this.unseenSince ??= before;
+		}
+		this.commit();
+	}
+
+	/** Replaces the look as a whole and remembers the one it replaces. */
+	applyLook(look: Look): void {
+		this.previousLook = this.data.look;
+		this.changeLook(look);
+	}
+
+	changeSaved(saved: SavedLook[]): void {
+		this.data = sanitizeData({ ...this.data, saved });
+		this.commit();
+	}
+
+	/** The rule for exactly this note or folder. */
+	pageRule(kind: PageRuleKind, path: string): PageRule | null {
+		return this.data.pages.find((rule) => rule.kind === kind && rule.path === path) ?? null;
+	}
+
+	/** Opens the dialog for a note or folder, and gives it glass to start with when it has none of its own. */
+	editPageGlass(kind: PageRuleKind, path: string): void {
+		const own = this.pageRule(kind, path);
+		if (own) {
+			new PageGlassModal(this, own, false).open();
+			return;
+		}
+		const { pages } = this.data;
+		if (pages.length >= MAX_PAGE_RULES) {
+			new Notice(t('pages.add.full', { max: MAX_PAGE_RULES }));
+			return;
+		}
+		// Starts with what the page shows now, which can come from its folder.
+		const rule: PageRule = { id: crypto.randomUUID(), kind, path, glass: ruleFor(pages, path)?.glass ?? defaultPageGlass() };
+		this.replacePages([...pages, rule]);
+		new PageGlassModal(this, rule, true).open();
+	}
+
+	changePageGlass(id: string, glass: PageGlass): void {
+		const next = sanitizePageGlass(glass);
+		this.replacePages(this.data.pages.map((rule) => (rule.id === id ? { ...rule, glass: next } : rule)));
+	}
+
+	removePageRule(id: string): void {
+		this.replacePages(this.data.pages.filter((rule) => rule.id !== id));
+	}
+
+	private replacePages(pages: readonly PageRule[]): void {
+		const before = this.data.pages;
+		if (pages === before) return;
+		this.data = { ...this.data, pages: [...pages] };
+		this.pages.sync();
+		this.requestSave();
+		// Building the list again for every step of a slider would be waste, since it does not show the sliders.
+		if (listed(pages) !== listed(before)) this.settingTab?.update();
+	}
+
+	/** The way out: always works, never asks. */
+	resetLook(): void {
+		this.trial.keep();
+		this.previousLook = this.data.look;
+		this.unseenSince = null;
+		this.data = { ...this.data, enabled: true };
+		this.replaceLook(defaultLook());
+		this.resume();
+		new Notice(t('notice.reset'));
+	}
+
+	setEnabled(enabled: boolean): void {
+		this.switchLook(enabled);
+		this.settingTab?.update();
+	}
+
+	private switchLook(enabled: boolean): void {
+		this.data = { ...this.data, enabled };
+		if (enabled) this.resume();
+		this.commit();
+	}
+
+	get isPaused(): boolean {
+		return this.paused;
+	}
+
+	get isShowing(): boolean {
+		return this.data.enabled && !this.paused;
+	}
+
+	/** Ends the pause after failed starts, and puts risky changes on trial that were made while nothing was shown. */
+	resume(): void {
+		if (this.paused) {
+			this.paused = false;
+			this.guard.succeed();
+			this.engine.requestRefresh();
+		}
+		const origin = this.unseenSince;
+		if (!origin || !this.isShowing) return;
+		this.unseenSince = null;
+		if (this.data.confirmRisky && isRisky(origin, this.data.look, this.engine.riskContext())) this.trial.start(origin);
+	}
+
+	private finishStart(): void {
+		if (!this.paused) this.guard.succeed();
+	}
+
+	private replaceLook(look: Look): void {
+		this.data = { ...this.data, look };
+		this.commit();
+	}
+
+	private commit(): void {
+		this.engine.requestRefresh();
+		this.requestSave();
+	}
+
+	private requestSave(): void {
+		if (this.saveTimer !== null) window.clearTimeout(this.saveTimer);
+		this.saveTimer = window.setTimeout(() => void this.save(), SAVE_DELAY_MS);
+	}
+
+	/** Writes a waiting change now. */
+	private async flush(): Promise<void> {
+		if (this.saveTimer === null) return;
+		window.clearTimeout(this.saveTimer);
+		await this.save();
+	}
+
+	private async save(): Promise<void> {
+		this.saveTimer = null;
+		// An unconfirmed look never reaches the disk: a crash during a trial comes back safe.
+		const look = this.trial.confirmed ?? this.data.look;
+		try {
+			await this.saveData({ ...this.data, look });
+		} catch (error) {
+			console.error('Glasspane: saving the settings failed', error);
+			new Notice(t('notice.saveFailed'));
+		}
+	}
+
+	private addCommands(): void {
+		this.addCommand({ id: 'toggle', name: t('command.toggle'), callback: () => this.setEnabled(!this.data.enabled || this.paused) });
+		this.addCommand({ id: 'reset-look', name: t('command.reset'), callback: () => this.resetLook() });
+		this.addCommand({
+			id: 'page-glass',
+			name: t('command.pageGlass'),
+			checkCallback: (checking) => {
+				const file = this.app.workspace.getActiveViewOfType(MarkdownView)?.file;
+				if (!file || ruleKindOf(file) !== 'note') return false;
+				if (!checking) this.editPageGlass('note', file.path);
+				return true;
+			},
+		});
+		this.addCommand({ id: 'choose-look', name: t('command.choose'), callback: () => new LookPicker(this.app, this).open() });
+
+		this.registerCliHandler('glasspane:reset', t('cli.reset'), null, async () => {
+			this.resetLook();
+			await this.flush();
+			return t('notice.reset');
+		});
+		this.registerCliHandler('glasspane:off', t('cli.off'), null, async () => {
+			this.setEnabled(false);
+			await this.flush();
+			return 'off';
+		});
+		this.registerCliHandler('glasspane:on', t('cli.on'), null, async () => {
+			this.setEnabled(true);
+			await this.flush();
+			return 'on';
+		});
+	}
+
+	/** The defaults are about to take the place of a damaged file, which may still hold saved looks. */
+	private async backUpUnreadableData(): Promise<void> {
+		if (!this.manifest.dir) return;
+		const { adapter } = this.app.vault;
+		const source = normalizePath(`${this.manifest.dir}/data.json`);
+		try {
+			const text = (await adapter.exists(source)) ? await adapter.read(source) : '';
+			if (!text.trim()) return;
+			const target = normalizePath(`${this.manifest.dir}/data-unreadable-${Date.now()}.json`);
+			await adapter.write(target, text);
+			new Notice(t('notice.unreadable', { path: target }), 0);
+		} catch (error) {
+			console.error('Glasspane: the damaged settings file could not be backed up', error);
+		}
+	}
+
+	private explainPause(): void {
+		const notice = new Notice(
+			createFragment((fragment) => {
+				fragment.createSpan({ text: t('safe.message') });
+				const actions = fragment.createDiv({ cls: 'gp-notice-actions' });
+				actions.createEl('button', { cls: 'mod-cta', text: t('safe.retry') }).addEventListener('click', () => {
+					notice.hide();
+					this.resume();
+				});
+				actions.createEl('button', { text: t('safe.reset') }).addEventListener('click', () => {
+					notice.hide();
+					this.resetLook();
+				});
+			}),
+			0,
+		);
+		notice.containerEl.addClass('gp-safe');
+	}
+}

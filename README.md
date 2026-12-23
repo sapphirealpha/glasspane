@@ -1,0 +1,145 @@
+# Glasspane
+
+English | [繁體中文](README.zh-TW.md)
+
+Glasspane is an Obsidian desktop plugin that puts glass on the notes you pick. A home page, for example, can lie on a sheet of clear glass over a wallpaper of its own, with bent light along the edge and floating buttons, while every other note stays as it is. The plugin can also restyle the rest of the window: shape, colors, fonts, which parts are visible, and glass over the whole interface if you want it.
+
+## Requirements
+
+- Obsidian 1.13.4 or later on Windows, macOS or Linux. The plugin is desktop only.
+- Native glass, an experimental option for the whole window, needs more than that. See [Window glass](#window-glass).
+
+## Page glass
+
+Right-click a note or a folder and choose **Add page glass**, or run the command **Set glass for the current note**. Each page has its own settings:
+
+- **Wallpaper.** Five drawn by the plugin, each with a light and a dark version, or an image from your vault.
+- **Style.** Crystal, clear, balanced or frosted as a starting point, then sliders for veil, blur, edge refraction, edge highlight, shadow, depth, margin and corners. Crystal, which a new page starts with, has no blur at all: the wallpaper stays sharp, and the glass shows by its thickness.
+- **Depth.** How far the wallpaper seems to lie behind the glass. Through the glass it looks a little larger, the edge of the glass throws a shadow onto it, and shadows fall further.
+- **Text shadow.** A soft outline in the color of the glass around the letters. Text then stays readable on glass without blur, where the veil would otherwise have to hide most of the wallpaper. The wallpaper itself is never changed: the outline is only as strong as each wallpaper calls for, and on a dark picture under light text it is hardly there. Where a wallpaper calls for a strong one, the title of the note and the first two levels of headings get a lighter one. Every style but frosted has it switched on. The text itself is brought closer to white in a dark theme and closer to black in a light one, so that it needs less of an outline.
+- **Tint.** Taken from the wallpaper, or a color you choose. Yours gets darker in a dark theme or lighter in a light one as far as text needs it, so that the glass stays see-through.
+- **Floating title bar.** Title and buttons in glass capsules above the page. A capsule that lies over a part of the wallpaper where the theme's text color would not show uses the opposite color for its title and icons, so its glass can stay clear.
+- **Callouts as cards.** Callouts become thin sheets of clear glass with round corners and a fine edge.
+
+A folder passes its glass on to all notes inside it. A note with settings of its own keeps those.
+
+A few things look different on every page with glass, because they would spoil a picture otherwise: tables have lines between their rows only, and the thumb of the scrollbar is a thin pill that keeps clear of the edge of the glass (on Windows and Linux; macOS draws its own scrollbars).
+
+The glass is not live. It is drawn once when a note opens, changes size or gets new settings, and stays a still picture while you scroll and type. That took about 0.15 seconds for a pane of a million device pixels on one laptop, and takes longer in step with the size of the pane and the scale of the screen. In a test on the same laptop, scrolling a page with glass took no more graphics time than scrolling it without, while live blur took about 40% more. The text shadow is the one part that is drawn while you scroll: it added about a fifth to the graphics time of scrolling a long note, twice that on the wallpapers that need its full strength, and the page still moved at the full 60 frames a second. The numbers are in [docs/architecture.md](docs/architecture.md).
+
+Page glass works for Markdown notes, in reading and editing mode.
+
+## Window glass
+
+Glass over the whole window is off by default. It blurs live and therefore needs more power. There are two modes. Native glass is experimental: in the one check on a real screen so far, on Windows 11, it was hardly visible.
+
+| | Wallpaper glass | Native glass |
+| --- | --- | --- |
+| What shows through | A wallpaper drawn by the plugin | What is behind the Obsidian window, drawn by the system |
+| Blur | Adjustable for each region | Strength fixed by the system, except for menus, command palette and dialogs |
+| Menus, command palette and dialogs | Frost the notes and wallpaper behind them | Frost the notes behind them, not the desktop |
+| Systems | Windows, macOS and Linux | Windows 11 22H2 (build 22621) or later; macOS, not tested on a real Mac yet |
+| Electron | Any recent Obsidian installer will do | On Windows, Electron 38 or later |
+| Window frame style | Any | On Windows, anything but **Native frame** |
+| The system turns it solid | Only with reduced transparency, see [Limits](#limits) | On Windows, while the window is inactive, in energy saver, or with transparency effects off; on macOS, with reduced transparency on |
+| Built on | Standard CSS | Electron's window object, which Obsidian exposes but does not document |
+
+The two modes cannot be combined; [docs/architecture.md](docs/architecture.md) explains why. Where native glass is not available, such as on Linux and Windows 10, the same look uses wallpaper glass.
+
+Electron comes with the Obsidian installer, and updates inside the app do not replace it. If your installer is too old for native glass, download the current one from the Obsidian website and run it.
+
+## Features
+
+- **Page glass.** Glass, wallpaper and refraction for single notes and folders, as described above.
+- **Ten regions.** For glass over the whole window, the ribbon, left sidebar, right sidebar, tab bar, editor, status bar, menus, command palette, dialogs and settings each have their own switch, opacity and tint. All except the tab bar, which sits on another region, also have their own blur.
+- **Window glass.** Edge highlight and shadow, saturation in wallpaper mode, and a choice of system materials in native mode: acrylic, mica or tabbed on Windows, five vibrancy materials on macOS. Only acrylic shows what is behind the window; mica and tabbed take a tint from the desktop wallpaper. Pop-out windows can be left out.
+- **Window wallpapers.** Eight built-in ones with light and dark versions, a gradient of three colors, or an image from your vault. Dimming and blur are adjustable.
+- **Shape and density.** The theme's own layout or separate cards, with adjustable gaps, corners and outlines, and compact or comfortable spacing.
+- **Colors.** Accent, background, surface and text, set separately for light and dark.
+- **Fonts.** Interface, text and monospace fonts, text size, line height and line width.
+- **Show, fade or hide.** Ribbon buttons, status bar, tab title bar, sidebar toolbars, vault profile, tab buttons and scrollbars. Faded parts come back when you point at them.
+- **Looks.** Nine ready-made looks for the window, up to 50 of your own, and import and export as JSON. An export leaves out the path of your wallpaper image. Page glass is not part of a look.
+- **Readability guard.** Raises the opacity of a region or the veil of a page when text would get too little contrast against what shines through.
+- **Performance.** A light level without live blur, used on battery power by default. This choice stays on the device and is not synced.
+- **Languages.** English and Traditional Chinese, following the language of Obsidian.
+
+## Install
+
+Version 0.1.0 is not published yet. Until it is, build the files yourself as described under [Development](#development).
+
+1. Download `main.js`, `manifest.json` and `styles.css` from the GitHub release.
+2. Put them in `<vault>/.obsidian/plugins/glasspane`. If you chose another configuration folder for the vault, use that one in place of `.obsidian`.
+3. Restart Obsidian, open **Settings → Community plugins** and turn on Glasspane.
+
+## First steps
+
+1. After you turn it on, nothing changes yet. Right-click a note, choose **Add page glass**, and adjust it in the dialog. The page shows every change at once.
+2. For the rest of the window, run the command **Choose a look**, or open **Settings → Glasspane** to change things one at a time.
+3. When a change could make the interface hard to use, a notice asks whether to keep it. Without an answer, the previous look comes back after 15 seconds.
+4. Save the look once you like it. **Reset the look to the default** replaces the current look, but not the saved ones and not the page glass.
+
+## Recovery
+
+If a look goes wrong, these ways back are ordered from the mildest to the strongest:
+
+1. **Wait 15 seconds.** Hiding a part of the interface, switching to native glass and choosing colors that make text nearly invisible all start a trial. While it runs, the previous look stays on disk.
+2. **Use a command.** **Reset the look to the default** and **Turn the look on or off** are in the command palette, and you can give them hotkeys.
+3. **Use the command line.** Set this up beforehand: turn on the command line interface in Obsidian under **Settings → General**, and choose **Register** when it offers to add `obsidian` to PATH.
+
+   ```sh
+   obsidian glasspane:reset
+   obsidian glasspane:off
+   obsidian glasspane:on
+   ```
+
+   With several vaults, name the vault first: `obsidian vault="My vault" glasspane:reset`.
+4. **Restart after a crash.** If a look makes Obsidian hang or crash while it starts, Glasspane stays off after two such starts and asks what to do. Your look and your page glass stay saved. If a page with glass caused it, remove its glass in the settings before you turn the plugin back on. Closing Obsidian normally does not count, so this does not help with a look that is only hard to read.
+5. **Turn on restricted mode** under **Settings → Community plugins**. This turns off all community plugins.
+
+## Limits
+
+- Native glass relies on something Obsidian does not document, so an update may break it. The plugin then falls back to the wallpaper.
+- Only one plugin should control the window material. Glasspane warns you when it finds one of the plugins listed in [src/safety/conflicts.ts](src/safety/conflicts.ts).
+- When the system asks for reduced transparency, Glasspane turns all glass off, also on single pages. On Windows this is the **Transparency effects** switch under Settings > Personalization > Colors, on macOS **Reduce transparency** under Accessibility > Display. You can change this in the Glasspane settings.
+- Page glass shows its own wallpaper. It does not show the desktop or other panes, and its highlights do not move.
+- The readability guard checks normal text. It does not check muted text or accent colors. On a page with a text shadow it also looks after buttons, checkboxes, bullets, fold arrows, the lines of tables and the caret where a line has no text yet. The icons of callouts keep their hue there, but become lighter or darker to stand out.
+- On a page with a text shadow, finished tasks are not struck through: the line would carry the outline too and turn into a bar across the words. The tick and the fainter color remain.
+- A theme or CSS snippet with very specific rules can still override some settings.
+
+Planned for later: page glass for canvases and bases, switching looks by time, custom CSS, and picking an element on screen to style it.
+
+Not planned: mobile, icon packs, custom JavaScript, and an online theme gallery.
+
+## Privacy
+
+Glasspane makes no network requests and has no telemetry, accounts or payments. Apart from its own settings, it uses:
+
+- the list of enabled community plugins in the vault's configuration folder, to warn about conflicts,
+- the names of notes, folders and images, so that you can pick them; the paths you pick are saved in the plugin's `data.json`,
+- the wallpaper images you choose from your vault,
+- the system version, the reduced transparency setting and whether the device is charging, to choose suitable effects,
+- the clipboard, only when you export or import a look.
+
+## Development
+
+You need Node.js 22 or later.
+
+```sh
+npm ci
+npm run build
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Builds `main.js` and rebuilds it when a source file changes |
+| `npm run build` | Checks the types and builds `main.js` for release |
+| `npm run lint` | Checks the TypeScript and CSS against the Obsidian plugin rules |
+| `npm test` | Runs the tests |
+
+[CONTRIBUTING.md](CONTRIBUTING.md) covers the setup and the rules for changes, [docs/architecture.md](docs/architecture.md) the design, and [CHANGELOG.md](CHANGELOG.md) the versions. Report security problems as described in [SECURITY.md](SECURITY.md).
+
+The plugin was written with the help of an AI assistant (Claude).
+
+## Licence
+
+[MIT](LICENSE). Glasspane is an independent project and is not affiliated with Obsidian.
