@@ -98,6 +98,18 @@ void test('rules find every variable they read, in every look they apply to', ()
 	assert.deepEqual(Array.from(missing), []);
 });
 
+void test('a filter on something of the app that shows a picture does not take the mouse from what lies in front of it', () => {
+	// The app has an empty canvas for the mouse in front of the frame that a graph is painted in. A filter makes a layer of its
+	// own of the frame and lifts it over that canvas, and then nothing in the graph can be dragged or clicked any more.
+	const lifted = RULES.filter(({ selectors, declarations }) => selectors.some((selector) => /(iframe|canvas|video|img)$/.test(selector.trim())) && /(^|[;\s])(filter|backdrop-filter|transform|will-change|opacity|isolation|mix-blend-mode|perspective|contain|z-index)\s*:/.test(declarations));
+	assert.ok(lifted.length > 0, 'the rule for the frame of a graph is gone, and this test with it');
+	for (const { selectors, declarations } of lifted) {
+		// The canvases of the plugin itself lie behind everything, and take no part in this.
+		if (selectors.every((selector) => /\.gp-page-(ground|backdrop|wall|strip)/.test(selector))) continue;
+		assert.match(declarations, /pointer-events\s*:\s*none/, selectors.join(', '));
+	}
+});
+
 void test('frost filters are referenced by the names they are created with', () => {
 	const referenced = new Set(RULES.flatMap((rule) => Array.from(rule.declarations.matchAll(/url\("#gp-frost-([\w-]+)"\)/g), ([, id = '']) => id)));
 	assert.deepEqual(Array.from(referenced).sort(), [...FLOATING_REGIONS].sort());

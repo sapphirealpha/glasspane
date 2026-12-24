@@ -1,8 +1,10 @@
-import { Component, normalizePath, type App, type TAbstractFile, type View } from 'obsidian';
+import type { EditorView } from '@codemirror/view';
+import { Component, MarkdownView, normalizePath, type App, type TAbstractFile, type View } from 'obsidian';
 import type { PageGlass, PageRule } from '../settings/model';
 import type { BakeResult } from './bake';
-import { DrawnViews } from './drawn-views';
-import type { GlassPane, PageTone, PaneLook } from './glass-pane';
+import { CursorRoom } from './caret';
+import { DrawnViews, tellOfSize } from './drawn-views';
+import { PAGE_CLASS, type GlassPane, type PageTone, type PaneLook } from './glass-pane';
 import { GlassPicture } from './glass-picture';
 import { alone, type Place } from './framing';
 import { NotePane } from './note-pane';
@@ -59,8 +61,11 @@ export class PageGlassLayer extends Component {
 	private readonly pictures = new PictureStore();
 	private readonly listeners = new Set<() => void>();
 	private drawnViews: DrawnViews | null = null;
+	/** For the editors of notes on glass. The plugin hands its extension to the app. */
+	readonly cursorRoom = new CursorRoom();
 	private cancelTuning: (() => void) | null = null;
 	private active = false;
+	private isLookNew = false;
 
 	constructor(
 		private readonly app: App,
@@ -148,9 +153,15 @@ export class PageGlassLayer extends Component {
 		return new NotePane(host);
 	}
 
-	/** Compares what is open with the rules. Cheap when nothing changed. */
-	sync(): void {
+	/**
+	 * Compares what is open with the rules. Cheap when nothing changed.
+	 *
+	 * `isLookNew` when the look of the window has been set again. It can hide the title bar of tabs, or put a gap between
+	 * them: what a tab holds then has another size, while nothing that the app watches has changed.
+	 */
+	sync(isLookNew = false): void {
 		if (!this.active) return;
+		this.isLookNew ||= isLookNew;
 		this.dress();
 		this.tuneViews();
 	}
@@ -166,6 +177,15 @@ export class PageGlassLayer extends Component {
 				views.push(view);
 			});
 			(this.drawnViews ??= new DrawnViews(this.app.workspace.containerEl.ownerDocument.body)).update(views);
+			const { isLookNew } = this;
+			this.isLookNew = false;
+			for (const view of views) {
+				// The app does not document where a note keeps its editor. Without it the cursor comes as close to the edge as it always did.
+				const { cm } = view instanceof MarkdownView ? (view.editor as { cm?: EditorView }) : {};
+				if (cm) this.cursorRoom.set(cm, view.containerEl.classList.contains(PAGE_CLASS));
+				// A graph or a canvas works out from its size where the pointer is. Notes look for themselves.
+				else if (isLookNew) tellOfSize(view);
+			}
 		};
 		// The window in use paints. The others can be covered by it, and then their frames do not come. That window can also be closed before its own does.
 		const inUse = activeWindow;

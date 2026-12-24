@@ -1,5 +1,6 @@
 import { MarkdownView, type View } from 'obsidian';
 import { READY_CLASS } from './glass-pane';
+import { turnOnMargin } from './margin-wheel';
 
 /** The names under which the app looks up the colours of a graph. styles.css says what they are on glass. */
 const COLORS = ['--graph-text', '--graph-line', '--graph-node', '--graph-node-focused', '--graph-node-tag', '--graph-node-attachment', '--graph-node-unresolved', '--text-normal', '--text-muted', '--interactive-accent'] as const;
@@ -39,12 +40,27 @@ function lookUp(view: View, colors: Record<string, string>, body: HTMLElement): 
 	return true;
 }
 
+/**
+ * Has a view measure itself again. Views of other plugins are among them, and one that fails at this must not keep the
+ * others from hearing of it, nor the plugin from being switched off: the app stops unloading at the first error.
+ */
+export function tellOfSize(view: View): void {
+	try {
+		view.onResize();
+	} catch (error) {
+		console.error('Glasspane: a view could not measure itself again', error);
+	}
+}
+
 function valuesOf(element: Element, names: readonly string[]): Record<string, string> {
 	const style = getComputedStyle(element);
 	return Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name)]));
 }
 
-/** Looks after views that paint themselves. The colours of a page do not reach into their canvas, and nobody tells them of its margins. */
+/**
+ * Looks after views that paint themselves. The colours of a page do not reach into their canvas, and nobody tells them of
+ * its margins. It is also the one that knows every window, so it listens there for the wheel on the margin of a page.
+ */
 export class DrawnViews {
 	/** The graphs in the colours of a page, and which those are. */
 	private readonly inked = new Map<View, string>();
@@ -69,13 +85,24 @@ export class DrawnViews {
 			if (bodies.has(body)) continue;
 			observer.disconnect();
 			body.removeEventListener('focusin', this.onFocus);
+			body.removeEventListener('wheel', turnOnMargin);
 			this.observers.delete(body);
 		}
 		for (const body of bodies) {
 			if (this.observers.has(body)) continue;
 			const { ResizeObserver } = body.ownerDocument.defaultView ?? window;
-			this.observers.set(body, new ResizeObserver((entries) => entries.forEach(({ target }) => this.sizes.get(target)?.view.onResize())));
+			this.observers.set(
+				body,
+				new ResizeObserver((entries) => {
+					for (const { target } of entries) {
+						const told = this.sizes.get(target);
+						if (told) tellOfSize(told.view);
+					}
+				}),
+			);
 			body.addEventListener('focusin', this.onFocus);
+			// It only scrolls something else, and never keeps the app from scrolling.
+			body.addEventListener('wheel', turnOnMargin, { passive: true });
 		}
 	}
 
@@ -133,7 +160,7 @@ export class DrawnViews {
 		this.lookInto(new Set());
 		for (const view of [...this.inked.keys()]) this.bleach(view);
 		// Their margins are gone by now.
-		for (const { view } of this.sizes.values()) view.onResize();
+		for (const { view } of this.sizes.values()) tellOfSize(view);
 		this.sizes.clear();
 	}
 }

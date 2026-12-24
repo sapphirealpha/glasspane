@@ -1499,8 +1499,17 @@ body.glasspane.gp-cards {
 	--gp-card-shadow: var(--gp-rim, 0 0 0 0 transparent), var(--gp-drop, var(--shadow-xs));
 }
 
+/* The gap is all around, but on the right it lies outside the workspace and not inside it. The app works out the width
+   of the sidebar on the right from the width of the workspace, as if the sidebar ended where the workspace does, and
+   would make it wider by the gap every time its edge is taken. That is the right of the window in every language.
+
+   The workspace cuts off what leaves it, and the shadow of the last card would end at the card. So what is cut off
+   begins a gap further out, where the shadows of the other sides end too. */
 body.glasspane.gp-cards .workspace {
-	padding: var(--gp-gap);
+	overflow: clip;
+	overflow-clip-margin: var(--gp-gap);
+	margin-right: var(--gp-gap);
+	padding: var(--gp-gap) 0 var(--gp-gap) var(--gp-gap);
 	background-color: transparent;
 }
 
@@ -1512,10 +1521,27 @@ body.glasspane.gp-cards .status-bar {
 	border-end-end-radius: var(--radius-l);
 }
 
-/* Keep the window buttons inside the card they belong to. */
+/* Keep the window buttons inside the card they belong to. What is pressed of them still reaches the edges of the window:
+   see the buttons of the window further down. */
 body.glasspane.gp-cards.is-hidden-frameless:not(.is-fullscreen, .is-popout-modal) .titlebar-button-container.mod-right {
+	--gp-button-gap: var(--gp-gap);
+
 	margin-top: var(--gp-gap);
 	margin-inline-end: var(--gp-gap);
+}
+
+/* The app lets the window be dragged by its row of tabs, which begins below the gap here. So the gap above it drags the
+   window as well, or a window that fills the screen could not be taken by its upper edge. This is for Windows and
+   Linux: on macOS the app does not show its title bar at all, and there the gap is still dead ground.
+
+   The app goes through the page from first to last, and what comes later decides where regions for dragging and for
+   pressing overlap. So this strip is the first thing in the title bar, and the buttons of the window follow it. */
+body.glasspane.gp-cards.is-hidden-frameless:not(.is-fullscreen, .is-grabbing, .is-popout-modal) .titlebar::before {
+	position: absolute;
+	inset: 0 0 auto;
+	height: var(--gp-gap);
+	content: '';
+	-webkit-app-region: drag;
 }
 
 body.glasspane.gp-cards .workspace-ribbon,
@@ -1527,12 +1553,14 @@ body.glasspane.gp-cards .workspace-split.mod-root .workspace-tabs {
 	box-shadow: var(--gp-card-shadow);
 }
 
+/* The gaps between the cards, each on the side that faces the notes. The first sidebar and the second are that in every
+   language. Left and right are not: where writing runs from right to left, the first one stands on the right. */
 body.glasspane.gp-cards .workspace-ribbon,
-body.glasspane.gp-cards .workspace-split.mod-left-split:not(.is-sidedock-collapsed) {
+body.glasspane.gp-cards .workspace-split.mod-primary-split:not(.is-sidedock-collapsed) {
 	margin-inline-end: var(--gp-gap);
 }
 
-body.glasspane.gp-cards .workspace-split.mod-right-split:not(.is-sidedock-collapsed) {
+body.glasspane.gp-cards .workspace-split.mod-secondary-split:not(.is-sidedock-collapsed) {
 	margin-inline-start: var(--gp-gap);
 }
 
@@ -1578,6 +1606,14 @@ body.glasspane.gp-cards.gp-r-editor.gp-blur .workspace-split.mod-root .workspace
 
 body.glasspane.gp-r-status-bar.gp-blur .status-bar {
 	backdrop-filter: blur(var(--gp-status-bar-blur)) saturate(var(--gp-saturate));
+}
+
+/* While a tab is dragged to the edge of a pane, the app shows what would come of it: a copy of the pane, fixed to the
+   window. The copy hangs in a row of empty shells that have the classes of everything around the pane. A filter on one
+   of the shells would have the copy placed against that shell, which lies a window further down, and the pane would be
+   blank for as long as the tab is held. */
+body.glasspane.gp-blur .workspace-fake-target-container .workspace-split:is(.workspace-split, #gp-same-weight) {
+	backdrop-filter: none;
 }
 
 /* ----------------------------------------------------------- Floating regions */
@@ -1932,14 +1968,38 @@ body.glasspane .gp-page-window .status-bar:is(.status-bar, #gp-same-weight) {
 	border: 0;
 }
 
-/* The ground of a window button under the pointer stays inside the capsule. What can be clicked still
-   reaches the corner of the window. */
+/* The ground of a window button under the pointer stays inside the capsule. */
 body.glasspane .gp-page-part.titlebar-button-container > .titlebar-button {
+	--gp-button-rim-y: 6px;
+	--gp-button-rim-x: 8px;
+
 	padding-inline: 8px;
 	border: solid transparent;
-	border-width: 6px 8px;
+	border-width: var(--gp-button-rim-y) var(--gp-button-rim-x);
 	border-radius: 999px;
 	background-clip: padding-box;
+}
+
+/* A pointer that is pushed into the corner of the screen presses the button there, and so does one at the upper edge:
+   without the plugin the buttons of the window fill their corner as rectangles. A capsule has round ends, which take
+   the corners away, and in the cards layout the buttons stand a gap away from the edges. So each button gets, unseen,
+   the whole of the place that was its own. */
+body.glasspane .gp-page-part.titlebar-button-container > .titlebar-button,
+body.glasspane.gp-cards.is-hidden-frameless:not(.is-fullscreen, .is-popout-modal) .titlebar-button-container.mod-right > .titlebar-button {
+	position: relative;
+}
+
+body.glasspane .gp-page-part.titlebar-button-container > .titlebar-button::after,
+body.glasspane.gp-cards.is-hidden-frameless:not(.is-fullscreen, .is-popout-modal) .titlebar-button-container.mod-right > .titlebar-button::after {
+	position: absolute;
+	inset: calc(-1 * (var(--gp-button-rim-y, 0px) + var(--gp-button-gap, 0px))) calc(-1 * var(--gp-button-rim-x, 0px)) calc(-1 * var(--gp-button-rim-y, 0px));
+	content: '';
+	-webkit-app-region: no-drag;
+}
+
+/* The one at the edge, which is not the last thing in there where the buttons lie on glass. */
+body.glasspane.gp-cards.is-hidden-frameless:not(.is-fullscreen, .is-popout-modal) .titlebar-button-container.mod-right > .titlebar-button.mod-close::after {
+	inset-inline-end: calc(-1 * (var(--gp-button-rim-x, 0px) + var(--gp-button-gap, 0px)));
 }
 
 /* The line between two notes is that of the theme, but thinner than usual, since it can lie on the
@@ -2031,9 +2091,12 @@ body.glasspane .gp-page-adapted[data-type='canvas']:not(.gp-page-light-text) > .
 }
 
 /* The app paints a graph itself, in a frame of its own, so its names can have no shadow, but all of it
-   together can. It is close to the letters, or the lines would drown in it. */
+   together can. It is close to the letters, or the lines would drown in it. The mouse belongs to an empty
+   canvas that the app has in front of the frame. A filter lifts the frame over that canvas, so the frame
+   must not take the mouse, or the graph could not be dragged any more. */
 body.glasspane .gp-page-halo.gp-graph-inked > .view-content > iframe {
 	filter: drop-shadow(0 0 1px var(--gp-page-halo, transparent)) drop-shadow(0 0 1px var(--gp-page-halo, transparent)) drop-shadow(0 0 1px var(--gp-page-halo, transparent));
+	pointer-events: none;
 }
 
 /* The buttons of a canvas and the settings of a graph stand in a corner, and here that is a round one. */

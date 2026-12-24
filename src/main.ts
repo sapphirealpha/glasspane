@@ -2,6 +2,7 @@ import { FileView, MarkdownView, Notice, Plugin, normalizePath } from 'obsidian'
 import { LookEngine } from './engine';
 import { t } from './i18n';
 import { CaretPlate } from './pages/caret';
+import { tellOfSize } from './pages/drawn-views';
 import { PageGlassLayer } from './pages/page-glass';
 import { followRename, ruleFor, saysNothingNew, sharedRule } from './pages/page-rules';
 import { subjectOf } from './pages/page-views';
@@ -99,10 +100,11 @@ export default class GlasspanePlugin extends Plugin {
 		this.pages = this.addChild(
 			new PageGlassLayer(this.app, () => ({ rules: this.data.pages, tone: this.engine.pageTone() })),
 		);
-		this.register(this.engine.onRepaint(() => this.pages.sync()));
+		this.register(this.engine.onRepaint(() => this.pages.sync(true)));
 		const plate = new CaretPlate();
 		this.register(() => plate.release());
 		this.registerEditorExtension(plate.extension);
+		this.registerEditorExtension(this.pages.cursorRoom.extension);
 		this.registerEvent(this.app.workspace.on('file-menu', (menu, file, _source, leaf) => addPageGlassItems(this, menu, file, leaf)));
 		this.registerEvent(
 			this.app.vault.on('rename', (file, oldPath) => this.replacePages(followRename(this.data.pages, oldPath, file.path))),
@@ -116,10 +118,6 @@ export default class GlasspanePlugin extends Plugin {
 		this.settingTab = new GlasspaneSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
 		this.addCommands();
-		// Left open, a dialog would go on writing the settings of a plugin that is no longer there.
-		this.register(() => {
-			for (const dialog of [...this.dialogs]) dialog.close();
-		});
 		// Only now can settings that come later be taken over: there is an engine for them.
 		this.isReading = false;
 		if (this.file.isHeld) void this.awaitSettings();
@@ -134,6 +132,11 @@ export default class GlasspanePlugin extends Plugin {
 				if (this.saveTimer !== null) tasks.addPromise(this.flush());
 			}),
 		);
+		// Left open, a dialog would go on writing the settings of a plugin that is no longer there. Registered last, so that
+		// they are the first to go, and the one that was opened last before the others.
+		this.register(() => {
+			for (const dialog of [...this.dialogs].reverse()) dialog.close();
+		});
 
 		this.app.workspace.onLayoutReady(() => {
 			if (this.paused) this.explainPause();
@@ -148,6 +151,11 @@ export default class GlasspanePlugin extends Plugin {
 		this.trial.revert();
 		this.saveNotice?.hide();
 		void this.flush();
+		// The look is gone by now, and with it what it had hidden or moved. Views that paint themselves have to hear of that
+		// once more, or a canvas would take the pointer for somewhere else. In braces: the app stops at the first answer.
+		this.app.workspace.iterateAllLeaves(({ view }) => {
+			if (!(view instanceof MarkdownView)) tellOfSize(view);
+		});
 	}
 
 	override async onExternalSettingsChange(): Promise<void> {
@@ -209,7 +217,7 @@ export default class GlasspanePlugin extends Plugin {
 		this.forgetFailures();
 		// Whoever is just giving a page its glass goes on with that.
 		for (const made of open) {
-			if (this.pageRule(made.kind, made.path)) continue;
+			if (this.pageRule(made.kind, made.path) || this.data.pages.length >= MAX_PAGE_RULES) continue;
 			const glass = (saysNothingNew(pages, made) && sharedRule(this.data.pages, made)?.glass) || made.glass;
 			const rule = { ...made, glass };
 			this.data = { ...this.data, pages: [...this.data.pages, rule] };

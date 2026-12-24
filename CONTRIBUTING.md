@@ -20,6 +20,8 @@ npm run dev
 
 Run `npm run build`, `npm run lint` and `npm test` before you open a pull request. The same checks run on Windows, macOS and Linux.
 
+The tests work without a browser. They hold the arithmetic of the glass and the words of the stylesheet, but none of them looks at a picture: the drawing itself (`src/pages/bake.ts`) runs only in the app. After a change to it, compare the same page before and after in Obsidian, pixel for pixel where nothing should have changed.
+
 ## Testing in Obsidian
 
 Do not test in the vault you work in. This plugin changes the whole interface, and an unfinished change can leave it hard to use.
@@ -34,18 +36,31 @@ If the interface becomes unusable, the recovery section of the [README](README.m
 
 For a change to the look, check a light and a dark theme, page glass in reading and editing mode, both window glass modes if your system has them, a split, a pop-out window and the settings window. Then turn the plugin off: nothing of it may stay behind. Say in the pull request which systems you tested on and what you could not test.
 
+A picture that looks right says nothing about the mouse. Whatever touches an element of the app, also a rule that only adds a shadow, can change which element lies on top and takes the mouse. So use every view that the change reaches the way it is used, with the plugin on:
+
+- A graph: drag its background and one of its dots, zoom with the wheel, click a dot. The local graph too.
+- A canvas: drag a card, pull at its edge, write in it, move and zoom the whole canvas.
+- A base, a PDF, a drawing of Excalidraw: click, select, scroll and draw in them.
+- A note: click into the text, select by dragging, tick a checkbox, follow a link, fold a heading, drag the scrollbar.
+- The frame around them: drag the edge of a sidebar and the edge between two notes, drag a tab behind another and to the edge of a pane, where the app shows what a split would look like, open a menu.
+- The edges: turn the wheel with the pointer at the very edge of a tab, write on until the note has to scroll, push the pointer into the corner of the screen and press.
+- A change that asks whether to keep it, made from the settings window: the question has to be there after that window is closed, too.
+- The cards layout, if the change is near it: take the edge of the right sidebar, and look at it once in a language that is written from right to left.
+
+Once a graph on glass could not be moved at all, because a filter on the frame that it is painted in had lifted that frame over the canvas with which the app takes the mouse. Every check until then had compared pictures.
+
 ## Rules that shape the code
 
 The Obsidian community directory reviews every plugin, and some of these rules come from there. [docs/architecture.md](docs/architecture.md) gives the reasons.
 
-- All CSS lives in `styles.css`. Code only toggles classes and sets `--gp-*` properties. It creates no `<style>` or `<link>` elements and sets no fixed inline styles.
+- All CSS lives in `styles.css`. Code only toggles classes and sets `--gp-*` properties. The one exception is in `src/pages/drawn-views.ts`: the body has the colours of a page for the moment in which a graph looks them up, and the card of a canvas is given those of the page it lies on. It creates no `<style>` or `<link>` elements and sets no fixed inline styles.
 - Rules about the app start with `body.glasspane` and a feature class. Only elements that belong to the plugin, such as `.gp-page-backdrop` and `.gp-safe`, do without. There is no `!important`.
 - No `innerHTML`, `outerHTML`, `insertAdjacentHTML` or `eval`.
 - No network access and no telemetry.
-- Only `src/native/window-material.ts` touches Electron, and only `src/pages/drawn-views.ts` the colours of the app's graph (`testCSS`). Do not use other undocumented APIs.
+- Only `src/native/window-material.ts` touches Electron, only `src/pages/drawn-views.ts` the colours of the app's graph (`testCSS`), and only `src/pages/page-glass.ts` the editor that a note keeps (`editor.cm`, which the typings leave out and the documentation for developers shows). Each of them does without when the thing is gone. Do not use other undocumented APIs.
 - Everything that comes from a file, an import or sync passes through `src/settings/sanitize.ts`.
 - `src/style/compile.ts` stays a pure function without access to the page, so that it can be tested.
-- Text for users goes through `src/i18n`, in every language. The type check reports missing keys, and the tests look for lost placeholders and for texts that call a page by another name than its title. For a new language, copy `en.ts` to a file named after the code that Obsidian has for it, translate the texts and add it to `LANGUAGES` in `index.ts`.
+- Text for users goes through `src/i18n`, in every language. Each language but English is a function that puts its texts together, so that only the one in use is built. The type check reports missing keys, and the tests look for lost placeholders and for texts that call a page by another name than its title. For a new language, copy the file of another one, `de.ts` for example, to a file named after the code that Obsidian has for it, translate the texts and add it to `MAKERS` in `index.ts`.
 - A change that could lock someone out of the interface has to count as risky in `src/safety/risk.ts`.
 - No new dependencies without a good reason, and no comments that switch off a lint rule.
 

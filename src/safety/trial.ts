@@ -26,8 +26,23 @@ export class LookTrial {
 		this.dismiss();
 		this.before = origin;
 		let left = TRIAL_SECONDS;
-		const text = (): string => t('trial.message', { seconds: left });
-		const message = createSpan({ text: text() });
+		let message = this.ask(left);
+		this.timer = window.setInterval(() => {
+			left -= 1;
+			if (left <= 0) this.revert();
+			else if (this.isOutOfSight()) message = this.ask(left);
+			else message.setText(t('trial.message', { seconds: left }));
+		}, 1000);
+	}
+
+	/**
+	 * Puts the question into the window that is in use, and returns the text that counts down.
+	 * The app shows a notice in the window that was in use when it was made. Its settings are a window of their own, so
+	 * that is where the question first appears, while what it asks about is in the main window.
+	 */
+	private ask(left: number): HTMLElement {
+		this.notice?.hide();
+		const message = createSpan({ text: t('trial.message', { seconds: left }) });
 		const content = createFragment((fragment) => {
 			fragment.append(message);
 			const actions = fragment.createDiv({ cls: 'gp-notice-actions' });
@@ -36,11 +51,16 @@ export class LookTrial {
 		});
 		this.notice = new Notice(content, 0);
 		this.notice.containerEl.addClass('gp-safe');
-		this.timer = window.setInterval(() => {
-			left -= 1;
-			if (left <= 0) this.revert();
-			else message.setText(text());
-		}, 1000);
+		return message;
+	}
+
+	/**
+	 * The app closes a notice that is clicked anywhere, and one in a window that is closed goes with the window. In a
+	 * window that the user has left it cannot be answered either. None of that is an answer, so the question comes back.
+	 */
+	private isOutOfSight(): boolean {
+		const shown = this.notice?.containerEl;
+		return !shown?.isConnected || shown.ownerDocument !== activeDocument;
 	}
 
 	keep(): void {
