@@ -291,13 +291,13 @@ export class GlassPicture {
 	}
 
 	/** What a pane has in common with the others. */
-	protected leadFor(_pane: GlassPane): Lead | null {
+	protected leadFor(_pane: GlassPane, _look: PaneLook): Lead | null {
 		return null;
 	}
 
 	private keyOf({ pane, layout: { area, panels }, beside }: Laid, look: PaneLook): string {
 		const under = pane.under?.last?.dress;
-		return JSON.stringify([look, area, panels, beside, under ? [under.needs.text, under.page.color, under.page.natural, under.page.strength] : this.leadFor(pane)]);
+		return JSON.stringify([look, area, panels, beside, under ? [under.needs.text, under.page.color, under.page.natural, under.page.strength] : this.leadFor(pane, look)]);
 	}
 
 	private isStale(laid: Laid, look: PaneLook, density: number): boolean {
@@ -317,11 +317,12 @@ export class GlassPicture {
 			density,
 			panels: own(layout.panels),
 			beside: own(beside),
-			lead: this.leadFor(pane),
+			lead: this.leadFor(pane, look),
 			isLoose: pane.floats,
 			under: pane.under?.last?.dress ?? null,
 			rough: draft,
 			...(draft ? recalled(pane.known, subject, chosen) : {}),
+			wasFitted: recalled(pane.known, subject, chosen).sides?.fitted ?? null,
 			dress: draft && pane.settled?.look === look ? pane.settled.dress : null,
 			seen: pane.viewsOf(JSON.stringify([picture, whole.width, whole.height, piece, look.glass.blur, look.tone.background])),
 			finish: finishOf(look),
@@ -340,7 +341,7 @@ export class GlassPicture {
 
 	/** Capsules in one row should not have two inks. Where one of them cannot have the colour that the user has chosen, none of them has it. */
 	private agree(): void {
-		const isPlain = this.panes.some(({ isWorn, last }) => isWorn && last !== null && last.capsules.length > 0 && last.plain === null);
+		const isPlain = this.panes.some(({ isWorn, last, canvas }) => isWorn && !canvas.classList.contains(AWAY_CLASS) && last !== null && last.capsules.length > 0 && last.plain === null);
 		for (const pane of this.panes) pane.goPlain(isPlain);
 	}
 }
@@ -363,7 +364,7 @@ export function shownArea(area: Box, density: number): Box {
  */
 export function near(panel: GlassPanel, area: Box, shadow: Box | null): GlassPanel | null {
 	if (!shadow || shadow.x >= area.x + area.width || shadow.x + shadow.width <= area.x || shadow.y >= area.y + area.height || shadow.y + shadow.height <= area.y) return null;
-	const room = shadow.width - panel.width + Math.max(panel.radius, panel.height);
+	const room = shadow.width - panel.width + panel.radius * 2;
 	const [left, right] = [Math.max(panel.x, area.x - room), Math.min(panel.x + panel.width, area.x + area.width + room)];
 	return { ...panel, x: left, width: right - left };
 }

@@ -77,6 +77,8 @@ export interface BakeJob {
 	mood?: Mood | null;
 	/** The same for the colours of the user's own. Close to the limit, the outline around them would go back and forth between dark and pale while a slider moves. */
 	sides?: OwnSides | null;
+	/** Which of those colours the last finished drawing had to change. Another one does so again for less, or a sidebar that opens could change the shade of all text. */
+	wasFitted?: OwnSides['fitted'] | null;
 	/** Panels on the rest of the same wallpaper, of which only the shadow can reach into this part of it. */
 	beside?: readonly GlassPanel[];
 	/** For a part of a window. */
@@ -228,6 +230,8 @@ const OWN_PART = 0.75;
 const USUAL_RATIO = 4.5;
 /** How far in lightness, from 0 to 1, a colour of the user's own has to be from the shadow of the glass to stay as it is, and how far it goes when it has to change. Just far enough would look dull, and need a heavy shadow. */
 const OWN_DISTANCE = { least: 0.36, goal: 0.47 } as const;
+/** How much a shadow at its strongest may differ from the picture, as in `HARDLY_SEEN`, so that such a colour can count on it: one that has been left as it is, and one that had to change the last time. */
+const OWN_HIDDEN = { first: 0.07, again: 0.055 } as const;
 /** With this much contrast it keeps the shadow that goes with the glass, also where the other one would give it more. A little more than large text needs, because some of the picture shows through the strongest shadow. */
 const OWN_SIDE = 3.3;
 /** On glass without a shadow of the text the veil alone carries the text, and a tint may take this much more of it than the picture's own colour needs. With any less, hardly a hint of the tint would be left. */
@@ -585,8 +589,11 @@ export function veilFor(behind: Behind, needs: VeilNeeds): PageVeil {
 	// Behind a night sky the shadow is as good as invisible, so there text can just as well read on the moon too.
 	// The way from one to the other is a gradual one, or the shadow would jump while a slider moves.
 	const seen = smoothstep(...HARDLY_SEEN, prominence(behind, strict, needs));
-	if (seen === 0) return strict;
-	return seen === 1 ? sparing : again({ spared: needs.spared, eased: 1 - (1 - EASED) * seen });
+	const page = seen === 0 ? strict : seen === 1 ? sparing : again({ spared: needs.spared, eased: 1 - (1 - EASED) * seen });
+	// Links in a colour of the user's own can need more of it than the text, and then theirs may show where that of the text does not.
+	const { ownAccent } = needs;
+	if (!ownAccent || remoteness(behind, strict, ownAccent.shade) * haloCover(needs.halo.text, strict.linkHalo) < HARDLY_SEEN[1]) return page;
+	return { ...page, large: sparing.large, linkHalo: sparing.linkHalo, legible: { ...page.legible, accent: sparing.legible.accent } };
 }
 
 /** How much the shadow of the text differs from what lies around it, on the whole of the page. */
@@ -649,7 +656,7 @@ function settle(behind: Behind, needs: VeilNeeds, color: Rgb, natural: Rgb): Pag
 		return { ...veil, color, halo: usual, large: usual, plate: 0, natural, heading: accent, link: accent, accentShade, linkHalo: usual, legible };
 	}
 	// Whatever was asked for, a theme cannot have more than it has on this colour.
-	const most = glass ? ownTarget(contrast(needs.text, natural)) : contrast(needs.text, natural);
+	const most = glass ? ownTarget(contrast(needs.text, natural), needs.ratio) : contrast(needs.text, natural);
 	const [reading, marks] = [Math.min(needs.ratio, most) - 1e-9, Math.min(needs.marks, most) - 1e-9];
 	const text = contrastAgainst(needs.text);
 	const least = glass?.strength ?? needs.veil;
@@ -693,7 +700,7 @@ function settle(behind: Behind, needs: VeilNeeds, color: Rgb, natural: Rgb): Pag
 		const { color: accent, shade } = ownAccent;
 		const against = contrastAgainst(accent);
 		const shadowFor = (layers: LayerCover | undefined, goal: number): number => {
-			const wants = Math.min(goal, ownTarget(contrast(accent, shade))) - 1e-9;
+			const wants = Math.min(goal, ownTarget(contrast(accent, shade), goal)) - 1e-9;
 			let step = shadowed ? SOFTEST_HALO : 0;
 			while (shadowed && step < STRONGEST_HALO && !carried(against, strength, haloCover(layers, step / HALO_STEPS), wants, relief, shade)) step += 1;
 			return step / HALO_STEPS;
@@ -716,8 +723,9 @@ function settle(behind: Behind, needs: VeilNeeds, color: Rgb, natural: Rgb): Pag
 	return { color, strength, halo, large: Math.min(halo, large / HALO_STEPS), plate: plate / HALO_STEPS, relief, natural, heading, link, accentShade, linkHalo: halo, legible };
 }
 
-/** What a colour of the user's own has to reach, when it can have `most` at best. Large text needs 3, so it asks for that wherever it can have it. */
-function ownTarget(most: number): number {
+/** What a colour of the user's own has to reach, when it can have `most` at best and the guard asks for `asked`. Large text needs 3, so it asks for that wherever it can have it. The strict guard gets what it asks for, if that is possible. */
+function ownTarget(most: number, asked: number): number {
+	if (asked > USUAL_RATIO && most >= asked) return asked;
 	return Math.max(Math.min(LARGE_RATIO, most), 1 + (most - 1) * OWN_PART);
 }
 
@@ -809,7 +817,7 @@ export function capsuleInOwn(behind: Behind, usual: CapsuleVeil, needs: VeilNeed
 	const shade = needs.paper ?? usual.natural;
 	const carries = (halo: number, target: number): boolean =>
 		everywhere((picture) => reads(behindText(picture, usual.color, usual.strength, { lift: 0, dim: 0, cover: haloCover(needs.halo?.text, halo), shade })), target - 1e-9);
-	const reading = Math.min(needs.ratio || LARGE_RATIO, ownTarget(reads(shade)));
+	const reading = Math.min(needs.ratio || LARGE_RATIO, ownTarget(reads(shade), needs.ratio));
 	const strongest = needs.halo ? HALO_STEPS : 0;
 	let step = 0;
 	// A pale shadow on deep glass, or the other way round, can also do harm. So this is not only a search for enough of it.
@@ -876,7 +884,13 @@ function usualDress(behind: Behind, finish: GlassFinish, mood: Mood | null): Pag
  * colours the `known` sides as long as the glass has not turned, whatever that costs them
  * for a moment.
  */
-export function dressPage(behind: Behind, finish: GlassFinish, mood: Mood | null, known: OwnSides | null = null): PageDress & { usual: PageDress; deep: boolean; sides: OwnSides | null } {
+export function dressPage(
+	behind: Behind,
+	finish: GlassFinish,
+	mood: Mood | null,
+	known: OwnSides | null = null,
+	{ lead = null, wasFitted = null }: Pick<BakeJob, 'lead' | 'wasFitted'> = {},
+): PageDress & { usual: PageDress; deep: boolean; sides: OwnSides | null } {
 	const usual = usualDress(behind, finish, finish.adapt ? mood : null);
 	const own = finish.own ?? { text: null, accent: null, exact: false };
 	const { dark } = usual.needs;
@@ -885,7 +899,9 @@ export function dressPage(behind: Behind, finish: GlassFinish, mood: Mood | null
 	const reading = finish.ratio || LARGE_RATIO;
 	const asked = (part: keyof Legible, least: number): Rgb | null => {
 		const color = own[part];
-		return color && !own.exact ? fitting(behind, usual, color, least, kept?.fitted[part]) : color;
+		if (!color || own.exact) return color;
+		// Around a page it has the shade that it has there.
+		return lead?.own && lead.dark === dark ? lead.own[part] : fitting(behind, usual, color, least, kept?.fitted[part], wasFitted?.[part]);
 	};
 	const [text, accent] = [asked('text', reading), asked('accent', Math.max(LARGE_RATIO, reading * LINK_SHARE))];
 	const fitted = { text: text !== own.text, accent: accent !== own.accent };
@@ -940,7 +956,7 @@ export function dressPage(behind: Behind, finish: GlassFinish, mood: Mood | null
  * the text of the page is. Where it is `known` which of the two it was, it stays that while
  * something is dragged.
  */
-function fitting(behind: Behind, { needs, page }: PageDress, asked: Rgb, least: number, known?: boolean): Rgb {
+function fitting(behind: Behind, { needs, page }: PageDress, asked: Rgb, least: number, known?: boolean, wasFitted = false): Rgb {
 	const { lift, dim, halo, ratio, dark } = needs;
 	const { l, c, h } = rgbToOklch(asked);
 	const [end, shade] = [rgbToOklch(needs.text).l, rgbToOklch(page.natural).l];
@@ -949,7 +965,7 @@ function fitting(behind: Behind, { needs, page }: PageDress, asked: Rgb, least: 
 	const isStrict = ratio > USUAL_RATIO;
 	// Around a night sky nobody sees the shadow however strong it is, so there it can help as much as it likes. Elsewhere
 	// it would look like a sticker, and the first eight layers have to do. Without a guard there are no others.
-	const isHidden = ratio > 0 && remoteness(behind, page, page.natural) * haloCover(halo?.text, strongest) < HARDLY_SEEN[1];
+	const isHidden = ratio > 0 && halo !== null && remoteness(behind, page, page.natural) * haloCover(halo.text, strongest) < (wasFitted ? OWN_HIDDEN.again : OWN_HIDDEN.first);
 	const target = isHidden && !isStrict ? Math.min(least, LARGE_RATIO) : least;
 	const everywhere = asker(behind, needs.spared, needs.eased);
 	const readsWith = (ink: Rgb, strength: number, wanted: number): boolean => {
@@ -959,7 +975,9 @@ function fitting(behind: Behind, { needs, page }: PageDress, asked: Rgb, least: 
 	};
 	const reads = (ink: Rgb, distance: number): boolean =>
 		Math.abs(rgbToOklch(ink).l - shade) >= distance && contrast(ink, page.natural) >= least && readsWith(ink, isHidden || isStrict ? strongest : 1, target);
-	if (known === undefined && (reads(asked, OWN_DISTANCE.least) || readsWith(asked, 0, least))) return asked;
+	// Without a guard the shadow is there in full, whether a colour needs it or not.
+	const goesWithout = (ratio > 0 || !halo) && readsWith(asked, 0, least);
+	if (known === undefined && (goesWithout || reads(asked, OWN_DISTANCE.least))) return asked;
 	// A pastel has as much colour as there can be at its lightness. With no more than that it would be a grey once it is dark.
 	const lively = dark ? c : Math.max(c, accentChroma(c));
 	return closestOn((share) => oklchToRgb({ l: l + (end - l) * share, c: c + (lively - c) * share, h }), (ink) => reads(ink, OWN_DISTANCE.goal));
@@ -1139,7 +1157,7 @@ function dressFor(job: BakeJob, light: ImageData, through: ImageData): Dress {
 	const { adapt, tint, veil } = job.finish;
 	const own = adapt || job.finish.own?.text ? (job.mood ?? moodOf(light, boxesOf(main.map((panel) => withMargin(panel, height / density)), density), tint && { tint, strength: veil })) : null;
 	const mood = own && lead ? moodWithin(own, lead) : own;
-	const { finish, needs, page, usual, deep, sides } = dressPage(behind(main), { ...job.finish, dark: (adapt ? lead?.dark : null) ?? job.finish.dark }, mood, job.sides);
+	const { finish, needs, page, usual, deep, sides } = dressPage(behind(main), { ...job.finish, dark: (adapt ? lead?.dark : null) ?? job.finish.dark }, mood, job.sides, job);
 	return { finish, needs, page, usual, deep, mood: own, sides, ...inksOn({ needs, usual }) };
 }
 

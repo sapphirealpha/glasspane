@@ -127,6 +127,9 @@ export function capsuleOn(box: Box, glass: PageGlass): GlassPanel {
 	return { ...box, radius: Math.min(box.width, box.height) / 2, bezel: bezel * 0.5, thickness: thickness * 0.5, zoom: 1 + (zoom - 1) * 0.5, capsule: true };
 }
 
+/** Who has dressed an element last. The app moves buttons and notes from one part of the window to another. */
+const dressers = new WeakMap<HTMLElement, GlassPane>();
+
 /** One part of the window with glass behind it: a canvas, and a few classes and colours for what lies on the glass. What is drawn there, and when, is up to a `GlassPicture`. */
 export abstract class GlassPane {
 	abstract readonly canvas: HTMLCanvasElement;
@@ -262,8 +265,9 @@ export abstract class GlassPane {
 		for (const element of this.dressed) {
 			if (standing.has(element)) continue;
 			this.dressed.delete(element);
-			// The app moves a button to another bar when a sidebar closes, and there it has got the ink of that by now.
-			if (element.isConnected && !this.host.contains(element)) continue;
+			// A button that has gone to another bar, because a sidebar has closed, has got the ink of that by now.
+			if (dressers.get(element) !== this) continue;
+			dressers.delete(element);
 			element.classList.remove(CAPSULE_CLASS, TURNED_CLASS);
 			for (const name of CAPSULE_VARS) element.style.removeProperty(name);
 		}
@@ -276,6 +280,7 @@ export abstract class GlassPane {
 				// What stands on a capsule has a shadow of its own strength, in the colour of its own glass.
 				element.setCssProps({ '--gp-page-halo': translucent(ink.color, ink.halo), '--gp-page-turn': rgbToHex(ink.ink) });
 				this.dressed.add(element);
+				dressers.set(element, this);
 			}
 		});
 	}

@@ -43,6 +43,8 @@ export class WindowPicture extends GlassPicture {
 	/** Whether the glass of the page was deep when there was last one. */
 	private isDeep: boolean | null = null;
 	private readonly parts = new Map<HTMLElement, FramePane>();
+	/** A note keeps the glass of its own until this wallpaper is there. */
+	private isAwaited = false;
 
 	private readonly groups = new Map<HTMLElement, GroupPane>();
 	/** Sees a new tab, or another view in a tab, before it is painted. The events of the app come a few frames later, and the ground of the theme would flash up. */
@@ -69,14 +71,15 @@ export class WindowPicture extends GlassPicture {
 		return this.frame.classList.contains(WINDOW_CLASS);
 	}
 
-	/** The first of the notes is the one whose colours the window has. */
-	fill(look: PaneLook, notes: readonly HTMLElement[]): void {
+	/** The first of the notes is the one whose colours the window has. `canWait` says that some of them have glass of their own so far. */
+	fill(look: PaneLook, notes: readonly HTMLElement[], canWait = false): void {
 		const groups = this.groupsOf(notes);
 		const parts = this.partsNow();
 		this.show(look, [...groups.flatMap((group) => [group, group.header]), ...parts]);
 		this.growth.disconnect();
 		for (const { host } of groups) for (const element of [host, ...Array.from(host.children)]) this.growth.observe(element, { childList: true });
-		if (this.isOn) this.takeOver();
+		this.isAwaited = this.isOn && canWait && this.wallKey !== this.keyFor(look);
+		if (this.isOn && !this.isAwaited) this.takeOver();
 	}
 
 	/** Lets go of all notes but these, and of what has left a sidebar. Someone else can give them glass then. */
@@ -187,10 +190,13 @@ export class WindowPicture extends GlassPicture {
 		if (this.wallKey !== '' && this.wallKey === this.keyFor(look)) this.turnOn();
 	}
 
-	protected override leadFor(pane: GlassPane): Lead | null {
+	protected override leadFor(pane: GlassPane, { glass }: PaneLook): Lead | null {
 		const page = this.panes.find(({ leads }) => leads);
 		this.isDeep = page?.last?.deep ?? this.isDeep;
-		return this.mood && { mood: this.mood, dark: pane.leads ? null : this.isDeep };
+		if (!this.mood || pane.leads) return this.mood && { mood: this.mood, dark: null, own: null };
+		// Without a colour of the user's own there is nothing that could come out in two shades.
+		const hasOwn = glass.textColor !== null || glass.accentColor !== null;
+		return { mood: this.mood, dark: this.isDeep, own: hasOwn && page?.last ? { text: page.last.text, accent: page.last.link } : null };
 	}
 
 	protected override surround({ glass }: PaneLook, all: readonly Laid[]): void {
@@ -204,7 +210,9 @@ export class WindowPicture extends GlassPicture {
 	}
 
 	protected override begin(look: PaneLook, { sheet: whole, isStandIn }: Wallpaper, density: number): boolean {
-		const isFirst = this.turnOn();
+		const isFirst = this.turnOn() || this.isAwaited;
+		if (this.isAwaited) this.takeOver();
+		this.isAwaited = false;
 		const key = isStandIn ? '' : this.keyFor(look);
 		// The sharp one stays while something else is dragged.
 		if (whole === this.wall || (key !== '' && key === this.wallKey && this.wallDensity >= density)) return isFirst;
@@ -214,7 +222,8 @@ export class WindowPicture extends GlassPicture {
 		const paint = this.wall.getContext('2d', { willReadFrequently: true });
 		paint?.drawImage(whole, 0, 0);
 		const { width, height } = this.wall;
-		this.mood = paint && moodOf(paint.getImageData(0, 0, width, height), [{ x: 0, y: 0, width, height }]);
+		// Not again when it only gets sharper. The last digits would differ, and all panes would have to be drawn at once for that.
+		if (key === '' || key !== this.wallKey || !this.mood) this.mood = paint && moodOf(paint.getImageData(0, 0, width, height), [{ x: 0, y: 0, width, height }]);
 		this.wallKey = key;
 		this.wallDensity = density;
 		this.lesser = null;

@@ -9,6 +9,8 @@ export class NotePane extends PagePane {
 	readonly header: HeaderPane;
 	private readonly doc: Document;
 	private readonly backdrop: HTMLElement;
+	/** It has taken everything off the note, and somebody else may have dressed that since. */
+	private isAway = false;
 
 	constructor(host: HTMLElement) {
 		super(host);
@@ -45,6 +47,7 @@ export class NotePane extends PagePane {
 
 	/** Takes the glass off the note, but keeps the drawing for the way back. */
 	rest(): void {
+		if (this.isAway) return;
 		for (const pane of [this, this.header]) {
 			pane.keepPixels();
 			pane.undress();
@@ -52,11 +55,17 @@ export class NotePane extends PagePane {
 		this.backdrop.remove();
 		this.host.classList.remove(PAGE_CLASS, ...Object.values(OPTION_CLASSES));
 		for (const name of LAYOUT_VARS) this.host.style.removeProperty(name);
+		this.isAway = true;
+	}
+
+	protected override bleach(): void {
+		if (!this.isAway) super.bleach();
 	}
 
 	/** False if the note has gone to another window meanwhile. */
 	resume(): boolean {
 		if (this.host.ownerDocument !== this.doc) return false;
+		this.isAway = false;
 		this.host.append(this.backdrop);
 		this.host.classList.add(PAGE_CLASS);
 		return true;

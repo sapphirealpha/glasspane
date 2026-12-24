@@ -1,10 +1,10 @@
 import { FileView, MarkdownView, type View } from 'obsidian';
 
 /**
- * Views of the app besides notes that can lie on glass. styles.css says for each what on it needs a ground, a shadow or
- * another colour. Views of other plugins are not among them, because nobody knows what they show.
+ * Views besides notes that can lie on glass. styles.css says for each what on it needs a ground, a shadow or another
+ * colour. All but the last are the app's own. Other plugins have views too, but nobody knows what those show.
  */
-const WITH_FILE = new Set(['bases', 'canvas', 'pdf', 'image', 'audio', 'video']);
+const WITH_FILE = new Set(['bases', 'canvas', 'pdf', 'image', 'audio', 'video', 'excalidraw']);
 const WITHOUT_FILE = new Set(['empty', 'graph', 'localgraph']);
 /** Files that can have glass of their own, by the ending of their name. The others go with their folder and with all notes. */
 const PAGES = new Set(['md', 'base', 'canvas']);

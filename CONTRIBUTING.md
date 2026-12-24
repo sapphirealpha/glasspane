@@ -42,7 +42,7 @@ The Obsidian community directory reviews every plugin, and some of these rules c
 - Rules about the app start with `body.glasspane` and a feature class. Only elements that belong to the plugin, such as `.gp-page-backdrop` and `.gp-safe`, do without. There is no `!important`.
 - No `innerHTML`, `outerHTML`, `insertAdjacentHTML` or `eval`.
 - No network access and no telemetry.
-- Only `src/native/window-material.ts` touches Electron. Do not use other undocumented APIs.
+- Only `src/native/window-material.ts` touches Electron, and only `src/pages/drawn-views.ts` the colours of the app's graph (`testCSS`). Do not use other undocumented APIs.
 - Everything that comes from a file, an import or sync passes through `src/settings/sanitize.ts`.
 - `src/style/compile.ts` stays a pure function without access to the page, so that it can be tested.
 - Text for users goes through `src/i18n`, in every language. The type check reports missing keys, and the tests look for lost placeholders and for texts that call a page by another name than its title. For a new language, copy `en.ts` to a file named after the code that Obsidian has for it, translate the texts and add it to `LANGUAGES` in `index.ts`.

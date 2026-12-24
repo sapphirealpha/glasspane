@@ -32,6 +32,10 @@ const RESTING_MS = 60_000;
 /** Of so many notes at most. Each of them keeps a canvas. */
 const MAX_RESTING = 3;
 
+function isSame(one: PageGlass | undefined, other: PageGlass | undefined): boolean {
+	return JSON.stringify(one) === JSON.stringify(other);
+}
+
 /** Puts glass behind every open note that has a rule, in every window, and takes it away again. */
 export class PageGlassLayer extends Component {
 	private readonly panes = new Map<HTMLElement, NotePane>();
@@ -53,7 +57,7 @@ export class PageGlassLayer extends Component {
 	private readonly results = new Map<HTMLElement, BakeResult>();
 	private readonly listeners = new Set<() => void>();
 	private drawnViews: DrawnViews | null = null;
-	private viewTimer: number | null = null;
+	private viewFrame: number | null = null;
 	private active = false;
 
 	constructor(
@@ -90,7 +94,7 @@ export class PageGlassLayer extends Component {
 	override onunload(): void {
 		this.active = false;
 		this.clear();
-		if (this.viewTimer !== null) window.clearTimeout(this.viewTimer);
+		if (this.viewFrame !== null) window.cancelAnimationFrame(this.viewFrame);
 		this.drawnViews?.remove();
 		this.pictures.clear();
 	}
@@ -112,10 +116,12 @@ export class PageGlassLayer extends Component {
 	private rest(host: HTMLElement, pane: NotePane): void {
 		pane.rest();
 		this.resting.set(host, pane);
-		for (const oldest of this.resting.keys()) {
-			if (this.resting.size <= MAX_RESTING) break;
-			this.resting.get(oldest)?.remove();
-			this.resting.delete(oldest);
+		// What was in a tab that has been closed since never comes back. Of the others the oldest go first.
+		const closed = [...this.resting.keys()].filter((other) => !other.isConnected);
+		const open = [...this.resting.keys()].filter((other) => other.isConnected);
+		for (const other of [...closed, ...open.slice(0, -MAX_RESTING)]) {
+			this.resting.get(other)?.remove();
+			this.resting.delete(other);
 		}
 		this.letGoSoon();
 	}
@@ -153,12 +159,15 @@ export class PageGlassLayer extends Component {
 		this.tuneViews();
 	}
 
-	/** Brings the views that paint themselves up to date, once for everything that happens at the same time. */
+	/** Brings the views that paint themselves up to date, once for everything that happens at the same time, and before any of it is painted. */
 	private tuneViews(): void {
-		this.viewTimer ??= window.setTimeout(() => {
-			this.viewTimer = null;
+		this.viewFrame ??= window.requestAnimationFrame(() => {
+			this.viewFrame = null;
 			const views: View[] = [];
-			this.app.workspace.iterateAllLeaves(({ view }) => views.push(view));
+			this.app.workspace.iterateAllLeaves(({ view }) => {
+				// In braces: the app stops at the first answer that is not empty.
+				views.push(view);
+			});
 			(this.drawnViews ??= new DrawnViews(this.app.workspace.containerEl.ownerDocument.body)).update(views);
 		});
 	}
@@ -172,11 +181,14 @@ export class PageGlassLayer extends Component {
 		const wanted = this.openPages(rules);
 		this.leader = this.leaderAmong(wanted);
 		const forAll = ruleForAll(rules);
-		// Glass for every note stays when something else is in front, such as a drawing, or a page with a wallpaper to itself.
-		const leading = (this.leader && wanted.get(this.leader)) ?? (forAll?.glass.sidebars ? forAll : null);
+		// The glass of all notes stays around something that has none, such as the board of another plugin. A page with settings
+		// of its own says by itself whether the sidebars have glass while it is there.
+		const isTold = Array.from(wanted).some(([host, rule]) => rule !== forAll && this.isBesideSidebars(host) && host.isShown());
+		const leading = (this.leader && wanted.get(this.leader)) ?? (forAll?.glass.sidebars && !isTold ? forAll : null);
 		// While a wallpaper fills the window, the sidebars are part of that, and so are the notes in them.
 		if (leading) for (const host of wanted.keys()) if (this.isInSidebar(host)) wanted.delete(host);
-		const inWindow = new Set(Array.from(wanted).flatMap(([host, { id }]) => (id === leading?.id && this.isBesideSidebars(host) ? [host] : [])));
+		// By the glass and not by the rule: a page whose dialog is open has a copy of what it shares with the others.
+		const inWindow = new Set(Array.from(wanted).flatMap(([host, { glass }]) => (leading && isSame(glass, leading.glass) && this.isBesideSidebars(host) ? [host] : [])));
 		// One that will fill the window has nothing to draw while it is in the background.
 		for (const [host, { glass }] of wanted) if (glass.sidebars && !inWindow.has(host) && this.isBesideSidebars(host) && !host.isShown()) wanted.delete(host);
 		for (const [host, pane] of this.panes) {
@@ -185,7 +197,8 @@ export class PageGlassLayer extends Component {
 			this.own.delete(host);
 			this.panes.delete(host);
 			this.results.delete(host);
-			if (pane.isUsable && pane.last) this.rest(host, pane);
+			// What was in a tab that is closed never comes back.
+			if (pane.isUsable && pane.last && host.isConnected) this.rest(host, pane);
 			else pane.remove();
 		}
 		this.windowRule = leading?.id ?? null;
@@ -209,26 +222,26 @@ export class PageGlassLayer extends Component {
 		const { containerEl } = this.app.workspace;
 		this.window ??= this.restingWindow ?? new WindowPicture(this.windowFrame, containerEl, this.pictures, this.drawn, () => this.giveUp(this.inWindow), () => this.sync());
 		this.restingWindow = null;
-		this.window.fill(this.lookOf(leading.glass, tone), this.inWindow);
+		this.window.fill(this.lookOf(leading.glass, tone), this.inWindow, this.inWindow.some((host) => this.panes.has(host)));
 	}
 
 	/** Notes that lie on the glass of the window need none of their own any longer. They keep it until that is there. */
 	private giveUp(hosts: readonly HTMLElement[]): void {
 		for (const host of hosts) {
+			const pane = this.panes.get(host);
 			this.own.get(host)?.pause();
 			this.own.delete(host);
-			this.panes.get(host)?.remove();
 			this.panes.delete(host);
 			this.results.delete(host);
-			this.resting.get(host)?.remove();
-			this.resting.delete(host);
+			if (pane?.isUsable && pane.last) this.rest(host, pane);
+			else pane?.remove();
 		}
 	}
 
 	/** The page whose wallpaper fills the main window, if there is one on the screen that asks for it. */
 	private leaderAmong(pages: ReadonlyMap<HTMLElement, PageRule>): HTMLElement | null {
 		const asking = Array.from(pages).flatMap(([host, { glass }]) => (glass.sidebars && this.isBesideSidebars(host) && host.isShown() ? [host] : []));
-		return leaderOf(asking, this.app.workspace.getMostRecentLeaf()?.view.containerEl ?? null, this.leader, (one, other) => pages.get(one) === pages.get(other));
+		return leaderOf(asking, this.app.workspace.getMostRecentLeaf()?.view.containerEl ?? null, this.leader, (one, other) => isSame(pages.get(one)?.glass, pages.get(other)?.glass));
 	}
 
 	/** What a wallpaper fills in the main window. */
@@ -256,12 +269,13 @@ export class PageGlassLayer extends Component {
 	 * What the wallpaper of a rule fills, or would fill with or without the sidebars, and where in that the note lies. Null while
 	 * no page of it can have glass. Of several it is the one used last.
 	 */
-	shownPlace(ruleId: string, withSidebars = ruleId === this.windowRule): Place | null {
+	shownPlace(ruleId: string, withSidebars?: boolean): Place | null {
 		// The glass of all notes stays in the window while something else is in front of them.
 		const host = this.lastUsed(ruleId) ?? (ruleId === this.windowRule ? this.app.workspace.containerEl.querySelector<HTMLElement>('.mod-root') : null);
 		if (!host) return null;
 		const note = host.getBoundingClientRect();
-		if (!withSidebars || !this.isBesideSidebars(host)) return alone({ width: host.clientWidth, height: host.clientHeight });
+		const fillsWindow = withSidebars ?? (ruleId === this.windowRule || this.inWindow.includes(host));
+		if (!fillsWindow || !this.isBesideSidebars(host)) return alone({ width: host.clientWidth, height: host.clientHeight });
 		const frame = this.windowFrame;
 		const { x, y } = frame.getBoundingClientRect();
 		return { frame: { width: frame.clientWidth, height: frame.clientHeight }, note: { x: note.x - x, y: note.y - y, width: note.width, height: note.height } };

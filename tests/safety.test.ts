@@ -4,6 +4,7 @@ import type { Vault } from 'obsidian';
 import { BootGuard, type LocalStore } from '../src/safety/boot-guard';
 import { CONFLICTING_PLUGINS, conflictsAmong, findConflicts } from '../src/safety/conflicts';
 import { isRisky } from '../src/safety/risk';
+import { SettingsFile } from '../src/safety/settings-file';
 import { VISIBILITY_TARGETS, defaultLook, type Look } from '../src/settings/model';
 import { USUAL_THEME, change, glassLook } from './support/environment';
 
@@ -141,4 +142,72 @@ void test('an absent or broken plugin list means no known conflicts', async (con
 	assert.equal(warn.mock.callCount(), 0);
 	assert.deepEqual(await findConflicts(vault('[')), []);
 	assert.equal(warn.mock.callCount(), 1);
+});
+
+/** A settings file that can be opened from a certain try on, and what has been done to it. */
+function heldFile(text: string, freeAt: number): { file: SettingsFile; waited: number[]; kept: string[] } {
+	const waited: number[] = [];
+	const kept: string[] = [];
+	let tries = 0;
+	const isHeld = (): boolean => tries < freeAt;
+	const file = new SettingsFile({
+		// Like the app, which says nothing about why.
+		load: () => {
+			tries++;
+			if (isHeld()) return Promise.resolve(undefined);
+			try {
+				return Promise.resolve(JSON.parse(text) as unknown);
+			} catch {
+				return Promise.resolve(undefined);
+			}
+		},
+		read: () => (isHeld() ? Promise.reject(new Error('EBUSY')) : Promise.resolve(text)),
+		setAside: (damaged) => Promise.resolve(void kept.push(damaged)),
+		wait: (ms) => Promise.resolve(void waited.push(ms)),
+	});
+	return { file, waited, kept };
+}
+
+void test('a settings file that cannot be opened is not taken for an empty one', async () => {
+	const text = '{"schema":1,"pages":[1,2,3]}';
+	// Free at once, or after a moment.
+	for (const freeAt of [1, 2, 4]) {
+		const { file, waited, kept } = heldFile(text, freeAt);
+		assert.deepEqual(await file.open(), JSON.parse(text));
+		assert.deepEqual([file.isHeld, waited.length, kept], [false, freeAt - 1, []]);
+	}
+	// Held for longer than a start should wait. It says so, and has the settings when it is asked again later.
+	const { file, waited, kept } = heldFile(text, 8);
+	assert.equal(await file.open(), null);
+	assert.ok(file.isHeld);
+	const total = waited.reduce((sum, ms) => sum + ms, 0);
+	assert.ok(total >= 1000 && total <= 2000, `${total} ms`);
+	assert.equal(await file.open([]), null);
+	assert.ok(file.isHeld);
+	assert.equal(await file.open([]), null);
+	assert.deepEqual(await file.open([]), JSON.parse(text));
+	assert.deepEqual([file.isHeld, kept], [false, []]);
+});
+
+void test('a damaged settings file is set aside, and one that is not there is no reason to wait', async () => {
+	for (const [text, copies] of [['{"schema":1,"pa', 1], ['[1,2]', 1], ['', 0], [' \n', 0]] as const) {
+		const { file, waited, kept } = heldFile(text, 1);
+		assert.equal(await file.open(), null);
+		assert.deepEqual([file.isHeld, waited, kept.length], [false, [], copies], JSON.stringify(text));
+	}
+});
+
+void test('a settings file that is let go between two looks at it is neither damaged nor lost', async () => {
+	let looks = 0;
+	const kept: string[] = [];
+	const text = '{"schema":1}';
+	// The app could not open it, but right after that it can be read.
+	const file = new SettingsFile({
+		load: () => Promise.resolve(looks++ === 0 ? undefined : (JSON.parse(text) as unknown)),
+		read: () => Promise.resolve(text),
+		setAside: (damaged) => Promise.resolve(void kept.push(damaged)),
+		wait: () => Promise.resolve(),
+	});
+	assert.deepEqual(await file.open(), { schema: 1 });
+	assert.deepEqual([file.isHeld, kept], [false, []]);
 });

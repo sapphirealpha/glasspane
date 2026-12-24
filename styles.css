@@ -488,6 +488,9 @@ body.glasspane .gp-page-part.gp-page-adapted {
 	--background-modifier-border-focus: color-mix(in srgb, var(--text-normal) 45%, transparent);
 	--divider-color: var(--gp-page-ink);
 	--toggle-thumb-color: var(--gp-page-accent-paper);
+	--toggle-background: var(--background-modifier-border-hover);
+	--slider-track-background: var(--background-modifier-border-hover);
+	--slider-fill-background: var(--interactive-accent);
 	--text-on-accent: var(--gp-page-accent-paper);
 	--dropdown-background: var(--interactive-normal);
 	--dropdown-background-hover: var(--interactive-hover);
@@ -629,6 +632,12 @@ body.glasspane .gp-page > .view-content :is(.cm-line, .cm-html-embed) mark[style
 	color: inherit;
 }
 
+/* The usual marker takes some contrast away, and a chosen colour has none to spare. The automatic one
+   of the headings has. */
+body.glasspane .gp-page-own-text:not(.gp-page-own-accent) > .view-content :is(.search-result-file-matched-text, .cm-highlight, mark:not([class], [style])) {
+	color: var(--gp-page-heading);
+}
+
 /* A marker in a colour of its own, from HTML or from a plugin, is a ground for letters. They are
    black on it, as they always are in the editor, because these colours are pale, and they go without
    the shadow, which would smear it. A mere hint of a colour is no ground: there everything stays as
@@ -719,9 +728,23 @@ body.glasspane .gp-page-adapted > .view-content button.mod-destructive:not(.mod-
 	background-color: color-mix(in srgb, var(--text-error) 10%, color-mix(in srgb, var(--gp-page-paper) 50%, transparent));
 }
 
+/* A drawing of the plugin Excalidraw is a card on the wallpaper. It has a ground of its own, and what
+   stands around it there is made for that ground and for the theme. */
+body.glasspane .gp-page[data-type='excalidraw'] > [class~='view-content'] {
+	overflow: hidden;
+}
+
+body.glasspane .gp-page .excalidraw-wrapper {
+	color-scheme: light;
+}
+
+body.glasspane.theme-dark .gp-page .excalidraw-wrapper {
+	color-scheme: dark;
+}
+
 /* Code and diagrams have more colours than could be fitted to the glass. On such a page they keep
    the surface of the theme, which those colours are made for. */
-body.glasspane .gp-page-crossed[data-type$='graph']:not(.gp-graph-inked) > [class~='view-content'],
+body.glasspane .gp-page-adapted[data-type='excalidraw'] > [class~='view-content'],
 body.glasspane .gp-page-crossed > .view-content :is(pre, .cm-line[class*='HyperMD-codeblock'], .mermaid) {
 	--text-normal: var(--gp-page-theme-text);
 	--text-muted: color-mix(in srgb, var(--gp-page-theme-text) 80%, transparent);
@@ -1007,9 +1030,9 @@ body.glasspane .gp-page-halo > .view-content .metadata-container :is(input, text
 	text-shadow: inherit;
 }
 
-/* The text of an embedded PDF is see-through, and lies on a page of its own. Drawings have a ground
-   of their own too. */
-body.glasspane .gp-page-halo :is(.pdf-container, .excalidraw-svg) {
+/* The text of an embedded PDF is see-through, and lies on a page of its own. Drawings and players have
+   a ground of their own too. */
+body.glasspane .gp-page-halo :is(.pdf-container, .excalidraw-svg, .excalidraw-wrapper, audio, video) {
 	text-shadow: none;
 }
 
@@ -1969,7 +1992,8 @@ body.glasspane .gp-page-halo[data-type='bases'] > .view-content .bases-view :is(
 }
 
 /* An empty cell has the word for that in it, see-through, and its shadow would show as a smudge. */
-body.glasspane .gp-page-halo > .view-content .bases-td :empty::before {
+body.glasspane .gp-page-halo > .view-content .bases-td :empty::before,
+body.glasspane .gp-page-halo > .view-content .bases-td ::placeholder {
 	text-shadow: none;
 }
 
@@ -1995,9 +2019,21 @@ body.glasspane .gp-page[data-type='pdf'] > .view-content .pdf-toolbar {
 	background-color: color-mix(in srgb, var(--background-primary) 72%, transparent);
 }
 
-/* The app paints a graph itself, so its names can have no shadow of their own, but all of it together can. */
-body.glasspane .gp-page-halo.gp-graph-inked > .view-content > canvas {
-	filter: drop-shadow(0 0 1.5px var(--gp-page-halo, transparent)) drop-shadow(0 0 1.5px var(--gp-page-halo, transparent));
+/* The colours for lines and frames are made for the ground of the theme. On pale glass the lines have to
+   be darker to be seen. Labels in these colours have black or white letters, and stay as they are. */
+body.glasspane .gp-page-adapted[data-type='canvas']:not(.gp-page-light-text) > .view-content .canvas-edges {
+	--canvas-color-1: oklch(from var(--color-red) min(l, 0.6) c h);
+	--canvas-color-2: oklch(from var(--color-orange) min(l, 0.6) c h);
+	--canvas-color-3: oklch(from var(--color-yellow) min(l, 0.6) c h);
+	--canvas-color-4: oklch(from var(--color-green) min(l, 0.6) c h);
+	--canvas-color-5: oklch(from var(--color-cyan) min(l, 0.6) c h);
+	--canvas-color-6: oklch(from var(--color-purple) min(l, 0.6) c h);
+}
+
+/* The app paints a graph itself, in a frame of its own, so its names can have no shadow, but all of it
+   together can. It is close to the letters, or the lines would drown in it. */
+body.glasspane .gp-page-halo.gp-graph-inked > .view-content > iframe {
+	filter: drop-shadow(0 0 1px var(--gp-page-halo, transparent)) drop-shadow(0 0 1px var(--gp-page-halo, transparent)) drop-shadow(0 0 1px var(--gp-page-halo, transparent));
 }
 
 /* The buttons of a canvas and the settings of a graph stand in a corner, and here that is a round one. */
@@ -2005,7 +2041,9 @@ body.glasspane .gp-page :is(.canvas-controls, .graph-controls) {
 	margin: 6px;
 }
 
+/* The app has them end 4px above the lower edge, which is not enough for that margin and a round corner. */
 body.glasspane .gp-page .graph-controls:is(.graph-controls, #gp-same-weight) {
+	max-height: calc(100% - 36px);
 	background-color: var(--background-primary);
 }
 

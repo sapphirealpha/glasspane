@@ -1,8 +1,15 @@
-import type { View } from 'obsidian';
+import { MarkdownView, type View } from 'obsidian';
 import { READY_CLASS } from './glass-pane';
 
 /** The names under which the app looks up the colours of a graph. styles.css says what they are on glass. */
 const COLORS = ['--graph-text', '--graph-line', '--graph-node', '--graph-node-focused', '--graph-node-tag', '--graph-node-attachment', '--graph-node-unresolved', '--text-normal', '--text-muted', '--interactive-accent'] as const;
+/** What the card of a canvas has where it lies, and has to be told of while it is being edited. */
+const IN_CARDS = [
+	...['--background-primary', '--background-primary-alt', '--background-secondary', '--background-modifier-hover', '--text-normal', '--text-muted', '--text-faint', '--text-accent', '--text-accent-hover', '--text-selection'],
+	...['--link-color', '--link-color-hover', '--link-external-color', '--interactive-accent', '--text-on-accent', '--icon-color', '--caret-color', '--bold-color', '--italic-color', '--list-marker-color', '--blockquote-border-color', '--hr-color'],
+	...['--code-background', '--code-normal', '--tag-background', '--tag-color', '--checkbox-color', '--checkbox-border-color', '--checkbox-marker-color', '--highlight-background'],
+	...['--h1-color', '--h2-color', '--h3-color', '--h4-color', '--h5-color', '--h6-color', '--color-base-00', '--color-base-100'],
+] as const;
 /** On a graph that has the colours of the page it lies on. */
 export const INKED_CLASS = 'gp-graph-inked';
 
@@ -32,18 +39,32 @@ function lookUp(view: View, colors: Record<string, string>, body: HTMLElement): 
 	return true;
 }
 
-/** Looks after views that paint themselves. The styles of a page do not reach into their canvas, and neither do its margins. */
+function valuesOf(element: Element, names: readonly string[]): Record<string, string> {
+	const style = getComputedStyle(element);
+	return Object.fromEntries(names.map((name) => [name, style.getPropertyValue(name)]));
+}
+
+/** Looks after views that paint themselves. The colours of a page do not reach into their canvas, and nobody tells them of its margins. */
 export class DrawnViews {
 	/** The graphs in the colours of a page, and which those are. */
 	private readonly inked = new Map<View, string>();
-	/** Everything that has ever had a margin. The app only looks at the size of the tab, which is the same with it. */
+	/** Everything that has ever had a margin. The app only looks at the size of the tab, which is the same with it. Notes look for themselves. */
 	private readonly sizes = new Map<Element, View>();
 	private readonly observer = new ResizeObserver((entries) => {
 		for (const { target } of entries) this.sizes.get(target)?.onResize();
 	});
 
 	/** `body` is that of the main window. */
-	constructor(private readonly body: HTMLElement) {}
+	constructor(private readonly body: HTMLElement) {
+		body.addEventListener('focusin', this.onFocus);
+	}
+
+	/** The app edits a card of a canvas in a document of its own, which knows nothing of the page. */
+	private readonly onFocus = ({ target }: FocusEvent): void => {
+		const frame = target as HTMLIFrameElement;
+		if (!frame.matches('iframe.embed-iframe') || !frame.closest(`.${READY_CLASS}[data-type='canvas']`)) return;
+		frame.contentDocument?.body.setCssProps(valuesOf(frame, IN_CARDS));
+	};
 
 	/** Compares what is open with what the views look like. */
 	update(views: readonly View[]): void {
@@ -56,7 +77,7 @@ export class DrawnViews {
 		for (const view of views) {
 			const content = view.containerEl.querySelector('.view-content');
 			const isOnGlass = view.containerEl.classList.contains(READY_CLASS);
-			if (content && isOnGlass && !this.sizes.has(content) && (isGraph(view) || view.getViewType() === 'canvas')) {
+			if (content && isOnGlass && !this.sizes.has(content) && !(view instanceof MarkdownView)) {
 				this.sizes.set(content, view);
 				this.observer.observe(content);
 			}
@@ -69,8 +90,7 @@ export class DrawnViews {
 			this.bleach(view);
 			return;
 		}
-		const style = getComputedStyle(view.containerEl);
-		const colors = Object.fromEntries(COLORS.map((name) => [name, style.getPropertyValue(name)]));
+		const colors = valuesOf(view.containerEl, COLORS);
 		const key = JSON.stringify(colors);
 		if (this.inked.get(view) === key || !lookUp(view, colors, this.body)) return;
 		this.inked.set(view, key);
@@ -90,6 +110,7 @@ export class DrawnViews {
 	}
 
 	remove(): void {
+		this.body.removeEventListener('focusin', this.onFocus);
 		for (const view of [...this.inked.keys()]) this.bleach(view);
 		this.observer.disconnect();
 		// Their margins are gone by now.

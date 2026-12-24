@@ -16,8 +16,9 @@ export class GroupPane extends PagePane {
 	private notes: readonly HTMLElement[] = [];
 	private readonly wearers = new Wearers();
 	private glass: PageGlass | null = null;
-	/** Where the page was when a note was last in front. While a drawing or an empty group is, it stays there. */
+	/** Where the page was when a note was last in front. While something else is, it stays there, as long as the group of tabs does. */
 	private lastLayout: PaneLayout | null = null;
+	private lastBox = '';
 
 	/** `host` is the box that holds the tabs of the group. */
 	constructor(host: HTMLElement, ground: HTMLElement) {
@@ -63,8 +64,10 @@ export class GroupPane extends PagePane {
 
 	override measure(glass: PageGlass, origin: Pick<Box, 'x' | 'y'>): PaneLayout | null {
 		const layout = super.measure(glass, origin);
-		if (layout) this.lastLayout = layout;
-		return layout ?? this.lastLayout;
+		const { x, y, width, height } = this.host.getBoundingClientRect();
+		const box = [x, y, width, height].join();
+		if (layout) [this.lastLayout, this.lastBox] = [layout, box];
+		return layout ?? (box === this.lastBox ? this.lastLayout : null);
 	}
 
 	protected override color(result: BakeResult, look: PaneLook, layout: PaneLayout): void {

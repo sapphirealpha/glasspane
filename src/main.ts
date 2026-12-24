@@ -7,6 +7,7 @@ import { followRename, ruleFor } from './pages/page-rules';
 import { subjectOf } from './pages/page-views';
 import { BootGuard } from './safety/boot-guard';
 import { isRisky } from './safety/risk';
+import { SettingsFile, isSettings, type Settings } from './safety/settings-file';
 import { LookTrial } from './safety/trial';
 import {
 	MAX_PAGE_RULES,
@@ -32,10 +33,8 @@ const DEVICE_KEY = 'glasspane-device';
 const SAVE_DELAY_MS = 400;
 /** How long the interface has to survive before a start counts as successful. */
 const HEALTHY_AFTER_MS = 8000;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+/** How often a settings file is tried again that could not be opened during the start. */
+const OPEN_AGAIN_MS = 3000;
 
 /** Everything about the rules that the list in the settings shows. */
 function listed(pages: readonly PageRule[]): string {
@@ -52,6 +51,12 @@ export default class GlasspanePlugin extends Plugin {
 		loadLocalStorage: (key) => this.app.loadLocalStorage(key) as unknown,
 		saveLocalStorage: (key, value) => this.app.saveLocalStorage(key, value),
 	});
+	private readonly file = new SettingsFile({
+		load: () => this.loadData(),
+		read: () => this.readDataFile(),
+		setAside: (text) => this.backUpDamagedData(text),
+		wait: (ms) => sleep(ms),
+	});
 	private readonly trial = new LookTrial(
 		(look) => this.replaceLook(look),
 		() => this.requestSave(),
@@ -61,16 +66,17 @@ export default class GlasspanePlugin extends Plugin {
 	/** Look from before the first risky change made while the look was off or paused. */
 	private unseenSince: Look | null = null;
 	private paused = false;
+	/** A rule that is only there because its dialog is open: a copy of the glass that the page shares with others. It is not saved until something in it has changed. */
+	private borrowed: string | null = null;
 	private saveTimer: number | null = null;
 	private healthTimer: number | null = null;
+	private isGone = false;
 	private settingTab: GlasspaneSettingTab | null = null;
 
 	override async onload(): Promise<void> {
 		this.paused = this.guard.begin();
 		this.device = sanitizeDevicePrefs(this.app.loadLocalStorage(DEVICE_KEY));
-		const raw: unknown = await this.loadData();
-		if (!isRecord(raw)) await this.backUpUnreadableData();
-		this.data = sanitizeData(raw);
+		this.data = sanitizeData(await this.file.open());
 
 		this.engine = this.addChild(
 			new LookEngine(this.app, () => ({ data: this.data, device: this.device, paused: this.paused })),
@@ -95,6 +101,7 @@ export default class GlasspanePlugin extends Plugin {
 		this.settingTab = new GlasspaneSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
 		this.addCommands();
+		if (this.file.isHeld) void this.awaitSettings();
 		// Closing the window normally right after a start is not a failed start.
 		this.registerDomEvent(window, 'beforeunload', () => {
 			this.finishStart();
@@ -113,6 +120,7 @@ export default class GlasspanePlugin extends Plugin {
 	}
 
 	override onunload(): void {
+		this.isGone = true;
 		if (this.healthTimer !== null) window.clearTimeout(this.healthTimer);
 		this.finishStart();
 		this.trial.revert();
@@ -120,15 +128,39 @@ export default class GlasspanePlugin extends Plugin {
 	}
 
 	override async onExternalSettingsChange(): Promise<void> {
+		// Whoever waits for the first reading takes care of it.
+		if (this.file.isHeld) return;
 		const raw: unknown = await this.loadData();
-		if (!isRecord(raw)) {
+		if (!isSettings(raw)) {
 			// Often a sync that is still writing. What is in memory is intact, and the next save repairs the file.
 			console.warn('Glasspane: ignored a settings file that could not be read');
 			return;
 		}
+		this.takeOver(raw);
+	}
+
+	private takeOver(settings: Settings): void {
 		this.trial.revert();
-		this.data = sanitizeData(raw);
+		this.data = sanitizeData(settings);
 		this.engine.requestRefresh();
+	}
+
+	/** The settings come back as soon as their file can be opened. Until then the defaults are in use, and nothing is saved. */
+	private async awaitSettings(): Promise<void> {
+		const notice = new Notice(t('notice.held'), 0);
+		this.register(() => notice.hide());
+		let settings: Settings | null = null;
+		while (this.file.isHeld) {
+			await sleep(OPEN_AGAIN_MS);
+			if (this.isGone) return;
+			settings = await this.file.open([]);
+		}
+		if (this.isGone) return;
+		notice.hide();
+		if (settings) {
+			this.takeOver(settings);
+			this.settingTab?.update();
+		} else this.requestSave();
 	}
 
 	/** Changes one value by its dotted path, for example `look.glass.mode`. */
@@ -203,8 +235,10 @@ export default class GlasspanePlugin extends Plugin {
 			new Notice(t('pages.add.full', { max: MAX_PAGE_RULES }));
 			return;
 		}
-		// Starts with what the page shows now, which can come from its folder.
-		const rule: PageRule = { id: crypto.randomUUID(), kind, path, glass: ruleFor(pages, path)?.glass ?? defaultPageGlass() };
+		// Starts with what the page shows now, which can come from its folder or from the glass of all notes.
+		const shared = ruleFor(pages, path);
+		const rule: PageRule = { id: crypto.randomUUID(), kind, path, glass: shared?.glass ?? defaultPageGlass() };
+		this.borrowed = shared && rule.id;
 		this.replacePages([...pages, rule]);
 		new PageGlassModal(this, rule, true).open();
 	}
@@ -224,6 +258,7 @@ export default class GlasspanePlugin extends Plugin {
 
 	changePageGlass(id: string, glass: PageGlass): void {
 		const next = sanitizePageGlass(glass);
+		if (id === this.borrowed) this.borrowed = null;
 		this.replacePages(this.data.pages.map((rule) => (rule.id === id ? { ...rule, glass: next } : rule)));
 	}
 
@@ -312,10 +347,12 @@ export default class GlasspanePlugin extends Plugin {
 
 	private async save(): Promise<void> {
 		this.saveTimer = null;
+		// The defaults must not take the place of settings that nobody has been able to read yet.
+		if (this.file.isHeld) return;
 		// An unconfirmed look never reaches the disk: a crash during a trial comes back safe.
 		const look = this.trial.confirmed ?? this.data.look;
 		try {
-			await this.saveData({ ...this.data, look });
+			await this.saveData({ ...this.data, look, pages: this.data.pages.filter(({ id }) => id !== this.borrowed) });
 		} catch (error) {
 			console.error('Glasspane: saving the settings failed', error);
 			new Notice(t('notice.saveFailed'));
@@ -370,16 +407,19 @@ export default class GlasspanePlugin extends Plugin {
 		});
 	}
 
-	/** The defaults are about to take the place of a damaged file, which may still hold saved looks. */
-	private async backUpUnreadableData(): Promise<void> {
-		if (!this.manifest.dir) return;
+	private async readDataFile(): Promise<string> {
+		if (!this.manifest.dir) return '';
 		const { adapter } = this.app.vault;
 		const source = normalizePath(`${this.manifest.dir}/data.json`);
+		return (await adapter.exists(source)) ? adapter.read(source) : '';
+	}
+
+	/** The defaults are about to take the place of a damaged file, which may still hold saved looks. */
+	private async backUpDamagedData(text: string): Promise<void> {
+		if (!this.manifest.dir) return;
 		try {
-			const text = (await adapter.exists(source)) ? await adapter.read(source) : '';
-			if (!text.trim()) return;
 			const target = normalizePath(`${this.manifest.dir}/data-unreadable-${Date.now()}.json`);
-			await adapter.write(target, text);
+			await this.app.vault.adapter.write(target, text);
 			new Notice(t('notice.unreadable', { path: target }), 0);
 		} catch (error) {
 			console.error('Glasspane: the damaged settings file could not be backed up', error);

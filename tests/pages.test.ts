@@ -45,6 +45,9 @@ void test('the glass of all notes is for those that nothing else is about, where
 		assert.equal(followRename(rules, 'home.md', 'a/home.md').find(({ kind }) => kind === 'vault'), all);
 		assert.deepEqual(followRename(rules, 'pics', 'media/pics').find(({ kind }) => kind === 'vault'), { ...all, glass: { ...all.glass, image: 'media/pics/sky.jpg' } });
 	}
+	// A note in that folder keeps its own, in whatever order they are.
+	const inside = rule('note', 'a/b.md');
+	for (const rules of [[folder, inside, all], [all, folder, inside], [inside, folder, all], [folder, all, inside]]) assert.equal(ruleFor(rules, 'a/b.md'), inside);
 	assert.equal(ruleForAll([folder, note]), null);
 	assert.equal(ruleFor([folder, note], 'new.md'), null);
 });
@@ -1053,10 +1056,10 @@ void test('a chosen colour that would be lost gets lighter or darker in its own 
 });
 
 void test('what a chosen colour needs of an outline is seen only where the wallpaper has its colour anyway', () => {
-	const dressed = (colors: readonly string[], hex: string, ratio: number): ReturnType<typeof dressPage> => {
+	const dressed = (colors: readonly string[], hex: string, ratio: number, halo: typeof HALO | null = HALO): ReturnType<typeof dressPage> => {
 		const mood = moodOf(pictureOf(colors.length, 1, (x) => hexToRgb(colors[x] ?? '#000000')), [{ x: 0, y: 0, width: colors.length, height: 1 }]);
 		const own = { text: hexToRgb(hex), accent: hexToRgb(hex), exact: false };
-		return dressPage(strip(colors), { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: HALO, adapt: true, dark: true, ...USUAL_THEME.dark, ratio, marks: ratio && 3, spared: 0.05, own }, mood);
+		return dressPage(strip(colors), { blur: 0, veil: halo ? 0.12 : 0.62, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo, adapt: true, dark: true, ...USUAL_THEME.dark, ratio, marks: ratio && 3, spared: 0.05, own }, mood);
 	};
 	const [dusk, portrait] = [['#2b1a40', '#6a4478', '#b0506a', '#3b2a55', '#c8705a'], ['#fdfdfe', '#e8eaf2', '#8a5a62', '#c8d4ea', '#3a4a80']];
 	for (const colors of [dusk, portrait]) {
@@ -1071,18 +1074,45 @@ void test('what a chosen colour needs of an outline is seen only where the wallp
 			const { needs, page } = dressed(colors, hex, 7);
 			const on: OnVeil = { lift: needs.lift, dim: needs.dim, cover: haloCover(HALO.text, page.halo), shade: page.natural };
 			const reached = colors.map((color) => contrast(needs.text, behindText(hexToRgb(color), page.color, page.strength, on, page.relief)));
-			assert.ok(Math.min(...reached) > 6.5, `${hex} on ${colors[0]}: ${Math.min(...reached).toFixed(2)}`);
+			assert.ok(Math.min(...reached) > 6.9, `${hex} on ${colors[0]}: ${Math.min(...reached).toFixed(2)}`);
 		}
 	}
 	// On black a green reads by itself, though it is no lighter than the shadow of the glass by as much as elsewhere.
 	const black = dressed(['#000000', '#050506'], '#0fa04c', 4.5);
 	assert.deepEqual([rgbToHex(black.needs.text), black.sides?.fitted.text], ['#0fa04c', false]);
+	// Without a guard the shadow is there in full. White that reads by itself on teal would drown in one that is nearly white.
+	const teal = dressed(['#37888f'], '#ffffff', 0);
+	assert.ok(teal.deep || rgbToHex(teal.needs.text) !== '#ffffff', 'white on pale glass');
+	assert.deepEqual(teal.page.legible, { text: true, accent: true });
+	// And without a shadow the glass alone has to do, whatever the guard asks for.
+	const bare = dressed(dusk, '#c2185b', 4.5, null);
+	const reached = dusk.map((color) => contrast(bare.needs.text, behindText(hexToRgb(color), bare.page.color, bare.page.strength, { lift: bare.needs.lift, dim: bare.needs.dim, cover: 0, shade: bare.page.natural }, bare.page.relief)));
+	assert.ok(Math.min(...reached) > 4.4, `${rgbToHex(bare.needs.text)} ${Math.min(...reached).toFixed(2)}`);
 	// Without a guard the few stars of a night do not make a colour one that cannot be read.
 	const stars = [...Array.from({ length: 120 }, (_, index) => (index % 2 ? '#0b1030' : '#1c1840')), '#ffffff'];
 	assert.deepEqual(dressed(stars, '#073283', 0).page.legible, { text: true, accent: true });
 	// A pastel stays a colour when it has to get dark.
 	const pink = rgbToOklch(dressed(['#fdfdfe', '#ffffff', '#f2d8d4'], '#ffd8e4', 4.5).needs.text);
 	assert.ok(pink.l < 0.55 && pink.c > rgbToOklch(hexToRgb('#ffd8e4')).c + 0.01, `${pink.l.toFixed(2)} ${pink.c.toFixed(3)}`);
+});
+
+void test('a chosen blue is the same all over a window, and stays that when the piece of night behind the page changes', () => {
+	/** So many of a hundred spots are as bright as the moon. */
+	const night = (bright: number): string[] => Array.from({ length: 100 }, (_, index) => (index < bright ? '#f4f1e4' : (['#0b1030', '#1c1840', '#301c48', '#141a3c', '#242050'][index % 5] ?? '')));
+	const on = (colors: readonly string[], ratio: number, more: Parameters<typeof dressPage>[4] = {}): ReturnType<typeof dressPage> => {
+		const mood = moodOf(pictureOf(colors.length, 1, (x) => hexToRgb(colors[x] ?? '#000000')), [{ x: 0, y: 0, width: colors.length, height: 1 }]);
+		const own = { text: hexToRgb('#6693e5'), accent: null, exact: false };
+		return dressPage(strip(colors), { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: HALO, adapt: true, dark: true, ...USUAL_THEME.dark, ratio, marks: 3, spared: 0.05, own }, mood, null, more);
+	};
+	for (const ratio of [3, 4.5]) assert.equal(rgbToHex(on(night(3), ratio).needs.text), '#6693e5', String(ratio));
+	// With more and more moon there comes a point where it has to change. It does so later on the way there than on the way back.
+	const turns = (wasFitted: boolean): number => Array.from({ length: 30 }, (_, bright) => bright).findIndex((bright) => on(night(bright), 4.5, { wasFitted: { text: wasFitted, accent: false } }).sides?.fitted.text === true);
+	assert.ok(turns(false) > turns(true) && turns(true) > 0, `${turns(false)} and ${turns(true)}`);
+	// Around the page it has the shade that it has there, unless the glass is of the other kind.
+	const shade = { text: hexToRgb('#94baff'), accent: hexToRgb('#ffffff') };
+	const mood = moodOf(pictureOf(1, 1, () => hexToRgb('#141a3c')), [{ x: 0, y: 0, width: 1, height: 1 }]);
+	assert.equal(rgbToHex(on(night(3), 4.5, { lead: { mood, dark: true, own: shade } }).needs.text), '#94baff');
+	assert.equal(rgbToHex(on(night(3), 4.5, { lead: { mood, dark: false, own: shade } }).needs.text), '#6693e5');
 });
 
 void test('while something is dragged, a chosen colour stays as it is, or stays fitted', () => {

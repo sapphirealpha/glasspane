@@ -59,6 +59,10 @@ const SLIDERS: readonly SliderRow[] = [
 	{ key: 'radius', range: LIMITS.pageRadius, format: pixels },
 ];
 
+function isSame(one: PageGlass | null | undefined, other: PageGlass): boolean {
+	return JSON.stringify(one) === JSON.stringify(other);
+}
+
 /** For a row of several buttons, which do not fit beside its name in every language. */
 const BUTTON_ROW = 'gp-button-row';
 
@@ -92,10 +96,12 @@ export class VaultPicker<T extends TFile | TFolder> extends FuzzySuggestModal<T>
 export class PageGlassModal extends Modal {
 	/** What the page had before, or null when the rule was made for this dialog. */
 	private readonly before: PageGlass | null;
-	/** A new rule for a page that shows the glass of its folder or of all notes. Without a change it should go on following that. */
-	private isCopy: boolean;
+	/** When this opened, the page showed the glass of its folder or of all notes. */
+	private readonly isBorrowed: boolean;
 	/** The glass of all notes before it was replaced from here, null for none. Undefined as long as nobody has done that. */
 	private forAllBefore: PageGlass | null | undefined;
+	/** Where the picture lay before the switch for the sidebars was used last, and where that has taken it. */
+	private carried: { from: Focus; to: string } | null = null;
 	/** One per row: shows the current values without building the row again, which would lose the focus. */
 	private readonly syncs: (() => void)[] = [];
 	private stopWatching: (() => void) | null = null;
@@ -119,7 +125,7 @@ export class PageGlassModal extends Modal {
 		super(plugin.app);
 		this.rule = rule;
 		this.before = isNew ? null : rule.glass;
-		this.isCopy = isNew && this.inherited() !== null;
+		this.isBorrowed = isNew && this.inherited() !== null;
 	}
 
 	private get glass(): PageGlass {
@@ -165,13 +171,13 @@ export class PageGlassModal extends Modal {
 		if (this.renamed) this.app.vault.offref(this.renamed);
 		this.framer?.remove();
 		this.framer = null;
-		if (this.isCopy) this.plugin.removePageRule(this.rule.id);
+		// A page that has been given nothing of its own goes on following what it shares.
+		if (this.before === null && isSame(this.inherited()?.glass, this.glass)) this.plugin.removePageRule(this.rule.id);
 		this.syncs.length = 0;
 		this.contentEl.empty();
 	}
 
 	private change(values: Partial<PageGlass>): void {
-		this.isCopy = false;
 		// A picture that is still loading does not take the place of what was chosen after it.
 		if ('source' in values) this.picked = '';
 		this.plugin.changePageGlass(this.rule.id, { ...this.glass, ...values });
@@ -236,11 +242,11 @@ export class PageGlassModal extends Modal {
 		this.syncs.push(() => row.settingEl.toggle(this.plugin.isShowing && this.shown.place === null));
 	}
 
-	/** Until something is changed, the page only borrows its glass. Whoever wants to change that for all pages that have it should not have to look for it. */
+	/** Whoever wants to change a glass for all pages that have it should not have to look for it. The row stays after the first change, or everything below it would move away from the pointer. */
 	private addInherited(): void {
 		const row = new Setting(this.contentEl)
 			.setClass(BUTTON_ROW)
-			.setDesc(t('pages.inherited.desc'))
+			.setDesc(t(this.rule.kind === 'folder' ? 'pages.inherited.desc.folder' : 'pages.inherited.desc'))
 			.addButton((button) => {
 				button.setButtonText(t('pages.inherited.button')).onClick(() => {
 					const shared = this.inherited();
@@ -249,7 +255,7 @@ export class PageGlassModal extends Modal {
 				});
 			});
 		this.syncs.push(() => {
-			const shared = this.isCopy ? this.inherited() : null;
+			const shared = this.isBorrowed ? this.inherited() : null;
 			row.settingEl.toggle(shared !== null);
 			if (shared) row.setName(shared.kind === 'vault' ? t('pages.inherited.all') : t('pages.inherited.folder', { path: shared.path }));
 		});
@@ -263,18 +269,30 @@ export class PageGlassModal extends Modal {
 			.setClass(BUTTON_ROW)
 			.setName(t('pages.forAll'))
 			.addButton((button) => {
+				const shared = (): PageGlass | null => plugin.pageRule('vault', '')?.glass ?? null;
+				const isUsed = (): boolean => isSame(shared(), this.glass);
 				button.onClick(() => {
-					const before = this.forAllBefore;
-					this.forAllBefore = before === undefined ? (plugin.pageRule('vault', '')?.glass ?? null) : undefined;
-					plugin.changeGlassForAll(before === undefined ? this.glass : before);
+					if (isUsed()) this.undoForAll();
+					else {
+						const before = shared();
+						plugin.changeGlassForAll(this.glass);
+						// There can be too many rules for one more. After several times it is the first that counts.
+						if (this.forAllBefore === undefined && isUsed()) this.forAllBefore = before;
+					}
 					this.sync();
 				});
 				this.syncs.push(() => {
-					const isUsed = JSON.stringify(plugin.pageRule('vault', '')?.glass) === JSON.stringify(this.glass);
-					button.setButtonText(t(this.forAllBefore === undefined ? 'pages.forAll.button' : 'pages.undo')).setDisabled(isUsed && this.forAllBefore === undefined);
-					row.setDesc(t(isUsed ? 'pages.forAll.same' : 'pages.forAll.desc'));
+					const canUndo = isUsed() && this.forAllBefore !== undefined;
+					button.setButtonText(t(canUndo ? 'pages.forAll.undo' : 'pages.forAll.button')).setDisabled(isUsed() && !canUndo);
+					row.setDesc(t(isUsed() ? 'pages.forAll.same' : 'pages.forAll.desc'));
 				});
 			});
+	}
+
+	private undoForAll(): void {
+		if (this.forAllBefore === undefined) return;
+		this.plugin.changeGlassForAll(this.forAllBefore);
+		this.forAllBefore = undefined;
 	}
 
 	private addStyles(): void {
@@ -326,7 +344,6 @@ export class PageGlassModal extends Modal {
 
 	/** Another picture starts anew. The part that was chosen of the last one says nothing about it. */
 	private async useImage(image: string): Promise<void> {
-		this.isCopy = false;
 		this.picked = image;
 		if (image === this.glass.image) {
 			this.change({ source: 'image' });
@@ -350,8 +367,13 @@ export class PageGlassModal extends Modal {
 	/** The wallpaper fills something else then. A picture stays where it was on the note, and does not slide under a sidebar. */
 	private useSidebars(sidebars: boolean): void {
 		if (this.filling) return;
+		const { source, image, fit, zoom, focusX, focusY } = this.glass;
 		const place = this.plugin.pages.shownPlace(this.rule.id, sidebars) ?? this.usualPlace(sidebars);
-		const focus = this.glass.source === 'image' ? this.framer?.carried(place) : null;
+		const key = (focus: Focus): string => JSON.stringify([image, fit, zoom, focus.focusX, focus.focusY]);
+		// Back from where it has just been taken to, it returns to the very place where it was. A picture as high as the window has lost its height on the note.
+		const isBack = this.carried?.to === key(this.glass);
+		const focus = source !== 'image' ? null : isBack && this.carried ? this.carried.from : (this.framer?.carried(place) ?? null);
+		this.carried = focus && { from: { focusX, focusY }, to: key(focus) };
 		// Where it lay with the other way of showing was meant for what the wallpaper filled so far.
 		this.left.clear();
 		this.change({ sidebars, ...focus });
@@ -519,13 +541,11 @@ export class PageGlassModal extends Modal {
 				button
 					.setButtonText(t('pages.done'))
 					.setCta()
-					.onClick(() => {
-						this.isCopy = false;
-						this.close();
-					});
+					.onClick(() => this.close());
 			})
 			.addButton((button) => {
 				button.setButtonText(t('pages.undo')).onClick(() => {
+					this.undoForAll();
 					if (this.before) this.change(this.before);
 					else this.removeAndClose();
 				});

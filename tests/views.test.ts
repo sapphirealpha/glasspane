@@ -21,12 +21,12 @@ function viewOf(type: string, path: string | null | undefined, { inSidebar = fal
 void test('the views of the app go by their file, or with all notes where they have none', () => {
 	assert.equal(subjectOf(viewOf('markdown', 'a/b.md')), 'a/b.md');
 	assert.equal(subjectOf(viewOf('markdown', null)), '', 'its note is on the way');
-	for (const type of ['bases', 'canvas', 'pdf', 'image', 'audio', 'video']) assert.equal(subjectOf(viewOf(type, `a/x.${type}`)), `a/x.${type}`, type);
+	for (const type of ['bases', 'canvas', 'pdf', 'image', 'audio', 'video', 'excalidraw']) assert.equal(subjectOf(viewOf(type, `a/x.${type}`)), `a/x.${type}`, type);
 	for (const type of ['empty', 'graph', 'localgraph']) assert.equal(subjectOf(viewOf(type, undefined)), '', type);
 	// The local graph has a note, but it is not that note.
 	assert.equal(subjectOf(viewOf('localgraph', 'a/b.md')), '');
 	// Nobody knows what other plugins show, and the app loads some tabs only when they come to the front.
-	for (const type of ['excalidraw', 'kanban', 'webviewer', 'file-explorer', 'constructor']) assert.equal(subjectOf(viewOf(type, 'a/b.md')), null, type);
+	for (const type of ['kanban', 'webviewer', 'file-explorer', 'constructor']) assert.equal(subjectOf(viewOf(type, 'a/b.md')), null, type);
 	assert.equal(subjectOf(viewOf('bases', undefined)), null);
 	// In a sidebar a note is still a note, and all else is a tool.
 	assert.equal(subjectOf(viewOf('markdown', 'a.md', { inSidebar: true })), 'a.md');
@@ -67,7 +67,13 @@ void test('a graph has the colours of its page for as long as it lies on one', (
 	world.getComputedStyle = (element: { colors: Record<string, string> }) => ({ getPropertyValue: (name: string) => element.colors[name] ?? '' });
 	try {
 		const own: Record<string, string> = {};
-		const body = { setCssProps: (props: Record<string, string>) => Object.assign(own, props), style: { removeProperty: (name: string) => delete own[name] } } as unknown as HTMLElement;
+		const heard = new Set<unknown>();
+		const body = {
+			setCssProps: (props: Record<string, string>) => Object.assign(own, props),
+			style: { removeProperty: (name: string) => delete own[name] },
+			addEventListener: (_: string, listener: unknown) => heard.add(listener),
+			removeEventListener: (_: string, listener: unknown) => heard.delete(listener),
+		} as unknown as HTMLElement;
 		const colors = { '--graph-text': '#111826', '--graph-node': 'gray' };
 		const { view, seen, classes, resized } = graphOn(own, colors);
 		const views = new DrawnViews(body);
@@ -99,7 +105,24 @@ void test('a graph has the colours of its page for as long as it lies on one', (
 		classes.add(READY_CLASS);
 		views.update([view]);
 		views.remove();
-		assert.deepEqual([seen.length, seen.at(-1), classes.has(INKED_CLASS), watched.size, resized()], [6, {}, false, 0, 2]);
+		assert.deepEqual([seen.length, seen.at(-1), classes.has(INKED_CLASS), watched.size, resized(), heard.size], [6, {}, false, 0, 2, 0]);
+		// A card of a canvas is edited in a document of its own, which gets the colours that the card has.
+		const cards = new DrawnViews(body);
+		const inside: Record<string, string> = {};
+		const frame = (isCard: boolean, isOnGlass: boolean): object => ({
+			colors: { '--background-primary': '#f8f6fa', '--text-normal': '#111826' },
+			matches: () => isCard,
+			closest: () => (isOnGlass ? {} : null),
+			contentDocument: { body: { setCssProps: (props: Record<string, string>) => Object.assign(inside, props) } },
+		});
+		const focus = (target: object): void => heard.forEach((listener) => (listener as (event: { target: object }) => void)({ target }));
+		focus(frame(false, true));
+		focus(frame(true, false));
+		assert.deepEqual(inside, {});
+		focus(frame(true, true));
+		assert.deepEqual([inside['--background-primary'], inside['--text-normal']], ['#f8f6fa', '#111826']);
+		cards.remove();
+		assert.equal(heard.size, 0);
 		// One that cannot do that is left alone, and keeps the ground of the theme.
 		const other = graphOn(own, colors);
 		(other.view as unknown as { renderer: object }).renderer = {};

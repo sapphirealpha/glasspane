@@ -20,6 +20,8 @@ export interface Lead {
 	mood: Mood;
 	/** The glass of the page is deep. Null for the page itself, which goes by nothing but the wallpaper behind it. */
 	dark: boolean | null;
+	/** The colours of text and links on the page. One that the user has chosen has the same shade everywhere on glass of that kind. */
+	own: { text: Rgb; accent: Rgb } | null;
 }
 
 /** Radians, and OKLab chroma. */
@@ -128,7 +130,7 @@ export function takesLightText({ brightness }: Mood, darkTheme: boolean): boolea
 }
 
 /** Every part of a window has the hues of the whole wallpaper, so that there is one set of colours. Only light or dark is asked for each, because a wallpaper can be bright at one end and dark at the other. */
-export function moodWithin(own: Mood, { mood, dark }: Lead): Mood {
+export function moodWithin(own: Mood, { mood, dark }: Pick<Lead, 'mood' | 'dark'>): Mood {
 	const along = dark === null ? 0 : dark ? -ALONG : ALONG;
 	return { ...mood, brightness: own.brightness + along };
 }
