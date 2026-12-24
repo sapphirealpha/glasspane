@@ -1382,6 +1382,8 @@ function paintEdge(paint: CanvasRenderingContext2D, panel: GlassPanel, veil: Vei
 	const bentHere = new Float32Array(3);
 	const lyingHere = new Float32Array(4);
 	const softHere = new Float32Array(3);
+	// Not rounded like the colours beside it: where a pixel lies decides what it shows.
+	const edgeHere = new Float64Array(3);
 	const outerLine = highlight * (dark ? 0.26 : 0.22);
 	const lightSpan = Math.abs(LIGHT.x) + Math.abs(LIGHT.y);
 	// A straight side faces the light the same way all along, so only the corners have to ask for every pixel.
@@ -1396,8 +1398,11 @@ function paintEdge(paint: CanvasRenderingContext2D, panel: GlassPanel, veil: Vei
 		const { data } = tile;
 		for (let y = top; y < bottom; y++) {
 			for (let x = left; x < right; x++) {
-				const { depth, nx, ny } = edgeAt(panel, (x + 0.5) / density, (y + 0.5) / density);
+				edgeAt(panel, (x + 0.5) / density, (y + 0.5) / density, edgeHere);
+				const depth = edgeHere[0] ?? 0;
 				if (depth >= bezel) continue;
+				const nx = edgeHere[1] ?? 0;
+				const ny = edgeHere[2] ?? 0;
 				const at = ((y - top) * across + (x - left)) * 4;
 				const coverage = Math.min(1, depth * density + 0.5);
 				if (coverage < 1 / 255) {

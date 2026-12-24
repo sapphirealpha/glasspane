@@ -184,6 +184,14 @@ function pictureOf(width: number, height: number, colorAt: (x: number, y: number
 	return { data: Uint8ClampedArray.from(pixels.flatMap(({ r, g, b }) => [r, g, b, 255])), width, height };
 }
 
+/** Crystal glass in the usual dark theme, with the usual guard. */
+const CRYSTAL: GlassFinish = { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: HALO, adapt: true, dark: true, ...USUAL_THEME.dark, ratio: 4.5, marks: 3, spared: 0.05 };
+
+/** The mood of a wallpaper that is a row of these colours. */
+function moodOfRow(colors: readonly string[]): Mood {
+	return moodOf(pictureOf(colors.length, 1, (x) => hexToRgb(colors[x] ?? '#000000')), [{ x: 0, y: 0, width: colors.length, height: 1 }]);
+}
+
 /** What a panel has behind it that lies on a strip of these colours, with one more pixel beside the panel that must not count. */
 function strip(colors: readonly string[], beside = '#ff00ff'): Behind {
 	const picture = pictureOf(colors.length + 1, 1, (x) => hexToRgb(colors[x] ?? beside));
@@ -969,7 +977,7 @@ void test('a colour in the middle of the scale keeps the shadow of the glass, an
 	const night = ['#0b1030', '#1c1840', '#301c48', '#05081a', '#242050'];
 	const dusk = ['#2b1a40', '#6a4478', '#b0506a', '#3b2a55', '#c8705a'];
 	const portrait = ['#fdfdfe', '#e8eaf2', '#8a5a62', '#c8d4ea', '#3a4a80'];
-	const finish: GlassFinish = { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: HALO, adapt: true, dark: true, ...USUAL_THEME.dark, ratio: 4.5, marks: 3, spared: 0.05 };
+	const finish = CRYSTAL;
 	const wear = (colors: readonly string[], own: { text: string | null; accent: string | null }, change: Partial<GlassFinish> = {}): PageVeil => {
 		const picture = pictureOf(colors.length, 1, (x) => hexToRgb(colors[x] ?? '#000000'));
 		const read = (hex: string | null): Rgb | null => (hex === null ? null : hexToRgb(hex));
@@ -1008,8 +1016,8 @@ void test('a colour in the middle of the scale keeps the shadow of the glass, an
 void test('a draft leaves the outline of a chosen colour as it is, also where the finished drawing will change it', () => {
 	const dusk = strip(['#2b1a40', '#6a4478', '#b0506a', '#3b2a55', '#c8705a']);
 	const teal = hexToRgb('#008080');
-	const finish: GlassFinish = { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: HALO, adapt: true, dark: true, ...USUAL_THEME.dark, ratio: 4.5, marks: 3, spared: 0.05, own: { text: teal, accent: teal, exact: true } };
-	const mood = moodOf(pictureOf(1, 1, () => hexToRgb('#6a4478')), [{ x: 0, y: 0, width: 1, height: 1 }]);
+	const finish: GlassFinish = { ...CRYSTAL, own: { text: teal, accent: teal, exact: true } };
+	const mood = moodOfRow(['#6a4478']);
 	const settled = dressPage(dusk, finish, mood);
 	assert.deepEqual(settled.sides, { text: false, accent: false, glass: true, fitted: AS_CHOSEN }, 'teal would be lost in a dark outline there');
 	for (const [text, accent] of [[true, true], [true, false], [false, true]] as const) {
@@ -1037,7 +1045,7 @@ void test('a chosen colour that would be lost gets lighter or darker in its own 
 	const lightness = (color: Rgb): number => rgbToOklch(color).l;
 	const [kept, moved] = [new Set<string>(), new Set<string>()];
 	for (const [name, colors] of Object.entries(pages)) {
-		const mood = moodOf(pictureOf(colors.length, 1, (x) => hexToRgb(colors[x] ?? '#000000')), [{ x: 0, y: 0, width: colors.length, height: 1 }]);
+		const mood = moodOfRow(colors);
 		for (const [halo, tint, ratio] of [HALO, null].flatMap((halo) => [null, hexToRgb('#7a4fd0')].flatMap((tint) => [0, 4.5, 7].map((ratio) => [halo, tint, ratio] as const)))) {
 			const finish: GlassFinish = { blur: 0, veil: 0.12, tint, highlight: 0.9, shadow: 0.6, depth: 0.7, halo, adapt: true, dark: true, ...USUAL_THEME.dark, ratio, marks: ratio && 3, spared: 0.05 };
 			const usual = dressPage(strip(colors), finish, mood);
@@ -1080,7 +1088,7 @@ void test('a chosen colour that would be lost gets lighter or darker in its own 
 
 void test('what a chosen colour needs of an outline is seen only where the wallpaper has its colour anyway', () => {
 	const dressed = (colors: readonly string[], hex: string, ratio: number, halo: typeof HALO | null = HALO): ReturnType<typeof dressPage> => {
-		const mood = moodOf(pictureOf(colors.length, 1, (x) => hexToRgb(colors[x] ?? '#000000')), [{ x: 0, y: 0, width: colors.length, height: 1 }]);
+		const mood = moodOfRow(colors);
 		const own = { text: hexToRgb(hex), accent: hexToRgb(hex), exact: false };
 		return dressPage(strip(colors), { blur: 0, veil: halo ? 0.12 : 0.62, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo, adapt: true, dark: true, ...USUAL_THEME.dark, ratio, marks: ratio && 3, spared: 0.05, own }, mood);
 	};
@@ -1123,26 +1131,27 @@ void test('a chosen blue is the same all over a window, and stays that when the 
 	/** So many of a hundred spots are as bright as the moon. */
 	const night = (bright: number): string[] => Array.from({ length: 100 }, (_, index) => (index < bright ? '#f4f1e4' : (['#0b1030', '#1c1840', '#301c48', '#141a3c', '#242050'][index % 5] ?? '')));
 	const on = (colors: readonly string[], ratio: number, more: Parameters<typeof dressPage>[4] = {}): ReturnType<typeof dressPage> => {
-		const mood = moodOf(pictureOf(colors.length, 1, (x) => hexToRgb(colors[x] ?? '#000000')), [{ x: 0, y: 0, width: colors.length, height: 1 }]);
+		const mood = moodOfRow(colors);
 		const own = { text: hexToRgb('#6693e5'), accent: null, exact: false };
-		return dressPage(strip(colors), { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: HALO, adapt: true, dark: true, ...USUAL_THEME.dark, ratio, marks: 3, spared: 0.05, own }, mood, null, more);
+		return dressPage(strip(colors), { ...CRYSTAL, ratio, own }, mood, null, more);
 	};
 	for (const ratio of [3, 4.5]) assert.equal(rgbToHex(on(night(3), ratio).needs.text), '#6693e5', String(ratio));
-	// With more and more moon there comes a point where it has to change. It does so later on the way there than on the way back.
+	// With more and more moon there comes a point where it has to change. It does so later on the way there than on the way back:
+	// with ten spots in a hundred, and with seven. Both borders are pinned, since the pictures of users lie between them.
 	const turns = (wasFitted: boolean): number => Array.from({ length: 30 }, (_, bright) => bright).findIndex((bright) => on(night(bright), 4.5, { wasFitted: { text: wasFitted, accent: false } }).sides?.fitted.text === true);
-	assert.ok(turns(false) > turns(true) && turns(true) > 0, `${turns(false)} and ${turns(true)}`);
+	assert.deepEqual([turns(false), turns(true)], [10, 7]);
 	// Around the page it has the shade that it has there, unless the glass is of the other kind.
 	const shade = { text: hexToRgb('#94baff'), accent: hexToRgb('#ffffff') };
-	const mood = moodOf(pictureOf(1, 1, () => hexToRgb('#141a3c')), [{ x: 0, y: 0, width: 1, height: 1 }]);
+	const mood = moodOfRow(['#141a3c']);
 	assert.equal(rgbToHex(on(night(3), 4.5, { lead: { mood, dark: true, own: { ...shade, dark: true } } }).needs.text), '#94baff');
 	assert.equal(rgbToHex(on(night(3), 4.5, { lead: { mood, dark: true, own: { ...shade, dark: false } } }).needs.text), '#6693e5');
 	// The same shade is not another one, whoever has found it.
 	assert.equal(on(night(3), 4.5, { lead: { mood, dark: true, own: { text: hexToRgb('#6693e5'), accent: null, dark: true } } }).sides?.fitted.text, false);
 	// Where it would be lost, it goes on from there. Without a shadow of the text that happens on glass that is not much brighter.
 	const [dim, glow] = [['#0b1030', '#141a3c'], ['#0b1030', '#141a3c', '#5a78b4']].map((colors) => (text: string): ReturnType<typeof dressPage> => {
-		const around = moodOf(pictureOf(colors.length, 1, (x) => hexToRgb(colors[x] ?? '#000000')), [{ x: 0, y: 0, width: colors.length, height: 1 }]);
+		const around = moodOfRow(colors);
 		const own = { text: hexToRgb('#6693e5'), accent: null, exact: false };
-		const finish = { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: null, adapt: true, dark: true, ...USUAL_THEME.dark, ratio: 4.5, marks: 3, spared: 0.05, own };
+		const finish = { ...CRYSTAL, halo: null, own };
 		return dressPage(strip(colors), finish, around, null, { lead: { mood: around, dark: true, own: { text: hexToRgb(text), accent: null, dark: true } } });
 	});
 	assert.equal(rgbToHex(dim?.('#6693e5').needs.text ?? hexToRgb('#000000')), '#6693e5');
@@ -1152,8 +1161,8 @@ void test('a chosen blue is the same all over a window, and stays that when the 
 
 void test('while something is dragged, a chosen colour stays as it is, or stays fitted', () => {
 	const colors = ['#0b1030', '#1c1840', '#301c48', '#05081a', '#242050'];
-	const [night, mood] = [strip(colors), moodOf(pictureOf(colors.length, 1, (x) => hexToRgb(colors[x] ?? '#000000')), [{ x: 0, y: 0, width: colors.length, height: 1 }])];
-	const finish: GlassFinish = { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: HALO, adapt: true, dark: true, ...USUAL_THEME.dark, ratio: 4.5, marks: 3, spared: 0.05 };
+	const [night, mood] = [strip(colors), moodOfRow(colors)];
+	const finish = CRYSTAL;
 	const [navy, sky] = [hexToRgb('#073283'), hexToRgb('#6693e5')];
 	const own = { text: sky, accent: navy, exact: false };
 	const settled = dressPage(night, { ...finish, own }, mood);
@@ -1172,7 +1181,7 @@ void test('the capsules of one title bar show a chosen colour together, or none 
 	const bright = ['#fdfdfe', '#e8eaf2', '#f2d8d4', '#c8d4ea', '#ffffff'];
 	const picture = pictureOf(bright.length, 1, (x) => hexToRgb(bright[x] ?? '#000000'));
 	const mood = moodOf(picture, [{ x: 0, y: 0, width: bright.length, height: 1 }]);
-	const finish: GlassFinish = { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: HALO, adapt: true, dark: true, ...USUAL_THEME.dark, ratio: 4.5, marks: 3, spared: 0.05 };
+	const finish = CRYSTAL;
 	let [together, apart] = [0, 0];
 	// White paper behind one of them, dark hair behind another, a cheek behind the third. Then a calm part of the picture.
 	for (const colors of [['#ffffff', '#5a2030', '#d8a8a0'], ['#ffffff', '#f2d8d4', '#c8d4ea']]) {
@@ -1195,7 +1204,7 @@ void test('without a shadow, headings do not follow a text that cannot be read',
 	const bright = ['#fdfdfe', '#e8eaf2', '#f2d8d4', '#c8d4ea', '#ffffff'];
 	const picture = pictureOf(bright.length, 1, (x) => hexToRgb(bright[x] ?? '#000000'));
 	const mood = moodOf(picture, [{ x: 0, y: 0, width: bright.length, height: 1 }]);
-	const finish: GlassFinish = { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: null, adapt: true, dark: true, ...USUAL_THEME.dark, ratio: 4.5, marks: 3, spared: 0.05 };
+	const finish: GlassFinish = { ...CRYSTAL, halo: null };
 	const usual = dressPage(strip(bright), finish, mood).page;
 	const { page } = dressPage(strip(bright), { ...finish, own: { text: hexToRgb('#ffffff'), accent: null, exact: true } }, mood);
 	assert.equal(page.legible.text, false);
@@ -1209,7 +1218,7 @@ void test('the shadow of a colour of the user\'s own is as strong as it has to b
 	const bright = ['#fdfdfe', '#e8eaf2', '#f2d8d4', '#c8d4ea', '#ffffff'];
 	const [behind, picture] = [strip(bright), pictureOf(bright.length, 1, (x) => hexToRgb(bright[x] ?? '#000000'))];
 	const mood = moodOf(picture, [{ x: 0, y: 0, width: bright.length, height: 1 }]);
-	const finish: GlassFinish = { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: HALO, adapt: true, dark: true, ...USUAL_THEME.dark, ratio: 4.5, marks: 3, spared: 0.05 };
+	const finish = CRYSTAL;
 	const wear = (text: string | null, accent: string | null = null, change: Partial<GlassFinish> = {}): PageVeil => dressPage(behind, { ...finish, ...change, own: { text: text === null ? null : hexToRgb(text), accent: accent === null ? null : hexToRgb(accent), exact: true } }, mood).page;
 	const [navy, white] = [wear('#14233f'), wear('#ffffff')];
 	assert.ok(navy.halo <= 0.3 && navy.legible.text, 'dark blue reads on a bright picture by itself');
@@ -1237,7 +1246,7 @@ void test('the shadow of a colour of the user\'s own is as strong as it has to b
 
 void test('with the colours of the theme, one of the user\'s own still has a shadow that goes with it', () => {
 	const night = strip(['#0b1030', '#1c1840', '#301c48', '#05081a', '#242050']);
-	const finish: GlassFinish = { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: HALO, adapt: false, dark: true, ...USUAL_THEME.dark, ratio: 4.5, marks: 3, spared: 0.05 };
+	const finish: GlassFinish = { ...CRYSTAL, adapt: false };
 	const { needs, page } = dressPage(night, { ...finish, own: { text: null, accent: hexToRgb('#101820'), exact: true } }, null);
 	assert.deepEqual(needs.text, finish.text);
 	assert.equal(rgbToHex(page.heading), '#101820');
@@ -1247,7 +1256,7 @@ void test('with the colours of the theme, one of the user\'s own still has a sha
 
 void test('for a chosen colour, glass is as deep as what it shows, and not as the theme', () => {
 	const [bright, night] = [strip(['#fdfdfe', '#e8eaf2', '#f2d8d4', '#c8d4ea', '#ffffff']), strip(['#0b1030', '#1c1840', '#301c48', '#05081a', '#242050'])];
-	const finish: GlassFinish = { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: HALO, adapt: false, dark: true, ...USUAL_THEME.dark, ratio: 4.5, marks: 3, spared: 0.05 };
+	const finish: GlassFinish = { ...CRYSTAL, adapt: false };
 	const rose = hexToRgb('#d4527a');
 	for (const theme of ['dark', 'light'] as const) {
 		const own = { ...finish, dark: theme === 'dark', ...USUAL_THEME[theme] };

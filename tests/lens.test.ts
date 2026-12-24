@@ -1,16 +1,34 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bend, bendTable, edgeAt, glint, smoothstep, type LensShape } from '../src/pages/lens';
+import { bend, bendTable, edgeAt as edgeInto, glint, smoothstep, type EdgePoint, type LensShape } from '../src/pages/lens';
 
 const PANEL: LensShape = { x: 20, y: 40, width: 400, height: 300, radius: 30 };
 const near = (actual: number, expected: number, tolerance: number, label = ''): void =>
 	assert.ok(Math.abs(actual - expected) <= tolerance, `${label} ${actual} is not ${expected}`);
+
+/** The three numbers that the function leaves behind, by their names. */
+function edgeAt(shape: LensShape, x: number, y: number): EdgePoint {
+	const numbers = new Float64Array(3);
+	edgeInto(shape, x, y, numbers);
+	const [depth = NaN, nx = NaN, ny = NaN] = numbers;
+	return { depth, nx, ny };
+}
 
 void test('depth is measured from the nearest straight edge', () => {
 	assert.deepEqual(edgeAt(PANEL, 25, 190), { depth: 5, nx: -1, ny: 0 });
 	assert.deepEqual(edgeAt(PANEL, 410, 190), { depth: 10, nx: 1, ny: 0 });
 	assert.deepEqual(edgeAt(PANEL, 220, 43), { depth: 3, nx: 0, ny: -1 });
 	assert.deepEqual(edgeAt(PANEL, 220, 345), { depth: -5, nx: 0, ny: 1 });
+});
+
+void test('every answer overwrites all of the one before it', () => {
+	// The drawing asks with the same three numbers for every pixel, straight edges and corners in turn.
+	const numbers = new Float64Array(3);
+	const asked: [number, number][] = [[21, 41], [25, 190], [21, 41], [220, 43], [419, 339], [410, 190], [220, 345]];
+	for (const [x, y] of asked) {
+		edgeInto(PANEL, x, y, numbers);
+		assert.deepEqual(Array.from(numbers), Object.values(edgeAt(PANEL, x, y)), `${x},${y}`);
+	}
 });
 
 void test('corners are cut off and point outwards on the diagonal', () => {

@@ -57,7 +57,6 @@ interface LiveNote {
 	extend?: (setting: Setting) => void;
 }
 
-/** A message whose text depends on what the engine shows right now. */
 /** A small button with an icon at the end of a row. */
 export function iconButton(setting: Setting, icon: string, tooltip: string, onClick: () => void): void {
 	setting.addExtraButton((button) => {
@@ -65,6 +64,7 @@ export function iconButton(setting: Setting, icon: string, tooltip: string, onCl
 	});
 }
 
+/** A message whose text depends on what the engine shows right now. */
 export function liveNote(context: SettingsContext, { name, text, visible, extend }: LiveNote): SettingDefinitionRender {
 	return {
 		name,

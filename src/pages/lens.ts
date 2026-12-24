@@ -27,7 +27,12 @@ const GLASS_INDEX = 1.5;
 /** The light comes from the upper left. A unit vector that points towards it. */
 export const LIGHT = { x: -0.55, y: -0.835 } as const;
 
-export function edgeAt(shape: LensShape, x: number, y: number): EdgePoint {
+/**
+ * Where a point lies on the edge of a panel. The answer goes into three numbers that the caller keeps, in the order
+ * of `EdgePoint`. A drawing asks for every pixel of every edge, and an object for each of them was more for the
+ * collector than everything else in a drawing together.
+ */
+export function edgeAt(shape: LensShape, x: number, y: number, into: Float64Array): void {
 	const halfWidth = shape.width / 2;
 	const halfHeight = shape.height / 2;
 	const radius = Math.min(shape.radius, halfWidth, halfHeight);
@@ -39,13 +44,18 @@ export function edgeAt(shape: LensShape, x: number, y: number): EdgePoint {
 	const qy = Math.abs(dy) - (halfHeight - radius);
 	if (qx <= 0 || qy <= 0) {
 		const horizontal = qx > qy;
-		return { depth: radius - Math.max(qx, qy), nx: horizontal ? signX : 0, ny: horizontal ? 0 : signY };
+		into[0] = radius - Math.max(qx, qy);
+		into[1] = horizontal ? signX : 0;
+		into[2] = horizontal ? 0 : signY;
+		return;
 	}
 	const reach = (qx ** CORNER_EXPONENT + qy ** CORNER_EXPONENT) ** (1 / CORNER_EXPONENT);
 	const gx = (qx / reach) ** (CORNER_EXPONENT - 1);
 	const gy = (qy / reach) ** (CORNER_EXPONENT - 1);
 	const slope = Math.hypot(gx, gy) || 1;
-	return { depth: (radius - reach) / slope, nx: (gx / slope) * signX, ny: (gy / slope) * signY };
+	into[0] = (radius - reach) / slope;
+	into[1] = (gx / slope) * signX;
+	into[2] = (gy / slope) * signY;
 }
 
 /**

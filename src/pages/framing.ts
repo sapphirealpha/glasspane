@@ -645,14 +645,20 @@ function goOn(image: HTMLImageElement, box: Box, page: Size, sides: readonly Sid
 	// Where it cannot reach far it sways less, or there would be nothing of it in places.
 	const swing = Math.min(SWAY * longer, furthest / 3);
 	const swaying = Float32Array.from({ length: along }, (_, line) => sway((line + 0.5) / longer) * swing);
-	const ground = smallGround(image, box, page, sides, reflect);
-	const { data: blurred } = outOfFocus(ground, GLOW.map(({ blur }) => blur)).getImageData(0, 0, width, height * GLOW.length);
+	const { data: blurred } = outOfFocus(smallGround(image, box, page, sides, reflect), GLOW.map(({ blur }) => blur)).getImageData(0, 0, width, height * GLOW.length);
+	const sheets = GLOW.map(({ inside, reach, strength, lift }, layer) => ({ from: -inside * longer, to: Math.min(reach * longer, furthest), strength, lift, first: layer * width * height * 4 }));
 	const result = sheet(width, height);
 	const pixels = result.createImageData(width, height);
+	// What follows is done for every pixel of the small sheet. So the bytes are asked of the browser once, and two colors are used again and again instead of new ones each time.
+	const { data } = pixels;
+	const [ground, glow] = [{ r: 0, g: 0, b: 0 }, { r: 0, g: 0, b: 0 }];
 	for (let line = 0; line < along; line++) {
+		const swayed = swaying[line] ?? 0;
 		for (let step = 0; step < across; step++) {
 			const pixel = (upright ? line * width + step : step * width + line) * 4;
-			let [r, g, b] = [0, 0, 0];
+			let r = 0;
+			let g = 0;
+			let b = 0;
 			for (const { weights, colors } of lanes) {
 				const weight = weights[step] ?? 0;
 				const color = colors[line];
@@ -661,23 +667,27 @@ function goOn(image: HTMLImageElement, box: Box, page: Size, sides: readonly Sid
 				g += color.g * weight;
 				b += color.b * weight;
 			}
-			const ground = { r, g, b };
-			for (const [layer, { inside, reach, strength, lift }] of GLOW.entries()) {
-				const end = Math.min(reach * longer, furthest);
+			ground.r = r;
+			ground.g = g;
+			ground.b = b;
+			for (const { from, to, strength, lift, first } of sheets) {
 				let share = 0;
-				for (const { weights, distances } of lanes) share += (weights[step] ?? 0) * (1 - smoothstep(-inside * longer, end, (distances[step] ?? 0) + (swaying[line] ?? 0)));
+				for (const { weights, distances } of lanes) share += (weights[step] ?? 0) * (1 - smoothstep(from, to, (distances[step] ?? 0) + swayed));
 				if (share === 0) continue;
-				const from = layer * width * height * 4 + pixel;
-				const color = towards({ r: blurred[from] ?? 0, g: blurred[from + 1] ?? 0, b: blurred[from + 2] ?? 0 }, ground, lift);
-				const cover = ((blurred[from + 3] ?? 0) / 255) * share * strength;
-				r += (color.r - r) * cover;
-				g += (color.g - g) * cover;
-				b += (color.b - b) * cover;
+				const at = first + pixel;
+				glow.r = blurred[at] ?? 0;
+				glow.g = blurred[at + 1] ?? 0;
+				glow.b = blurred[at + 2] ?? 0;
+				towards(glow, ground, lift, glow);
+				const cover = ((blurred[at + 3] ?? 0) / 255) * share * strength;
+				r += (glow.r - r) * cover;
+				g += (glow.g - g) * cover;
+				b += (glow.b - b) * cover;
 			}
-			pixels.data[pixel] = r;
-			pixels.data[pixel + 1] = g;
-			pixels.data[pixel + 2] = b;
-			pixels.data[pixel + 3] = 255;
+			data[pixel] = r;
+			data[pixel + 1] = g;
+			data[pixel + 2] = b;
+			data[pixel + 3] = 255;
 		}
 	}
 	result.putImageData(pixels, 0, 0);
@@ -709,13 +719,17 @@ function colorfulness({ r, g, b }: Rgb, brightness: number): number {
  * takes on the color of that too. A white cloud would otherwise get grey on its way into
  * a blue sky, and a sunset brown in the night above it.
  */
-export function towards(color: Rgb, ground: Rgb, share: number): Rgb {
+export function towards(color: Rgb, ground: Rgb, share: number, into: Rgb = { r: 0, g: 0, b: 0 }): Rgb {
 	const [own, behind] = [brightnessOf(color), brightnessOf(ground)];
 	const behindColor = colorfulness(ground, behind);
 	const paler = behindColor > 0 ? Math.max(0, 1 - colorfulness(color, own) / behindColor) : 0;
 	const gives = Math.max(paler, smoothstep(0, BRIGHTER, own - behind));
 	const move = (from: number, to: number): number => Math.min(255, Math.max(0, from + (behind - own + (to - behind - (from - own)) * gives) * share));
-	return { r: move(color.r, ground.r), g: move(color.g, ground.g), b: move(color.b, ground.b) };
+	// Each channel is read before it is written, so `into` may be the color itself.
+	into.r = move(color.r, ground.r);
+	into.g = move(color.g, ground.g);
+	into.b = move(color.b, ground.b);
+	return into;
 }
 
 /** Always the same grain, so that it does not flicker while something is dragged. */

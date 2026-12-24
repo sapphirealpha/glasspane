@@ -3,7 +3,6 @@ import type { BakeResult, GlassPanel } from './bake';
 import type { Box } from './framing';
 import { GlassPane, OPTION_CLASSES, boxOf, capsuleOn, panelOn, type Origin, type PaneLayout, type PaneLook } from './glass-pane';
 
-
 /** How far the dark line around a panel reaches, px. */
 const EDGE = 2;
 /** Header parts that get a capsule each. */
