@@ -19,7 +19,7 @@ storage                               └─ environment: theme colors, platform
 - `src/windows/` finds windows and writes to one document at a time.
 - `src/pages/` draws glass behind single notes. It has its own data (`pages` in `data.json`) and does not go through the compiler.
 - `src/native/window-material.ts` is the only file that touches Electron.
-- `src/safety/` holds the ways back: trial period, start guard, conflict check.
+- `src/safety/` holds the ways back: trial period, start guard, conflict check, and the careful reading and writing of the settings file.
 - `src/main.ts` owns the data and is the only place that changes it.
 
 ## Decisions
@@ -87,7 +87,7 @@ A page can ask for its wallpaper to fill the main window (`sidebars`). Then the 
 - The glass for all notes keeps the window while something without glass is in front, the board of another plugin for example. That has the ground of the theme then, and so has a note without glass beside the page. A page with settings of its own says by itself whether the sidebars have glass while it is there, because nothing about it may change when a glass for all notes comes along.
 - What was left stays drawn for a minute (`RESTING_MS`): the window, and up to three pages with a wallpaper to themselves. The way from a home page to a note and back is a frequent one, and took a fifth of a second that way instead of half a second. There is only one window, though: between two pages that fill it with different wallpapers it is painted over each time.
 - Nothing that is clicked moves. The file list would otherwise jump under the pointer with every step from a page with glass to one without. The glass of a sidebar is a few pixels smaller than the sidebar, and what lies in it is pulled out by as much (the margins in `styles.css`). The status bar has a fixed place at the edge for the same reason: other plugins ask how high it reaches.
-- All parts have the hues of the whole wallpaper, or the window would have several sets of colours, and they would change with every sidebar that closes. For the same reason a colour that the user has chosen has the shade everywhere that the page has found for it (`Lead.own`), as far as the glass is of the same kind, and one that had to change once does so again for less than one that has not (`wasFitted`). Whether text is light or dark is asked for each part, because a wallpaper can be bright on one side and dark on the other, but near the middle they go along with the page (`moodWithin`).
+- All parts have the hues of the whole wallpaper, or the window would have several sets of colours, and they would change with every sidebar that closes. For the same reason a colour that the user has chosen has the shade in all parts, and in all notes beside each other, that the page in use has found for it (`Lead.own`), as far as the glass is of the same kind and the shade can be read there. While only sizes change, one that had to change once does so again for less than one that has not (`wasFitted`). Another look starts anew, so the same settings always give the same colour. Whether text is light or dark is asked for each part, because a wallpaper can be bright on one side and dark on the other, but near the middle they go along with the page (`moodWithin`).
 - What a sidebar shows wears the classes of a page, so that all the rules for text, icons and surfaces in a note apply there too. `gp-page-side` takes back the few that are about its layout.
 - Of the pages on the screen that ask for the window, the one used last has it (`leaderOf`). It keeps it while a note without glass is in use beside it. Other pages have their own wallpaper, as they do in pop-out windows. So have stacked tabs, which slide over each other while the wallpaper stands still.
 - Drawing all of a window of two million device pixels took about 0.3 seconds on the same laptop. A rough version comes first when it opens, and also when a sidebar opens or closes, because several changes follow each other then. The panes get sharp one after the other, with a pause between them in which the app can answer. While only sizes change, a draft keeps the colours that the last finished drawing has found (`Dress`). What lies behind the glass is looked at once for each piece of the picture and each blur (`viewsOf`), since most sliders have no say in it.
@@ -179,6 +179,18 @@ A translucent pane is only as readable as the worst color behind it. For each re
 ### Data that stays on the device
 
 Performance level, battery saving and permission for native glass live in local storage, because they describe a machine. Everything else is in `data.json` and can be synced.
+
+### Settings that cannot be read
+
+Another program can hold `data.json`, for example a sync while the computer starts. The app then gives a plugin nothing, just as if there were no settings, and the first save would put the defaults in the place of everything that has been set up. So when the app has nothing, `SettingsFile` looks at the file itself:
+
+- One that cannot be opened, or that is only half there, is tried again for a second and a half. If it still cannot be opened then, the defaults are in use, a notice says so, and the plugin goes on trying. Nothing is written until the file has been read. Then the settings in it take over, even if something has been changed meanwhile.
+- A damaged one is copied to `data-unreadable-<time>.json` before the defaults take its place.
+- The same goes for a file that a sync puts in place while the app runs, because the sync can still hold it when the app says that it has changed. What is in memory stays in use until then.
+
+The app is just as quiet when it cannot write. So a save looks whether the settings have arrived, tries again if they have not, and says so after the third time.
+
+The rule of a page whose dialog is open is only saved when it says something that the page does not get from its folder or from all notes anyway. The app does not close dialogs when it quits, so a copy in the file would stay there for good.
 
 ## Compatibility notes
 

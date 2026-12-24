@@ -20,8 +20,8 @@ export interface Lead {
 	mood: Mood;
 	/** The glass of the page is deep. Null for the page itself, which goes by nothing but the wallpaper behind it. */
 	dark: boolean | null;
-	/** The colours of text and links on the page. One that the user has chosen has the same shade everywhere on glass of that kind. */
-	own: { text: Rgb; accent: Rgb } | null;
+	/** The shade that the colours of the user's own have been given elsewhere in the window, on glass that is `dark` or is not. They have the same wherever they can. */
+	own: { text: Rgb | null; accent: Rgb | null; dark: boolean } | null;
 }
 
 /** Radians, and OKLab chroma. */

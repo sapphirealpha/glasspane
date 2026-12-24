@@ -1,4 +1,4 @@
-import type { PageRule } from '../settings/model';
+import type { PageGlass, PageRule } from '../settings/model';
 
 /** Which notes get glass. A note's own rule wins, then the rule of the folder closest to it, and at last the one for every note. */
 export function ruleFor(rules: readonly PageRule[], path: string): PageRule | null {
@@ -16,6 +16,24 @@ export function ruleFor(rules: readonly PageRule[], path: string): PageRule | nu
 /** The rule for every note that no other is about. */
 export function ruleForAll(rules: readonly PageRule[]): PageRule | null {
 	return rules.find(({ kind }) => kind === 'vault') ?? null;
+}
+
+export function isSameGlass(one: PageGlass | null | undefined, other: PageGlass | null | undefined): boolean {
+	return JSON.stringify(one) === JSON.stringify(other);
+}
+
+/** What would give a page its glass if this rule were not there: a folder around it, or the rule for all notes. */
+export function sharedRule(rules: readonly PageRule[], { id: own, kind, path }: PageRule): PageRule | null {
+	if (kind === 'vault') return null;
+	return ruleFor(
+		rules.filter(({ id }) => id !== own),
+		kind === 'folder' ? `${path}/` : path,
+	);
+}
+
+/** Whether the page would look the same without this rule. */
+export function saysNothingNew(rules: readonly PageRule[], rule: PageRule): boolean {
+	return isSameGlass(sharedRule(rules, rule)?.glass, rule.glass);
 }
 
 /**

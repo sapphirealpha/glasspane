@@ -34,48 +34,56 @@ void test('the views of the app go by their file, or with all notes where they h
 	assert.deepEqual(['md', 'base', 'canvas', 'pdf', 'png', 'css'].map(isPage), [true, true, true, false, false, false]);
 });
 
-/** A graph that looks up its colours the way the app's own does: on the body. */
-function graphOn(body: Record<string, string>, colors: Record<string, string>): { view: View; seen: Record<string, string>[]; classes: Set<string>; resized: () => number } {
-	const classes = new Set<string>();
-	const seen: Record<string, string>[] = [];
-	let count = 0;
-	const content = {};
-	const containerEl = {
-		closest: () => null,
-		querySelector: () => content,
-		classList: { contains: (name: string) => classes.has(name), add: (name: string) => classes.add(name), remove: (name: string) => classes.delete(name) },
-		colors,
-	};
-	const view = { getViewType: () => 'graph', containerEl, onResize: () => (count += 1), renderer: { testCSS: () => seen.push({ ...body }) } };
-	return { view: view as unknown as View, seen, classes, resized: () => count };
-}
-
-void test('a graph has the colours of its page for as long as it lies on one', () => {
+/** The body of a window, what it has on, who listens to it, and what is watched in it. */
+function bodyOf(): { body: HTMLElement; own: Record<string, string>; heard: Set<unknown>; watched: Set<object>; report: () => void } {
+	const own: Record<string, string> = {};
+	const heard = new Set<unknown>();
 	const watched = new Set<object>();
-	let report: (entries: { target: object }[]) => void = () => undefined;
+	let tell: (entries: { target: object }[]) => void = () => undefined;
 	class Observer {
-		constructor(callback: typeof report) {
-			report = callback;
+		constructor(callback: typeof tell) {
+			tell = callback;
 		}
 		observe = (element: object): void => void watched.add(element);
 		unobserve = (element: object): void => void watched.delete(element);
 		disconnect = (): void => watched.clear();
 	}
+	const body = {
+		ownerDocument: { defaultView: { ResizeObserver: Observer } },
+		setCssProps: (props: Record<string, string>) => Object.assign(own, props),
+		style: { removeProperty: (name: string) => delete own[name] },
+		addEventListener: (_: string, listener: unknown) => heard.add(listener),
+		removeEventListener: (_: string, listener: unknown) => heard.delete(listener),
+	};
+	return { body: body as unknown as HTMLElement, own, heard, watched, report: () => tell(Array.from(watched, (target) => ({ target }))) };
+}
+
+/** A graph that looks up its colours the way the app's own does: on the body. */
+function graphOn({ body, own }: ReturnType<typeof bodyOf>, colors: Record<string, string>): { view: View; seen: Record<string, string>[]; classes: Set<string>; resized: () => number } {
+	const classes = new Set<string>();
+	const seen: Record<string, string>[] = [];
+	let count = 0;
+	const content = {};
+	const containerEl = {
+		ownerDocument: { body },
+		closest: () => null,
+		querySelector: () => content,
+		classList: { contains: (name: string) => classes.has(name), add: (name: string) => classes.add(name), remove: (name: string) => classes.delete(name) },
+		colors,
+	};
+	const view = { getViewType: () => 'graph', containerEl, onResize: () => (count += 1), renderer: { testCSS: () => seen.push({ ...own }) } };
+	return { view: view as unknown as View, seen, classes, resized: () => count };
+}
+
+void test('a graph has the colours of its page for as long as it lies on one', () => {
 	const world = globalThis as unknown as Record<string, unknown>;
-	const before = [world.ResizeObserver, world.getComputedStyle];
-	world.ResizeObserver = Observer;
+	const before = world.getComputedStyle;
 	world.getComputedStyle = (element: { colors: Record<string, string> }) => ({ getPropertyValue: (name: string) => element.colors[name] ?? '' });
 	try {
-		const own: Record<string, string> = {};
-		const heard = new Set<unknown>();
-		const body = {
-			setCssProps: (props: Record<string, string>) => Object.assign(own, props),
-			style: { removeProperty: (name: string) => delete own[name] },
-			addEventListener: (_: string, listener: unknown) => heard.add(listener),
-			removeEventListener: (_: string, listener: unknown) => heard.delete(listener),
-		} as unknown as HTMLElement;
+		const main = bodyOf();
+		const { body, own, heard, watched, report } = main;
 		const colors = { '--graph-text': '#111826', '--graph-node': 'gray' };
-		const { view, seen, classes, resized } = graphOn(own, colors);
+		const { view, seen, classes, resized } = graphOn(main, colors);
 		const views = new DrawnViews(body);
 		views.update([view]);
 		assert.deepEqual([seen.length, watched.size], [0, 0], 'on the ground of the theme there is nothing to do');
@@ -87,7 +95,7 @@ void test('a graph has the colours of its page for as long as it lies on one', (
 		assert.ok(classes.has(INKED_CLASS));
 		// The margins of the page make it smaller, of which the app does not tell it.
 		assert.equal(watched.size, 1);
-		for (const target of watched) report([{ target }]);
+		report();
 		assert.equal(resized(), 1);
 		// Again only when there is something new.
 		views.update([view]);
@@ -106,8 +114,14 @@ void test('a graph has the colours of its page for as long as it lies on one', (
 		views.update([view]);
 		views.remove();
 		assert.deepEqual([seen.length, seen.at(-1), classes.has(INKED_CLASS), watched.size, resized(), heard.size], [6, {}, false, 0, 2, 0]);
-		// A card of a canvas is edited in a document of its own, which gets the colours that the card has.
+		// A card of a canvas is edited in a document of its own, which gets the colours that the card has, in whatever window it is.
 		const cards = new DrawnViews(body);
+		const popout = bodyOf();
+		const [here, there] = [graphOn(main, colors).view, graphOn(popout, colors).view];
+		cards.update([here, there]);
+		assert.deepEqual([heard.size, popout.heard.size], [1, 1]);
+		cards.update([here, there]);
+		assert.deepEqual([heard.size, popout.heard.size], [1, 1]);
 		const inside: Record<string, string> = {};
 		const frame = (isCard: boolean, isOnGlass: boolean): object => ({
 			colors: { '--background-primary': '#f8f6fa', '--text-normal': '#111826' },
@@ -115,21 +129,37 @@ void test('a graph has the colours of its page for as long as it lies on one', (
 			closest: () => (isOnGlass ? {} : null),
 			contentDocument: { body: { setCssProps: (props: Record<string, string>) => Object.assign(inside, props) } },
 		});
-		const focus = (target: object): void => heard.forEach((listener) => (listener as (event: { target: object }) => void)({ target }));
-		focus(frame(false, true));
-		focus(frame(true, false));
-		assert.deepEqual(inside, {});
-		focus(frame(true, true));
-		assert.deepEqual([inside['--background-primary'], inside['--text-normal']], ['#f8f6fa', '#111826']);
+		for (const listeners of [heard, popout.heard]) {
+			const focus = (target: object): void => listeners.forEach((listener) => (listener as (event: { target: object }) => void)({ target }));
+			for (const name of Object.keys(inside)) delete inside[name];
+			focus(frame(false, true));
+			focus(frame(true, false));
+			assert.deepEqual(inside, {});
+			focus(frame(true, true));
+			assert.deepEqual([inside['--background-primary'], inside['--text-normal']], ['#f8f6fa', '#111826']);
+		}
+		cards.update([here]);
+		assert.deepEqual([heard.size, popout.heard.size], [1, 0], 'that window is closed');
+		// A tab that goes to another window is watched there. The one that it has left may be covered, and would not tell.
+		const moving = graphOn(main, colors);
+		moving.classes.add(READY_CLASS);
+		cards.update([here, moving.view]);
+		assert.deepEqual([watched.size, popout.watched.size], [1, 0]);
+		(moving.view.containerEl as unknown as { ownerDocument: object }).ownerDocument = { body: popout.body };
+		cards.update([here, moving.view]);
+		assert.deepEqual([watched.size, popout.watched.size], [0, 1]);
+		popout.report();
+		assert.equal(moving.resized(), 1);
+		cards.update([here, there]);
 		cards.remove();
-		assert.equal(heard.size, 0);
+		assert.deepEqual([heard.size, popout.heard.size], [0, 0]);
 		// One that cannot do that is left alone, and keeps the ground of the theme.
-		const other = graphOn(own, colors);
+		const other = graphOn(main, colors);
 		(other.view as unknown as { renderer: object }).renderer = {};
 		other.classes.add(READY_CLASS);
 		new DrawnViews(body).update([other.view]);
 		assert.deepEqual([other.classes.has(INKED_CLASS), own], [false, {}]);
 	} finally {
-		[world.ResizeObserver, world.getComputedStyle] = before;
+		world.getComputedStyle = before;
 	}
 });

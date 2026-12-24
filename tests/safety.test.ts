@@ -144,70 +144,121 @@ void test('an absent or broken plugin list means no known conflicts', async (con
 	assert.equal(warn.mock.callCount(), 1);
 });
 
-/** A settings file that can be opened from a certain try on, and what has been done to it. */
-function heldFile(text: string, freeAt: number): { file: SettingsFile; waited: number[]; kept: string[] } {
+/** A settings file as it is at each look: its text, null for none, or undefined while another program holds it. The last one stays. */
+function settingsFile(...states: readonly (string | null | undefined)[]): { file: SettingsFile; waited: number[] } {
 	const waited: number[] = [];
-	const kept: string[] = [];
-	let tries = 0;
-	const isHeld = (): boolean => tries < freeAt;
+	let look = 0;
+	const text = (): string | null | undefined => states[Math.min(look, states.length - 1)];
 	const file = new SettingsFile({
 		// Like the app, which says nothing about why.
 		load: () => {
-			tries++;
-			if (isHeld()) return Promise.resolve(undefined);
 			try {
-				return Promise.resolve(JSON.parse(text) as unknown);
+				return Promise.resolve(JSON.parse(text() ?? '') as unknown);
 			} catch {
-				return Promise.resolve(undefined);
+				return Promise.resolve(text() === null ? null : undefined);
 			}
 		},
-		read: () => (isHeld() ? Promise.reject(new Error('EBUSY')) : Promise.resolve(text)),
-		setAside: (damaged) => Promise.resolve(void kept.push(damaged)),
+		read: () => {
+			const now = text();
+			look++;
+			return now === undefined ? Promise.reject(new Error('EBUSY')) : Promise.resolve(now);
+		},
+		store: () => Promise.resolve(),
 		wait: (ms) => Promise.resolve(void waited.push(ms)),
 	});
-	return { file, waited, kept };
+	return { file, waited };
 }
 
-void test('a settings file that cannot be opened is not taken for an empty one', async () => {
-	const text = '{"schema":1,"pages":[1,2,3]}';
-	// Free at once, or after a moment.
-	for (const freeAt of [1, 2, 4]) {
-		const { file, waited, kept } = heldFile(text, freeAt);
-		assert.deepEqual(await file.open(), JSON.parse(text));
-		assert.deepEqual([file.isHeld, waited.length, kept], [false, freeAt - 1, []]);
+const SETTINGS = '{"schema":1,"pages":[1,2,3]}';
+
+void test('a settings file that cannot be opened, or is only half there, is not taken for one without settings', async () => {
+	// Free at once, after a moment, or while a sync is still writing.
+	for (const before of [[], [undefined], [undefined, undefined, undefined], ['', '{"schema":1,"pa'], [undefined, '']]) {
+		const { file, waited } = settingsFile(...before, SETTINGS);
+		assert.deepEqual(await file.open(), JSON.parse(SETTINGS));
+		assert.deepEqual([file.isHeld, file.damaged, waited.length], [false, null, before.length]);
 	}
 	// Held for longer than a start should wait. It says so, and has the settings when it is asked again later.
-	const { file, waited, kept } = heldFile(text, 8);
+	const { file, waited } = settingsFile(...Array.from({ length: 7 }, () => undefined), SETTINGS);
 	assert.equal(await file.open(), null);
 	assert.ok(file.isHeld);
 	const total = waited.reduce((sum, ms) => sum + ms, 0);
 	assert.ok(total >= 1000 && total <= 2000, `${total} ms`);
 	assert.equal(await file.open([]), null);
 	assert.ok(file.isHeld);
-	assert.equal(await file.open([]), null);
-	assert.deepEqual(await file.open([]), JSON.parse(text));
-	assert.deepEqual([file.isHeld, kept], [false, []]);
+	assert.deepEqual(await file.open([100]), JSON.parse(SETTINGS));
+	assert.deepEqual([file.isHeld, file.damaged], [false, null]);
 });
 
-void test('a damaged settings file is set aside, and one that is not there is no reason to wait', async () => {
-	for (const [text, copies] of [['{"schema":1,"pa', 1], ['[1,2]', 1], ['', 0], [' \n', 0]] as const) {
-		const { file, waited, kept } = heldFile(text, 1);
+void test('a damaged settings file is handed over, and one that is not there is no reason to wait', async () => {
+	for (const [text, damaged, waits] of [['{"schema":1,"pa', '{"schema":1,"pa', 4], ['[1,2]', '[1,2]', 4], ['', null, 4], [null, null, 0]] as const) {
+		const { file, waited } = settingsFile(text);
 		assert.equal(await file.open(), null);
-		assert.deepEqual([file.isHeld, waited, kept.length], [false, [], copies], JSON.stringify(text));
+		assert.deepEqual([file.isHeld, file.damaged, waited.length], [false, damaged, waits], JSON.stringify(text));
 	}
+	// One that has been repaired since is not damaged any more.
+	const { file } = settingsFile('{', SETTINGS);
+	assert.equal(await file.open([]), null);
+	assert.equal(file.damaged, '{');
+	assert.deepEqual(await file.open([]), JSON.parse(SETTINGS));
+	assert.equal(file.damaged, null);
 });
 
 void test('a settings file that is let go between two looks at it is neither damaged nor lost', async () => {
 	let looks = 0;
-	const kept: string[] = [];
-	const text = '{"schema":1}';
 	// The app could not open it, but right after that it can be read.
 	const file = new SettingsFile({
-		load: () => Promise.resolve(looks++ === 0 ? undefined : (JSON.parse(text) as unknown)),
-		read: () => Promise.resolve(text),
-		setAside: (damaged) => Promise.resolve(void kept.push(damaged)),
+		load: () => Promise.resolve(looks++ === 0 ? undefined : (JSON.parse(SETTINGS) as unknown)),
+		read: () => Promise.resolve(SETTINGS),
+		store: () => Promise.resolve(),
 		wait: () => Promise.resolve(),
 	});
-	assert.deepEqual(await file.open(), { schema: 1 });
-	assert.deepEqual([file.isHeld, kept], [false, []]);
+	assert.equal(await file.open([]), null);
+	assert.deepEqual([file.isHeld, file.damaged], [true, null]);
+	assert.deepEqual(await file.open([]), JSON.parse(SETTINGS));
+	assert.equal(file.isHeld, false);
+});
+
+void test('nothing is written while a settings file is being read', async () => {
+	const held: boolean[] = [];
+	let letGo = (): void => undefined;
+	const file = new SettingsFile({
+		load: () => new Promise((resolve) => (letGo = (): void => resolve(JSON.parse(SETTINGS)))),
+		read: () => Promise.resolve(SETTINGS),
+		store: () => Promise.resolve(),
+		wait: () => Promise.resolve(),
+	});
+	const opening = file.open();
+	held.push(file.isHeld);
+	letGo();
+	await opening;
+	held.push(file.isHeld);
+	assert.deepEqual(held, [true, false]);
+});
+
+void test('a save that the app says nothing about is only one when the settings are in the file', async (context) => {
+	context.mock.method(console, 'error', () => undefined);
+	let text: string | null = null;
+	let mode: 'works' | 'ignores' | 'locks' | 'throws' = 'works';
+	const file = new SettingsFile({
+		load: () => Promise.resolve(null),
+		read: () => (mode === 'locks' ? Promise.reject(new Error('EBUSY')) : Promise.resolve(text)),
+		store: (settings) => {
+			if (mode === 'throws') return Promise.reject(new Error('EPERM'));
+			if (mode === 'works') text = JSON.stringify(settings, undefined, 2);
+			return Promise.resolve();
+		},
+		wait: () => Promise.resolve(),
+	});
+	mode = 'ignores';
+	assert.equal(await file.save({ schema: 1 }), false, 'no file, and none was written');
+	mode = 'works';
+	assert.equal(await file.save({ schema: 1, pages: [1], none: undefined }), true);
+	for (const trouble of ['ignores', 'locks', 'throws'] as const) {
+		mode = trouble;
+		assert.equal(await file.save({ schema: 1, pages: [1, 2] }), false, trouble);
+	}
+	mode = 'works';
+	assert.equal(await file.save({ schema: 1, pages: [1, 2] }), true);
+	assert.deepEqual(JSON.parse(String(text)), { schema: 1, pages: [1, 2] });
 });

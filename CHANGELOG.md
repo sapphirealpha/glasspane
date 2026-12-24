@@ -25,6 +25,7 @@ First version.
 - Ready-made looks, saved looks, and import and export as JSON.
 - A readability guard that raises the opacity when text would lose contrast.
 - Ways back from a look that went wrong: a 15 second trial for risky changes, a pause after two unfinished starts, commands and command line handlers.
+- Settings are safe while a sync holds their file: it is read as soon as it can be opened, and nothing is written before. A damaged file is copied before the defaults take its place.
 - A light performance level, also used on battery power.
 - An icon in the ribbon that opens the settings of the current page.
 - English, Traditional and Simplified Chinese, Japanese, Korean, German, French and Spanish.

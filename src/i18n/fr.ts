@@ -13,7 +13,7 @@ export const fr: Record<MessageKey, string> = {
 	'command.pageGlass': 'Régler le verre de la note actuelle',
 	'command.pageGlassForAll': 'Régler le verre de toutes les notes',
 	'notice.reset': 'L’habillage a été réinitialisé.',
-	'notice.saveFailed': 'Glasspane n’a pas pu enregistrer ses paramètres. Consultez la console développeur pour en savoir plus.',
+	'notice.saveFailed': 'Glasspane ne peut pas enregistrer ses paramètres pour le moment et continue d’essayer. Si Obsidian est fermé avant que cela réussisse, les dernières modifications seront perdues.',
 	'notice.held': 'Le fichier de paramètres de Glasspane ne peut pas être ouvert pour le moment, les valeurs par défaut sont donc utilisées. Vos paramètres reviendront dès qu’il pourra être ouvert. Les modifications faites d’ici là ne seront pas enregistrées.',
 	'notice.unreadable': 'Le fichier de paramètres de Glasspane était endommagé, les valeurs par défaut sont donc utilisées. Une copie du fichier endommagé se trouve ici : {path}.',
 	'cli.reset': 'Réinitialiser l’habillage, au cas où l’interface serait difficile à utiliser',

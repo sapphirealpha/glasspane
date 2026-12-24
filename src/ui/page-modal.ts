@@ -4,7 +4,7 @@ import type GlasspanePlugin from '../main';
 import { alone, firstFocus, sizeOf, switchFocus, type Focus, type Place } from '../pages/framing';
 import type { PageGlassLayer } from '../pages/page-glass';
 import { PAGE_STYLES, PAGE_STYLE_IDS, styleOf } from '../pages/page-styles';
-import { ruleFor } from '../pages/page-rules';
+import { isSameGlass, saysNothingNew, sharedRule } from '../pages/page-rules';
 import { framingOf } from '../pages/picture-store';
 import { rgbToHex, type Rgb } from '../style/color';
 import { LIMITS, PAGE_FILLS, PAGE_FITS, PAGE_SCENES, defaultPageGlass, type PageFill, type PageFit, type PageGlass, type PageRule, type PageScene, type Range } from '../settings/model';
@@ -58,10 +58,6 @@ const SLIDERS: readonly SliderRow[] = [
 	{ key: 'margin', range: LIMITS.pageMargin, format: pixels },
 	{ key: 'radius', range: LIMITS.pageRadius, format: pixels },
 ];
-
-function isSame(one: PageGlass | null | undefined, other: PageGlass): boolean {
-	return JSON.stringify(one) === JSON.stringify(other);
-}
 
 /** For a row of several buttons, which do not fit beside its name in every language. */
 const BUTTON_ROW = 'gp-button-row';
@@ -132,11 +128,9 @@ export class PageGlassModal extends Modal {
 		return this.rule.glass;
 	}
 
-	/** What gives this page its glass when it has none of its own: a folder around it, or the rule for all notes. */
+	/** What gives this page its glass when it has none of its own. */
 	private inherited(): PageRule | null {
-		const { id: own, kind, path } = this.rule;
-		if (kind === 'vault') return null;
-		return ruleFor(this.plugin.data.pages.filter(({ id }) => id !== own), kind === 'folder' ? `${path}/` : path);
+		return sharedRule(this.plugin.data.pages, this.rule);
 	}
 
 	override onOpen(): void {
@@ -171,8 +165,9 @@ export class PageGlassModal extends Modal {
 		if (this.renamed) this.app.vault.offref(this.renamed);
 		this.framer?.remove();
 		this.framer = null;
-		// A page that has been given nothing of its own goes on following what it shares.
-		if (this.before === null && isSame(this.inherited()?.glass, this.glass)) this.plugin.removePageRule(this.rule.id);
+		// A page that has been given nothing of its own goes on following what it shares. A picture that is still loading will be something.
+		if (this.before === null && this.picked === '' && saysNothingNew(this.plugin.data.pages, this.rule)) this.plugin.removePageRule(this.rule.id);
+		this.plugin.settle(this.rule.id);
 		this.syncs.length = 0;
 		this.contentEl.empty();
 	}
@@ -270,7 +265,7 @@ export class PageGlassModal extends Modal {
 			.setName(t('pages.forAll'))
 			.addButton((button) => {
 				const shared = (): PageGlass | null => plugin.pageRule('vault', '')?.glass ?? null;
-				const isUsed = (): boolean => isSame(shared(), this.glass);
+				const isUsed = (): boolean => isSameGlass(shared(), this.glass);
 				button.onClick(() => {
 					if (isUsed()) this.undoForAll();
 					else {

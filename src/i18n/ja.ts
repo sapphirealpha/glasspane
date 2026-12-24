@@ -13,7 +13,7 @@ export const ja: Record<MessageKey, string> = {
 	'command.pageGlass': '現在のノートのガラスを設定',
 	'command.pageGlassForAll': 'すべてのノートのガラスを設定',
 	'notice.reset': 'デザインをデフォルトに戻しました。',
-	'notice.saveFailed': 'Glasspaneの設定を保存できませんでした。詳細は開発者コンソールで確認してください。',
+	'notice.saveFailed': '現在Glasspaneの設定を保存できないため、保存を繰り返し試みています。保存される前にObsidianを閉じると、最近の変更は失われます。',
 	'notice.held': '現在Glasspaneの設定ファイルを開けないため、デフォルトの設定を使っています。開けるようになると、元の設定に自動で戻ります。それまでに行った変更は保存されません。',
 	'notice.unreadable': 'Glasspaneの設定ファイルが破損していたため、デフォルトの設定を使っています。破損したファイルのコピーは「{path}」にあります。',
 	'cli.reset': 'デザインをデフォルトに戻す（画面が操作しにくくなったときに使用）',

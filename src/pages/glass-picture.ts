@@ -155,7 +155,7 @@ export class GlassPicture {
 	}
 
 	private dropDraft(): void {
-		if (this.draftFrame !== null) window.cancelAnimationFrame(this.draftFrame);
+		if (this.draftFrame !== null) this.view.cancelAnimationFrame(this.draftFrame);
 		this.draftFrame = null;
 	}
 
@@ -181,7 +181,7 @@ export class GlassPicture {
 		}
 		this.drawIn(SETTLE_MS);
 		// Not in this call: it can come from the observer, which must not touch what it measures.
-		this.draftFrame ??= window.requestAnimationFrame(() => {
+		this.draftFrame ??= this.view.requestAnimationFrame(() => {
 			this.draftFrame = null;
 			void this.draw(true);
 		});
@@ -200,7 +200,7 @@ export class GlassPicture {
 		const sharp = Math.min(this.view.devicePixelRatio, Math.sqrt(MAX_PIXELS / (width * height)));
 		this.enter(look);
 		const before = this.layOut(look);
-		for (const { pane, layout } of before.filter((laid) => !laid.pane.isWorn && !this.isStale(laid, look, sharp))) {
+		for (const { pane, layout } of before.filter((laid) => !(laid.pane.isWorn && laid.pane.hasDressed(laid.layout)) && !this.isStale(laid, look, sharp))) {
 			// Its canvas still shows this from the last time.
 			if (!pane.last) continue;
 			pane.wear(pane.last, look, { ...layout, area: shownArea(layout.area, pane.drawnDensity) });
@@ -235,6 +235,8 @@ export class GlassPicture {
 			const later: Laid[] = [];
 			const now = isMoved ? this.layOut(look) : before;
 			this.surround(look, now);
+			const first = this.leader(look);
+			now.sort((one, other) => Number(other.pane === first) - Number(one.pane === first));
 			for (const laid of now) {
 				// What only gets sharper can wait for its turn.
 				if (!isMended && !isRough && laid.pane.drawnDensity > 0 && laid.pane.drawnKey === this.keyOf(laid, look)) later.push(laid);
@@ -295,6 +297,14 @@ export class GlassPicture {
 		return null;
 	}
 
+	/** The pane that the others go by, so it is drawn before them. */
+	protected leader(_look: PaneLook): GlassPane | null {
+		return null;
+	}
+
+	/** Called when a pane has been drawn. */
+	protected learn(_pane: GlassPane, _look: PaneLook, _result: BakeResult): void {}
+
 	private keyOf({ pane, layout: { area, panels }, beside }: Laid, look: PaneLook): string {
 		const under = pane.under?.last?.dress;
 		return JSON.stringify([look, area, panels, beside, under ? [under.needs.text, under.page.color, under.page.natural, under.page.strength] : this.leadFor(pane, look)]);
@@ -322,7 +332,8 @@ export class GlassPicture {
 			under: pane.under?.last?.dress ?? null,
 			rough: draft,
 			...(draft ? recalled(pane.known, subject, chosen) : {}),
-			wasFitted: recalled(pane.known, subject, chosen).sides?.fitted ?? null,
+			// Only while nothing but sizes change. A look that somebody has tried and taken back must not leave its shade behind.
+			wasFitted: pane.settled?.look === look ? (pane.known?.sides?.fitted ?? null) : null,
 			dress: draft && pane.settled?.look === look ? pane.settled.dress : null,
 			seen: pane.viewsOf(JSON.stringify([picture, whole.width, whole.height, piece, look.glass.blur, look.tone.background])),
 			finish: finishOf(look),
@@ -331,6 +342,7 @@ export class GlassPicture {
 			pane.known = { subject, chosen, mood: result.mood, sides: result.sides };
 			pane.settled = { look, dress: result.dress };
 		}
+		this.learn(pane, look, result);
 		// A draft is stretched in any case.
 		pane.wear(result, look, draft ? layout : { ...layout, area: shownArea(layout.area, density) });
 		pane.drawnKey = this.keyOf(laid, look);

@@ -6,7 +6,7 @@ import type { GlassPane, PageTone, PaneLook } from './glass-pane';
 import { GlassPicture } from './glass-picture';
 import { alone, type Place } from './framing';
 import { NotePane } from './note-pane';
-import { leaderOf, ruleFor, ruleForAll } from './page-rules';
+import { isSameGlass, leaderOf, ruleFor, ruleForAll } from './page-rules';
 import { subjectOf } from './page-views';
 import { PictureStore, pictureSource } from './picture-store';
 import { WindowPicture } from './window-picture';
@@ -31,10 +31,8 @@ function isFloating(page: HTMLElement): boolean {
 const RESTING_MS = 60_000;
 /** Of so many notes at most. Each of them keeps a canvas. */
 const MAX_RESTING = 3;
-
-function isSame(one: PageGlass | undefined, other: PageGlass | undefined): boolean {
-	return JSON.stringify(one) === JSON.stringify(other);
-}
+/** Views that paint themselves are brought up to date before the next frame, or after this time if none comes. */
+const TUNE_AT_LAST_MS = 100;
 
 /** Puts glass behind every open note that has a rule, in every window, and takes it away again. */
 export class PageGlassLayer extends Component {
@@ -57,7 +55,7 @@ export class PageGlassLayer extends Component {
 	private readonly results = new Map<HTMLElement, BakeResult>();
 	private readonly listeners = new Set<() => void>();
 	private drawnViews: DrawnViews | null = null;
-	private viewFrame: number | null = null;
+	private cancelTuning: (() => void) | null = null;
 	private active = false;
 
 	constructor(
@@ -94,7 +92,7 @@ export class PageGlassLayer extends Component {
 	override onunload(): void {
 		this.active = false;
 		this.clear();
-		if (this.viewFrame !== null) window.cancelAnimationFrame(this.viewFrame);
+		this.cancelTuning?.();
 		this.drawnViews?.remove();
 		this.pictures.clear();
 	}
@@ -161,15 +159,25 @@ export class PageGlassLayer extends Component {
 
 	/** Brings the views that paint themselves up to date, once for everything that happens at the same time, and before any of it is painted. */
 	private tuneViews(): void {
-		this.viewFrame ??= window.requestAnimationFrame(() => {
-			this.viewFrame = null;
+		if (this.cancelTuning) return;
+		const tune = (): void => {
+			this.cancelTuning?.();
 			const views: View[] = [];
 			this.app.workspace.iterateAllLeaves(({ view }) => {
 				// In braces: the app stops at the first answer that is not empty.
 				views.push(view);
 			});
 			(this.drawnViews ??= new DrawnViews(this.app.workspace.containerEl.ownerDocument.body)).update(views);
-		});
+		};
+		// The window in use paints. The others can be covered by it, and then their frames do not come. That window can also be closed before its own does.
+		const inUse = activeWindow;
+		const frame = inUse.requestAnimationFrame(tune);
+		const timer = window.setTimeout(tune, TUNE_AT_LAST_MS);
+		this.cancelTuning = (): void => {
+			this.cancelTuning = null;
+			inUse.cancelAnimationFrame(frame);
+			window.clearTimeout(timer);
+		};
 	}
 
 	private dress(): void {
@@ -188,7 +196,7 @@ export class PageGlassLayer extends Component {
 		// While a wallpaper fills the window, the sidebars are part of that, and so are the notes in them.
 		if (leading) for (const host of wanted.keys()) if (this.isInSidebar(host)) wanted.delete(host);
 		// By the glass and not by the rule: a page whose dialog is open has a copy of what it shares with the others.
-		const inWindow = new Set(Array.from(wanted).flatMap(([host, { glass }]) => (leading && isSame(glass, leading.glass) && this.isBesideSidebars(host) ? [host] : [])));
+		const inWindow = new Set(Array.from(wanted).flatMap(([host, { glass }]) => (leading && isSameGlass(glass, leading.glass) && this.isBesideSidebars(host) ? [host] : [])));
 		// One that will fill the window has nothing to draw while it is in the background.
 		for (const [host, { glass }] of wanted) if (glass.sidebars && !inWindow.has(host) && this.isBesideSidebars(host) && !host.isShown()) wanted.delete(host);
 		for (const [host, pane] of this.panes) {
@@ -241,7 +249,7 @@ export class PageGlassLayer extends Component {
 	/** The page whose wallpaper fills the main window, if there is one on the screen that asks for it. */
 	private leaderAmong(pages: ReadonlyMap<HTMLElement, PageRule>): HTMLElement | null {
 		const asking = Array.from(pages).flatMap(([host, { glass }]) => (glass.sidebars && this.isBesideSidebars(host) && host.isShown() ? [host] : []));
-		return leaderOf(asking, this.app.workspace.getMostRecentLeaf()?.view.containerEl ?? null, this.leader, (one, other) => isSame(pages.get(one)?.glass, pages.get(other)?.glass));
+		return leaderOf(asking, this.app.workspace.getMostRecentLeaf()?.view.containerEl ?? null, this.leader, (one, other) => isSameGlass(pages.get(one)?.glass, pages.get(other)?.glass));
 	}
 
 	/** What a wallpaper fills in the main window. */

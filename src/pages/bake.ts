@@ -900,11 +900,14 @@ export function dressPage(
 	const asked = (part: keyof Legible, least: number): Rgb | null => {
 		const color = own[part];
 		if (!color || own.exact) return color;
-		// Around a page it has the shade that it has there.
-		return lead?.own && lead.dark === dark ? lead.own[part] : fitting(behind, usual, color, least, kept?.fitted[part], wasFitted?.[part]);
+		// In the parts of one window it has the same shade. Where that would be lost, it goes on from there.
+		const shared = lead?.own?.dark === dark ? lead.own[part] : null;
+		if (shared && readerOn(behind, usual)(shared, finish.ratio > 0 ? STRONGEST_HALO / HALO_STEPS : 1, Math.min(reading, LARGE_RATIO))) return shared;
+		return fitting(behind, usual, shared ?? color, least, kept?.fitted[part], wasFitted?.[part]);
 	};
 	const [text, accent] = [asked('text', reading), asked('accent', Math.max(LARGE_RATIO, reading * LINK_SHARE))];
-	const fitted = { text: text !== own.text, accent: accent !== own.accent };
+	const isOther = (shade: Rgb | null, chosen: Rgb | null): boolean => shade !== null && chosen !== null && rgbToHex(shade) !== rgbToHex(chosen);
+	const fitted = { text: isOther(text, own.text), accent: isOther(accent, own.accent) };
 	const inks = mood && { light: adapted(mood, finish.tint, true), dark: adapted(mood, finish.tint, false) };
 	/** The colour of a shadow around light or around dark text. On the side of the page's own text it is that of its glass. */
 	const shadeAround = (light: boolean): Rgb => {
@@ -956,8 +959,9 @@ export function dressPage(
  * the text of the page is. Where it is `known` which of the two it was, it stays that while
  * something is dragged.
  */
-function fitting(behind: Behind, { needs, page }: PageDress, asked: Rgb, least: number, known?: boolean, wasFitted = false): Rgb {
-	const { lift, dim, halo, ratio, dark } = needs;
+function fitting(behind: Behind, dress: PageDress, asked: Rgb, least: number, known?: boolean, wasFitted = false): Rgb {
+	const { needs, page } = dress;
+	const { halo, ratio, dark } = needs;
 	const { l, c, h } = rgbToOklch(asked);
 	const [end, shade] = [rgbToOklch(needs.text).l, rgbToOklch(page.natural).l];
 	if (known === false || (dark ? l >= end : l <= end)) return asked;
@@ -967,12 +971,7 @@ function fitting(behind: Behind, { needs, page }: PageDress, asked: Rgb, least: 
 	// it would look like a sticker, and the first eight layers have to do. Without a guard there are no others.
 	const isHidden = ratio > 0 && halo !== null && remoteness(behind, page, page.natural) * haloCover(halo.text, strongest) < (wasFitted ? OWN_HIDDEN.again : OWN_HIDDEN.first);
 	const target = isHidden && !isStrict ? Math.min(least, LARGE_RATIO) : least;
-	const everywhere = asker(behind, needs.spared, needs.eased);
-	const readsWith = (ink: Rgb, strength: number, wanted: number): boolean => {
-		const light = lightBehindText(page.color, page.strength, { lift, dim, cover: haloCover(halo?.text, strength), shade: page.natural }, page.relief);
-		const against = contrastAgainst(ink);
-		return everywhere((picture) => against(light(picture)), wanted);
-	};
+	const readsWith = readerOn(behind, dress);
 	const reads = (ink: Rgb, distance: number): boolean =>
 		Math.abs(rgbToOklch(ink).l - shade) >= distance && contrast(ink, page.natural) >= least && readsWith(ink, isHidden || isStrict ? strongest : 1, target);
 	// Without a guard the shadow is there in full, whether a colour needs it or not.
@@ -981,6 +980,17 @@ function fitting(behind: Behind, { needs, page }: PageDress, asked: Rgb, least: 
 	// A pastel has as much colour as there can be at its lightness. With no more than that it would be a grey once it is dark.
 	const lively = dark ? c : Math.max(c, accentChroma(c));
 	return closestOn((share) => oklchToRgb({ l: l + (end - l) * share, c: c + (lively - c) * share, h }), (ink) => reads(ink, OWN_DISTANCE.goal));
+}
+
+/** Answers whether an ink has the `wanted` contrast on this glass, with a share of the shadow that text has there. */
+function readerOn(behind: Behind, { needs, page }: PageDress): (ink: Rgb, strength: number, wanted: number) => boolean {
+	const { lift, dim, halo, spared, eased } = needs;
+	const everywhere = asker(behind, spared, eased);
+	return (ink, strength, wanted) => {
+		const light = lightBehindText(page.color, page.strength, { lift, dim, cover: haloCover(halo?.text, strength), shade: page.natural }, page.relief);
+		const against = contrastAgainst(ink);
+		return everywhere((picture) => against(light(picture)), wanted);
+	};
 }
 
 /** Moves a color towards the theme's background until text can be read on it. */

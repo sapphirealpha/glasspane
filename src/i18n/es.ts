@@ -13,7 +13,7 @@ export const es: Record<MessageKey, string> = {
 	'command.pageGlass': 'Configurar el vidrio de la nota actual',
 	'command.pageGlassForAll': 'Configurar el vidrio de todas las notas',
 	'notice.reset': 'Se restableció el aspecto predeterminado.',
-	'notice.saveFailed': 'Glasspane no pudo guardar los ajustes. Consulte la consola de desarrollador para obtener más detalles.',
+	'notice.saveFailed': 'Glasspane no puede guardar sus ajustes en este momento y lo sigue intentando. Si se cierra Obsidian antes de que lo consiga, se perderán los últimos cambios.',
 	'notice.held': 'El archivo de ajustes de Glasspane no se puede abrir en este momento, así que se usan los valores predeterminados. Sus ajustes volverán en cuanto se pueda abrir. Los cambios hechos hasta entonces no se guardarán.',
 	'notice.unreadable': 'El archivo de ajustes de Glasspane estaba dañado, así que se usan los valores predeterminados. Hay una copia del archivo dañado en {path}.',
 	'cli.reset': 'Restablecer el aspecto predeterminado, para cuando la interfaz sea difícil de usar',

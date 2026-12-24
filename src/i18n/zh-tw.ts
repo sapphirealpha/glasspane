@@ -13,7 +13,7 @@ export const zhTw: Record<MessageKey, string> = {
 	'command.pageGlass': '設定目前筆記的玻璃',
 	'command.pageGlassForAll': '設定所有筆記共用的玻璃',
 	'notice.reset': '外觀已重設為預設值。',
-	'notice.saveFailed': 'Glasspane 無法儲存設定，詳情請看開發者主控台。',
+	'notice.saveFailed': 'Glasspane 目前無法儲存設定，會繼續重試。如果在儲存成功前關閉 Obsidian，最近的變更會遺失。',
 	'notice.held': '目前無法開啟 Glasspane 的設定檔，暫時使用預設值。檔案能開啟後，就會自動恢復你的設定。在那之前的變更不會儲存。',
 	'notice.unreadable': 'Glasspane 的設定檔已損壞，目前使用預設值。損壞的檔案已備份到 {path}。',
 	'cli.reset': '將外觀重設為預設值（介面難以操作時使用）',

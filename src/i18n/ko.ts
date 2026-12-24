@@ -13,7 +13,7 @@ export const ko: Record<MessageKey, string> = {
 	'command.pageGlass': '현재 노트의 페이지 유리 설정',
 	'command.pageGlassForAll': '모든 노트의 페이지 유리 설정',
 	'notice.reset': '스킨을 기본값으로 초기화했습니다.',
-	'notice.saveFailed': 'Glasspane 설정을 저장하지 못했습니다. 자세한 내용은 개발자 콘솔에서 확인하세요.',
+	'notice.saveFailed': '지금은 Glasspane 설정을 저장할 수 없어 계속 다시 시도하고 있습니다. 저장되기 전에 Obsidian을 닫으면 최근 변경 사항이 사라집니다.',
 	'notice.held': '지금은 Glasspane 설정 파일을 열 수 없어 기본값을 사용합니다. 파일을 열 수 있게 되면 원래 설정이 자동으로 복원됩니다. 그때까지 변경한 내용은 저장되지 않습니다.',
 	'notice.unreadable': 'Glasspane 설정 파일이 손상되어 기본값을 사용합니다. 손상된 파일의 사본은 {path}에 있습니다.',
 	'cli.reset': '스킨을 기본값으로 초기화(화면을 조작하기 어려울 때 사용)',

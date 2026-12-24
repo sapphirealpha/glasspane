@@ -284,6 +284,11 @@ export abstract class GlassPane {
 			}
 		});
 	}
+
+	/** Whether all that stands on the capsules has its ink from here. Another note has a title and buttons of its own, even if they lie in the very same places. */
+	hasDressed({ capsules }: PaneLayout): boolean {
+		return capsules.flat().every((element) => dressers.get(element) === this);
+	}
 }
 
 /** The place of a canvas, as styles.css wants it. */

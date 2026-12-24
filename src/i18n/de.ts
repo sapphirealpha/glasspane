@@ -13,7 +13,7 @@ export const de: Record<MessageKey, string> = {
 	'command.pageGlass': 'Seitenglas für die aktive Notiz einstellen',
 	'command.pageGlassForAll': 'Seitenglas für alle Notizen einstellen',
 	'notice.reset': 'Der Look wurde auf den Standard zurückgesetzt.',
-	'notice.saveFailed': 'Glasspane konnte seine Einstellungen nicht speichern. Einzelheiten stehen in der Entwicklerkonsole.',
+	'notice.saveFailed': 'Glasspane kann seine Einstellungen gerade nicht speichern und versucht es weiter. Wird Obsidian vorher geschlossen, gehen die letzten Änderungen verloren.',
 	'notice.held': 'Die Einstellungsdatei von Glasspane lässt sich gerade nicht öffnen, deshalb gelten vorerst die Standardeinstellungen. Sobald sie sich öffnen lässt, sind deine Einstellungen wieder da. Änderungen bis dahin werden nicht gespeichert.',
 	'notice.unreadable': 'Die Einstellungsdatei von Glasspane war beschädigt, deshalb gelten jetzt die Standardeinstellungen. Eine Kopie der beschädigten Datei liegt unter {path}.',
 	'cli.reset': 'Look auf Standard zurücksetzen, falls sich die Oberfläche kaum noch bedienen lässt',

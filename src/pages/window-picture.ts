@@ -1,7 +1,8 @@
 import { paintShadows, sheet, type BakeResult } from './bake';
 import { BarPane, RibbonPane, SidebarPane, TabBarPane, type FramePane, type Sides } from './frame-panes';
 import type { Size } from './framing';
-import { WINDOW_CLASS, type GlassPane, type PaneLook } from './glass-pane';
+import type { Rgb } from '../style/color';
+import { AWAY_CLASS, WINDOW_CLASS, type GlassPane, type PaneLook } from './glass-pane';
 import { GlassPicture, type Laid, type Wallpaper } from './glass-picture';
 import { GroupPane } from './group-pane';
 import { moodOf, type Lead, type Mood } from './palette';
@@ -42,6 +43,8 @@ export class WindowPicture extends GlassPicture {
 	private mood: Mood | null = null;
 	/** Whether the glass of the page was deep when there was last one. */
 	private isDeep: boolean | null = null;
+	/** The colours of text and links that one of the panes has found for a look, on glass that is `dark` or is not. A colour that the user has chosen has the same shade in the others. */
+	private inks: { look: PaneLook; from: GlassPane; dark: boolean; text: Rgb; accent: Rgb } | null = null;
 	private readonly parts = new Map<HTMLElement, FramePane>();
 	/** A note keeps the glass of its own until this wallpaper is there. */
 	private isAwaited = false;
@@ -190,13 +193,27 @@ export class WindowPicture extends GlassPicture {
 		if (this.wallKey !== '' && this.wallKey === this.keyFor(look)) this.turnOn();
 	}
 
-	protected override leadFor(pane: GlassPane, { glass }: PaneLook): Lead | null {
-		const page = this.panes.find(({ leads }) => leads);
-		this.isDeep = page?.last?.deep ?? this.isDeep;
-		if (!this.mood || pane.leads) return this.mood && { mood: this.mood, dark: null, own: null };
+	protected override leadFor(pane: GlassPane, look: PaneLook): Lead | null {
+		const { mood, inks } = this;
+		if (!mood) return null;
+		const { textColor, accentColor } = look.glass;
 		// Without a colour of the user's own there is nothing that could come out in two shades.
-		const hasOwn = glass.textColor !== null || glass.accentColor !== null;
-		return { mood: this.mood, dark: this.isDeep, own: hasOwn && page?.last ? { text: page.last.text, accent: page.last.link } : null };
+		const hasOwn = textColor !== null || accentColor !== null;
+		const own = hasOwn && inks?.look === look && pane !== this.leader(look) ? { text: textColor === null ? null : inks.text, accent: accentColor === null ? null : inks.accent, dark: inks.dark } : null;
+		return { mood, dark: pane.leads ? null : this.isDeep, own };
+	}
+
+	/** The page that the others have their shade from. It goes on being that when another one gets in front of it in the list, or a click into the note beside it could change the whole window. */
+	protected override leader(look: PaneLook): GlassPane | null {
+		const pages = this.panes.filter(({ leads, canvas }) => leads && !canvas.classList.contains(AWAY_CLASS));
+		return pages.find((page) => this.inks?.look === look && page === this.inks.from) ?? pages[0] ?? null;
+	}
+
+	protected override learn(pane: GlassPane, look: PaneLook, { deep, text, link }: BakeResult): void {
+		const isLeader = pane === this.leader(look);
+		if (isLeader) this.isDeep = deep;
+		// While no page is there, the part that is drawn first has the say.
+		if (isLeader || this.inks?.look !== look) this.inks = { look, from: pane, dark: deep, text, accent: link };
 	}
 
 	protected override surround({ glass }: PaneLook, all: readonly Laid[]): void {

@@ -12,7 +12,7 @@ export const en = {
 	'command.pageGlass': 'Set glass for the current note',
 	'command.pageGlassForAll': 'Set glass for all notes',
 	'notice.reset': 'The look was reset to the default.',
-	'notice.saveFailed': 'Glasspane could not save its settings. See the developer console for details.',
+	'notice.saveFailed': 'Glasspane cannot save its settings right now, and keeps trying. If Obsidian is closed before that has worked, the latest changes are lost.',
 	'notice.held': 'The Glasspane settings file cannot be opened right now, so the defaults are in use. Your settings come back as soon as the file can be opened. Changes made until then are not saved.',
 	'notice.unreadable': 'The Glasspane settings file was damaged, so the defaults are in use. A copy of the damaged file is at {path}.',
 	'cli.reset': 'Reset the look to the default, for when the interface is hard to use',

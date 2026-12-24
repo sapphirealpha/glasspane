@@ -48,16 +48,13 @@ function valuesOf(element: Element, names: readonly string[]): Record<string, st
 export class DrawnViews {
 	/** The graphs in the colours of a page, and which those are. */
 	private readonly inked = new Map<View, string>();
+	/** One observer for the body of every window that has a view. A window reports nothing while another one covers it. */
+	private readonly observers = new Map<HTMLElement, ResizeObserver>();
 	/** Everything that has ever had a margin. The app only looks at the size of the tab, which is the same with it. Notes look for themselves. */
-	private readonly sizes = new Map<Element, View>();
-	private readonly observer = new ResizeObserver((entries) => {
-		for (const { target } of entries) this.sizes.get(target)?.onResize();
-	});
+	private readonly sizes = new Map<Element, { view: View; observer: ResizeObserver }>();
 
 	/** `body` is that of the main window. */
-	constructor(private readonly body: HTMLElement) {
-		body.addEventListener('focusin', this.onFocus);
-	}
+	constructor(private readonly body: HTMLElement) {}
 
 	/** The app edits a card of a canvas in a document of its own, which knows nothing of the page. */
 	private readonly onFocus = ({ target }: FocusEvent): void => {
@@ -66,20 +63,43 @@ export class DrawnViews {
 		frame.contentDocument?.body.setCssProps(valuesOf(frame, IN_CARDS));
 	};
 
+	/** Windows come and go. */
+	private lookInto(bodies: ReadonlySet<HTMLElement>): void {
+		for (const [body, observer] of this.observers) {
+			if (bodies.has(body)) continue;
+			observer.disconnect();
+			body.removeEventListener('focusin', this.onFocus);
+			this.observers.delete(body);
+		}
+		for (const body of bodies) {
+			if (this.observers.has(body)) continue;
+			const { ResizeObserver } = body.ownerDocument.defaultView ?? window;
+			this.observers.set(body, new ResizeObserver((entries) => entries.forEach(({ target }) => this.sizes.get(target)?.view.onResize())));
+			body.addEventListener('focusin', this.onFocus);
+		}
+	}
+
+	private observerFor({ containerEl }: View): ResizeObserver | undefined {
+		return this.observers.get(containerEl.ownerDocument.body);
+	}
+
 	/** Compares what is open with what the views look like. */
 	update(views: readonly View[]): void {
+		this.lookInto(new Set(views.map(({ containerEl }) => containerEl.ownerDocument.body)));
 		for (const view of [...this.inked.keys()]) if (!views.includes(view)) this.inked.delete(view);
-		for (const [element, view] of this.sizes) {
-			if (views.includes(view)) continue;
-			this.observer.unobserve(element);
+		for (const [element, { view, observer }] of this.sizes) {
+			// A tab can have moved to another window, with all that is in it.
+			if (views.includes(view) && observer === this.observerFor(view)) continue;
+			observer.unobserve(element);
 			this.sizes.delete(element);
 		}
 		for (const view of views) {
 			const content = view.containerEl.querySelector('.view-content');
 			const isOnGlass = view.containerEl.classList.contains(READY_CLASS);
-			if (content && isOnGlass && !this.sizes.has(content) && !(view instanceof MarkdownView)) {
-				this.sizes.set(content, view);
-				this.observer.observe(content);
+			const observer = this.observerFor(view);
+			if (content && observer && isOnGlass && !this.sizes.has(content) && !(view instanceof MarkdownView)) {
+				this.sizes.set(content, { view, observer });
+				observer.observe(content);
 			}
 			if (isGraph(view)) this.ink(view, isOnGlass);
 		}
@@ -110,11 +130,10 @@ export class DrawnViews {
 	}
 
 	remove(): void {
-		this.body.removeEventListener('focusin', this.onFocus);
+		this.lookInto(new Set());
 		for (const view of [...this.inked.keys()]) this.bleach(view);
-		this.observer.disconnect();
 		// Their margins are gone by now.
-		for (const view of this.sizes.values()) view.onResize();
+		for (const { view } of this.sizes.values()) view.onResize();
 		this.sizes.clear();
 	}
 }

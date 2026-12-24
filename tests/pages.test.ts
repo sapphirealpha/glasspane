@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { behindText, capsuleInOwn, capsulesInOwn, capsuleVeil, capsuleVeils, coloursBehind, dressPage, haloCover, lightBehindText, readableTint, reliefFor, underText, veilFor, withMargin, type BakeResult, type Behind, type GlassFinish, type OnVeil, type PageVeil, type Veil, type VeilNeeds } from '../src/pages/bake';
 import { ADAPTED_CLASS, CROSSED_CLASS, DEEP_CLASS, FIRM_CLASS, HALO_COVER as HALO, LIGHT_TEXT_CLASS, OWN_ACCENT_CLASS, OWN_TEXT_CLASS, drawnClasses, drawnColors, finishOf, moodSubject, recalled, sidesSubject } from '../src/pages/glass-pane';
 import { accentChroma, moodOf, type Mood } from '../src/pages/palette';
-import { followRename, ruleFor, ruleForAll } from '../src/pages/page-rules';
+import { followRename, ruleFor, ruleForAll, saysNothingNew, sharedRule } from '../src/pages/page-rules';
 import { PAGE_STYLES, PAGE_STYLE_IDS, styleOf } from '../src/pages/page-styles';
 import { LIMITS, MAX_PAGE_RULES, defaultPageGlass, type PageGlass, type PageRule, type PageRuleKind, type Range } from '../src/settings/model';
 import { sanitizeData, sanitizePageGlass } from '../src/settings/sanitize';
@@ -50,6 +50,29 @@ void test('the glass of all notes is for those that nothing else is about, where
 	for (const rules of [[folder, inside, all], [all, folder, inside], [inside, folder, all], [folder, all, inside]]) assert.equal(ruleFor(rules, 'a/b.md'), inside);
 	assert.equal(ruleForAll([folder, note]), null);
 	assert.equal(ruleFor([folder, note], 'new.md'), null);
+});
+
+void test('a rule is only worth keeping when the page would look different without it', () => {
+	const [all, folder, inner] = [rule('vault', '', { blur: 1 }), rule('folder', 'a', { blur: 2 }), rule('folder', 'a/b', { blur: 3 })];
+	const copy = (kind: 'note' | 'folder', path: string, blur: number): ReturnType<typeof rule> => ({ ...rule(kind, path, { blur }), id: 'copy' });
+	for (const [own, shared] of [
+		[copy('note', 'home.md', 1), all],
+		[copy('note', 'a/c.md', 2), folder],
+		[copy('note', 'a/b/c.md', 3), inner],
+		[copy('folder', 'a/b/c', 3), inner],
+		[copy('folder', 'x', 1), all],
+	] as const) {
+		const rules = [own, all, folder, inner];
+		assert.equal(sharedRule(rules, own), shared, own.path);
+		assert.equal(saysNothingNew(rules, own), true, own.path);
+		assert.equal(saysNothingNew(rules, { ...own, glass: { ...own.glass, blur: 9 } }), false, own.path);
+		// Where there is nothing to share, everything is new.
+		assert.equal(saysNothingNew([own], own), false, own.path);
+	}
+	// The folder itself shares what lies around it, not its own glass. And nothing lies around the glass of all notes.
+	assert.equal(sharedRule([all, folder, inner], inner), folder);
+	assert.equal(sharedRule([all, folder, inner], all), null);
+	assert.equal(saysNothingNew([all, folder, inner], all), false);
 });
 
 void test('a file can name one glass for all notes, whatever else it says about that', () => {
@@ -1111,8 +1134,20 @@ void test('a chosen blue is the same all over a window, and stays that when the 
 	// Around the page it has the shade that it has there, unless the glass is of the other kind.
 	const shade = { text: hexToRgb('#94baff'), accent: hexToRgb('#ffffff') };
 	const mood = moodOf(pictureOf(1, 1, () => hexToRgb('#141a3c')), [{ x: 0, y: 0, width: 1, height: 1 }]);
-	assert.equal(rgbToHex(on(night(3), 4.5, { lead: { mood, dark: true, own: shade } }).needs.text), '#94baff');
-	assert.equal(rgbToHex(on(night(3), 4.5, { lead: { mood, dark: false, own: shade } }).needs.text), '#6693e5');
+	assert.equal(rgbToHex(on(night(3), 4.5, { lead: { mood, dark: true, own: { ...shade, dark: true } } }).needs.text), '#94baff');
+	assert.equal(rgbToHex(on(night(3), 4.5, { lead: { mood, dark: true, own: { ...shade, dark: false } } }).needs.text), '#6693e5');
+	// The same shade is not another one, whoever has found it.
+	assert.equal(on(night(3), 4.5, { lead: { mood, dark: true, own: { text: hexToRgb('#6693e5'), accent: null, dark: true } } }).sides?.fitted.text, false);
+	// Where it would be lost, it goes on from there. Without a shadow of the text that happens on glass that is not much brighter.
+	const [dim, glow] = [['#0b1030', '#141a3c'], ['#0b1030', '#141a3c', '#5a78b4']].map((colors) => (text: string): ReturnType<typeof dressPage> => {
+		const around = moodOf(pictureOf(colors.length, 1, (x) => hexToRgb(colors[x] ?? '#000000')), [{ x: 0, y: 0, width: colors.length, height: 1 }]);
+		const own = { text: hexToRgb('#6693e5'), accent: null, exact: false };
+		const finish = { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: null, adapt: true, dark: true, ...USUAL_THEME.dark, ratio: 4.5, marks: 3, spared: 0.05, own };
+		return dressPage(strip(colors), finish, around, null, { lead: { mood: around, dark: true, own: { text: hexToRgb(text), accent: null, dark: true } } });
+	});
+	assert.equal(rgbToHex(dim?.('#6693e5').needs.text ?? hexToRgb('#000000')), '#6693e5');
+	const lost = glow?.('#6693e5');
+	assert.ok(lost && rgbToHex(lost.needs.text) !== '#6693e5' && lost.page.legible.text, rgbToHex(lost?.needs.text ?? hexToRgb('#000000')));
 });
 
 void test('while something is dragged, a chosen colour stays as it is, or stays fitted', () => {
