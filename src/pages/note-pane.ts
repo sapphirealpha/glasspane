@@ -1,13 +1,12 @@
 import type { PageGlass } from '../settings/model';
 import type { Box } from './framing';
-import { GlassPane, LAYOUT_VARS, OPTION_CLASSES, PAGE_CLASS, boxOf, capsuleOn, panelOn, type PaneLayout } from './glass-pane';
+import { LAYOUT_VARS, OPTION_CLASSES, PAGE_CLASS, placeOf } from './glass-pane';
+import { HeaderPane, PagePane, layoutVars, optionsOf } from './page-pane';
 
-/** Header parts that get a capsule each. */
-const CAPSULES = ['.view-header-nav-buttons', '.view-header-title-container', '.view-actions'] as const;
-
-/** The glass behind one open note. Its canvas lies in the note, under the content, and moves with it. */
-export class NotePane extends GlassPane {
+/** The glass behind one open note that has a wallpaper to itself. Its canvas lies in the note, under the content, and moves with it. */
+export class NotePane extends PagePane {
 	readonly canvas: HTMLCanvasElement;
+	readonly header: HeaderPane;
 	private readonly doc: Document;
 	private readonly backdrop: HTMLElement;
 
@@ -17,7 +16,16 @@ export class NotePane extends GlassPane {
 		this.backdrop = host.createDiv({ cls: 'gp-page-backdrop', attr: { 'aria-hidden': 'true' } });
 		this.canvas = this.backdrop.createEl('canvas');
 		this.canvas.addEventListener('contextrestored', () => this.onLost?.());
+		this.header = new HeaderPane(this, this.backdrop.createEl('canvas', { cls: 'gp-page-strip' }));
 		host.classList.add(PAGE_CLASS);
+	}
+
+	get front(): HTMLElement {
+		return this.host;
+	}
+
+	override get pages(): readonly HTMLElement[] {
+		return [this.host];
 	}
 
 	/** False once the note was dragged to another window, which needs a new pane. */
@@ -26,44 +34,37 @@ export class NotePane extends GlassPane {
 	}
 
 	prepare(glass: PageGlass): void {
-		this.host.setCssProps({ '--gp-page-margin': `${glass.margin}px`, '--gp-page-radius': `${glass.radius}px` });
-		for (const [option, name] of Object.entries(OPTION_CLASSES)) this.host.classList.toggle(name, glass[option as keyof typeof OPTION_CLASSES]);
+		this.host.setCssProps(layoutVars(glass));
+		const wanted = optionsOf(glass);
+		for (const name of Object.values(OPTION_CLASSES)) this.host.classList.toggle(name, wanted.includes(name));
 	}
 
-	watched(): Element[] {
-		return [this.host, ...['.view-content', ...CAPSULES].flatMap((selector) => this.host.querySelector(selector) ?? [])];
+	place(canvas: HTMLCanvasElement, area: Box): void {
+		canvas.setCssProps(placeOf({ ...area, x: 0, y: 0 }));
 	}
 
-	measure(glass: PageGlass, origin: Pick<Box, 'x' | 'y'>): PaneLayout | null {
-		const own = this.host.getBoundingClientRect();
-		// Tabs in the background have no size.
-		if (own.width < 1 || own.height < 1) return null;
-		const area = { x: own.x - origin.x, y: own.y - origin.y, width: own.width, height: own.height };
-		const within = (selector: string): Box | null => {
-			const box = boxOf(this.host.querySelector(selector), own);
-			return box && { ...box, x: box.x + area.x, y: box.y + area.y };
-		};
-		const content = within('.view-content');
-		if (!content) return { area, panels: [], capsules: [] };
-		const header = within('.view-header');
-		if (!glass.capsules) {
-			const top = header ? Math.min(header.y, content.y) : content.y;
-			return { area, panels: [panelOn({ ...content, y: top, height: content.y + content.height - top }, glass, glass.radius)], capsules: [] };
+	/** Takes the glass off the note, but keeps the drawing for the way back. */
+	rest(): void {
+		for (const pane of [this, this.header]) {
+			pane.keepPixels();
+			pane.undress();
 		}
-		const layout: PaneLayout = { area, panels: [panelOn(content, glass, glass.radius)], capsules: [] };
-		for (const selector of header ? CAPSULES : []) {
-			const [element, box] = [this.host.querySelector<HTMLElement>(selector), within(selector)];
-			if (!element || !box) continue;
-			layout.panels.push(capsuleOn(box, glass));
-			layout.capsules.push([element]);
-		}
-		return layout;
-	}
-
-	override remove(): void {
-		super.remove();
 		this.backdrop.remove();
 		this.host.classList.remove(PAGE_CLASS, ...Object.values(OPTION_CLASSES));
 		for (const name of LAYOUT_VARS) this.host.style.removeProperty(name);
+	}
+
+	/** False if the note has gone to another window meanwhile. */
+	resume(): boolean {
+		if (this.host.ownerDocument !== this.doc) return false;
+		this.host.append(this.backdrop);
+		this.host.classList.add(PAGE_CLASS);
+		return true;
+	}
+
+	override remove(): void {
+		this.rest();
+		this.header.remove();
+		super.remove();
 	}
 }

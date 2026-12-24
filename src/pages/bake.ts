@@ -1,6 +1,6 @@
 import { BLACK, WHITE, contrast, contrastAgainst, contrastWith, linear, luminance, mix, oklchToRgb, rgbToHex, rgbToOklch, type Rgb } from '../style/color';
 import { LIGHT, bendTable, edgeAt, glint, smoothstep, type LensShape } from './lens';
-import { inksFor, moodBeside, moodOf, takesLightText, type Lead, type Mood } from './palette';
+import { accentChroma, inksFor, moodOf, moodWithin, takesLightText, type Lead, type Mood } from './palette';
 
 /**
  * Draws a wallpaper with glass panels lying on it into one canvas. Nothing here
@@ -79,19 +79,29 @@ export interface BakeJob {
 	sides?: OwnSides | null;
 	/** Panels on the rest of the same wallpaper, of which only the shadow can reach into this part of it. */
 	beside?: readonly GlassPanel[];
-	/** The page that this part lies beside. */
+	/** For a part of a window. */
 	lead?: Lead | null;
+	/** It floats over other things. Only the glass is wanted, and its shadow, and all around it stays clear. */
+	isLoose?: boolean;
 	/** What the last drawing of the same look came to. While only the size of something is dragged, there is no need to ask again, and the colours stay what they are. */
 	dress?: Dress | null;
+	/** The colours of the page that these capsules belong to. Their picture is the strip above that page, and their shadows are gone where the page begins. */
+	under?: Dress | null;
+	/** What earlier drawings of the same piece of picture, blurred the same way, have seen behind a panel. Most sliders have no say in that, and to look again takes a third of a drawing. */
+	seen?: Map<string, Behind>;
 }
 
 /** All that a drawing has to find out about its picture before it can begin. */
 export interface Dress extends Pick<PageDress, 'finish' | 'needs' | 'page'> {
+	/** The same without the colours that the user has chosen, which capsules go by. */
+	usual: Pick<PageDress, 'needs' | 'page'>;
 	deep: boolean;
 	mood: Mood | null;
 	sides: OwnSides | null;
 	/** One for every capsule. */
 	inks: readonly CapsuleVeil[];
+	/** The same without the colour that the user has chosen, or null where they do not have it. */
+	plain: readonly CapsuleVeil[] | null;
 }
 
 /** Whether the user's own colours count as light, with a dark shadow around them. */
@@ -147,6 +157,8 @@ export interface BakeResult {
 	sides: OwnSides | null;
 	/** One for every capsule, in the order of the panels. */
 	capsules: CapsuleInk[];
+	/** The same without the colour that the user has chosen, for when others beside them cannot have it. Null where these do not have it either. The glass of both is the same. */
+	plain: CapsuleInk[] | null;
 	/** For the next one. */
 	dress: Dress;
 }
@@ -188,6 +200,8 @@ const GLOW_OFFSET = 0.3;
 const TEXT_INSET = 10;
 /** The relief has no fine detail, so it is drawn at half the size and stretched. Its shadows cost a quarter that way. */
 const RELIEF_SCALE = 0.5;
+/** How much of its blur a shadow can be seen across. */
+const SEEN_BLUR = 0.8;
 /** Pixels per CSS pixel where shadows are drawn by themselves. */
 const SHADOW_SCALE = 0.35;
 /** Strength of the shadow of the text, in twentieths of one set of layers. Below the first it would not show as a shadow at all. */
@@ -210,6 +224,8 @@ const TURN_GAIN = 0.15;
 const TINT_STEPS = 32;
 /** A colour of the user's own can be one that hardly reads on anything. It asks for no more than this part of the contrast that it has on the colour of its shadow, or the shadow would have to hide the picture completely. */
 const OWN_PART = 0.75;
+/** What WCAG asks of small text. A guard that asks for more is the strict one. */
+const USUAL_RATIO = 4.5;
 /** How far in lightness, from 0 to 1, a colour of the user's own has to be from the shadow of the glass to stay as it is, and how far it goes when it has to change. Just far enough would look dull, and need a heavy shadow. */
 const OWN_DISTANCE = { least: 0.36, goal: 0.47 } as const;
 /** With this much contrast it keeps the shadow that goes with the glass, also where the other one would give it more. A little more than large text needs, because some of the picture shows through the strongest shadow. */
@@ -560,8 +576,8 @@ function weakest(from: number, passes: (strength: number) => boolean): number {
  */
 export function veilFor(behind: Behind, needs: VeilNeeds): PageVeil {
 	const sparing = tintedVeil(behind, needs);
-	// To spare nothing makes the shadow stronger, never weaker, so one that shows already is settled.
-	if (!needs.spared || !needs.halo || prominence(behind, sparing, needs) >= HARDLY_SEEN[1]) return sparing;
+	// Without a guard the shadow is as strong as it is. To spare nothing makes it stronger, never weaker, so one that shows already is settled.
+	if (!needs.spared || !needs.halo || needs.ratio === 0 || prominence(behind, sparing, needs) >= HARDLY_SEEN[1]) return sparing;
 	// On the same glass. A tint would give way again for the sake of that small part, and the whole page would change its colour.
 	const again = (change: Pick<VeilNeeds, 'spared' | 'eased'>): PageVeil => settle(behind, { ...needs, ...change }, sparing.color, sparing.natural);
 	const strict = again({ spared: 0 });
@@ -768,17 +784,22 @@ export function capsuleVeils(behind: readonly Behind[], needs: VeilNeeds, page: 
 	});
 }
 
+/** On a page whose text has a colour of the user's own, the ink that capsules have without that is another one than that of the page. */
+function turnedAll(veils: readonly CapsuleVeil[]): CapsuleVeil[] {
+	return veils.map((veil) => ({ ...veil, turned: true }));
+}
+
 /**
  * The capsules of a page whose text has a colour of the user's own. Their glass stays what
- * it is without that colour. They show the colour if it reads in all of them, and otherwise
- * all of them keep the ink that they have without it, because they lie side by side.
+ * it is without that colour. Null if it does not read in all of them. They lie side by side,
+ * so then none of them shows it.
  */
-export function capsulesInOwn(behind: readonly Behind[], usual: readonly CapsuleVeil[], needs: VeilNeeds): CapsuleVeil[] {
+export function capsulesInOwn(behind: readonly Behind[], usual: readonly CapsuleVeil[], needs: VeilNeeds): CapsuleVeil[] | null {
 	const colored = usual.map((veil, index) => {
 		const seen = behind[index];
 		return seen ? capsuleInOwn(seen, veil, needs) : veil;
 	});
-	return colored.some(({ turned }) => turned) ? usual.map((veil) => ({ ...veil, turned: true })) : colored;
+	return colored.some(({ turned }) => turned) ? null : colored;
 }
 
 /** One of them by itself. */
@@ -914,27 +935,34 @@ export function dressPage(behind: Behind, finish: GlassFinish, mood: Mood | null
 }
 
 /**
- * A colour of the user's own as this glass can do with it. One that reads in the shadow
- * of the glass, which is hardly seen, stays as it is. Any other keeps its hue, and gets
- * light or dark enough to read well, but no more than the text of the page is. Where it is
- * `known` which of the two it was, it stays that while something is dragged.
+ * A colour of the user's own as this glass can do with it. One that reads there stays as it
+ * is. Any other keeps its hue, and gets light or dark enough to read well, but no more than
+ * the text of the page is. Where it is `known` which of the two it was, it stays that while
+ * something is dragged.
  */
 function fitting(behind: Behind, { needs, page }: PageDress, asked: Rgb, least: number, known?: boolean): Rgb {
 	const { lift, dim, halo, ratio, dark } = needs;
 	const { l, c, h } = rgbToOklch(asked);
 	const [end, shade] = [rgbToOklch(needs.text).l, rgbToOklch(page.natural).l];
 	if (known === false || (dark ? l >= end : l <= end)) return asked;
-	// Without a guard no shadow gets its second eight layers.
-	const cover = haloCover(halo?.text, ratio === 0 ? 1 : STRONGEST_HALO / HALO_STEPS);
-	const light = lightBehindText(page.color, page.strength, { lift, dim, cover, shade: page.natural }, page.relief);
+	const strongest = STRONGEST_HALO / HALO_STEPS;
+	const isStrict = ratio > USUAL_RATIO;
+	// Around a night sky nobody sees the shadow however strong it is, so there it can help as much as it likes. Elsewhere
+	// it would look like a sticker, and the first eight layers have to do. Without a guard there are no others.
+	const isHidden = ratio > 0 && remoteness(behind, page, page.natural) * haloCover(halo?.text, strongest) < HARDLY_SEEN[1];
+	const target = isHidden && !isStrict ? Math.min(least, LARGE_RATIO) : least;
 	const everywhere = asker(behind, needs.spared, needs.eased);
-	const reads = (ink: Rgb, distance: number): boolean => {
-		if (Math.abs(rgbToOklch(ink).l - shade) < distance || contrast(ink, page.natural) < least) return false;
+	const readsWith = (ink: Rgb, strength: number, wanted: number): boolean => {
+		const light = lightBehindText(page.color, page.strength, { lift, dim, cover: haloCover(halo?.text, strength), shade: page.natural }, page.relief);
 		const against = contrastAgainst(ink);
-		// Without a shadow the glass alone has to do.
-		return everywhere((picture) => against(light(picture)), halo ? Math.min(least, LARGE_RATIO) : least);
+		return everywhere((picture) => against(light(picture)), wanted);
 	};
-	return known === undefined && reads(asked, OWN_DISTANCE.least) ? asked : closestOn((share) => oklchToRgb({ l: l + (end - l) * share, c, h }), (ink) => reads(ink, OWN_DISTANCE.goal));
+	const reads = (ink: Rgb, distance: number): boolean =>
+		Math.abs(rgbToOklch(ink).l - shade) >= distance && contrast(ink, page.natural) >= least && readsWith(ink, isHidden || isStrict ? strongest : 1, target);
+	if (known === undefined && (reads(asked, OWN_DISTANCE.least) || readsWith(asked, 0, least))) return asked;
+	// A pastel has as much colour as there can be at its lightness. With no more than that it would be a grey once it is dark.
+	const lively = dark ? c : Math.max(c, accentChroma(c));
+	return closestOn((share) => oklchToRgb({ l: l + (end - l) * share, c: c + (lively - c) * share, h }), (ink) => reads(ink, OWN_DISTANCE.goal));
 }
 
 /** Moves a color towards the theme's background until text can be read on it. */
@@ -1040,12 +1068,17 @@ export function bakeGlass(target: HTMLCanvasElement, job: BakeJob): BakeResult {
 	// A capsule is too thin for any of this: its relief would be two pixels of noise along its edge.
 	for (const panel of pages) paintRelief(relief, panel, density * RELIEF_SCALE, finish.depth, kept);
 
-	if (finish.shadow > 0) for (const panel of [...(job.beside ?? []), ...panels]) paintShadow(result, panel, density, finish);
+	if (finish.shadow > 0) {
+		for (const panel of job.beside ?? []) paintShadowAround(result, panel, density, finish);
+		if (job.under) paintFadingShadows(result, panels, density, finish);
+		else for (const panel of panels) paintShadow(result, panel, density, finish);
+	}
 	const shaded = finish.shadow > 0 ? result.getImageData(0, 0, width, height) : light;
 	for (const panel of panels) paintBody(result, soft.canvas, relief.canvas, panel, density, veilOf(panel), rough);
 	const lying = relief.getImageData(0, 0, relief.canvas.width, relief.canvas.height);
 	const edge = { light, blurred, shaded, lying, density, vivid, highlight: finish.highlight, dark: finish.dark, sharp, rough };
 	for (const panel of panels) paintEdge(result, panel, veilOf(panel), edge);
+	if (job.isLoose) cutOut(result, panels, density, finish);
 
 	target.width = width;
 	target.height = height;
@@ -1066,16 +1099,38 @@ export function bakeGlass(target: HTMLCanvasElement, job: BakeJob): BakeResult {
 		legible: page.legible,
 		mood,
 		sides,
-		capsules: inks.map(({ turned, ink, natural, halo }) => ({ turned, ink, color: natural, halo })),
+		capsules: inks.map(inkOf),
+		plain: dress.plain && dress.plain.map(inkOf),
 		dress,
 	};
+}
+
+function inkOf({ turned, ink, natural, halo }: CapsuleVeil): CapsuleInk {
+	return { turned, ink, color: natural, halo };
 }
 
 /** Looks at the picture behind the panels, as it is (`light`) and as it shows through the glass, and works out all the colours. */
 function dressFor(job: BakeJob, light: ImageData, through: ImageData): Dress {
 	const { density, panels, rough, lead } = job;
 	const { width, height } = light;
+	const [perX, perY] = [(through.width / width) * density, (through.height / height) * density];
+	// The pixels of a draft are half as wide as the squares or more, and taking them one by one is several times as fast.
+	// It sees fine lines a little too well for it, the more so the sharper the screen, until the finished drawing comes.
+	const behind = (shapes: readonly GlassPanel[]): Behind => {
+		const key = JSON.stringify(shapes.map(({ x, y, width: across, height: down }) => [x, y, across, down]));
+		const found = job.seen?.get(key) ?? coloursBehind(through, boxesOf(shapes, perX, perY), rough ? 1 : PROBE_CELL * perX);
+		job.seen?.set(key, found);
+		return found;
+	};
 	const [pages, capsules] = [panels.filter(({ capsule }) => !capsule), panels.filter(({ capsule }) => capsule)];
+	const inksOn = ({ needs, usual }: Pick<Dress, 'needs' | 'usual'>): Pick<Dress, 'inks' | 'plain'> => {
+		const behindEach = capsules.map((capsule) => behind([capsule]));
+		const plain = capsuleVeils(behindEach, usual.needs, usual.page);
+		if (!needs.glass) return { inks: plain, plain: null };
+		const own = capsulesInOwn(behindEach, plain, needs);
+		return own ? { inks: own, plain: turnedAll(plain) } : { inks: turnedAll(plain), plain: null };
+	};
+	if (job.under) return { ...job.under, ...inksOn(job.under) };
 	// A layout without a page of its own is judged by all that there is.
 	const main = pages.length > 0 ? pages : panels;
 	// From the picture without its blur, so that no slider of the glass can change the answer. Only where the glass has
@@ -1083,26 +1138,23 @@ function dressFor(job: BakeJob, light: ImageData, through: ImageData): Dress {
 	// the glass: headings and links take theirs from it.
 	const { adapt, tint, veil } = job.finish;
 	const own = adapt || job.finish.own?.text ? (job.mood ?? moodOf(light, boxesOf(main.map((panel) => withMargin(panel, height / density)), density), tint && { tint, strength: veil })) : null;
-	const mood = own && lead?.mood ? moodBeside(own, lead) : own;
-	const [perX, perY] = [(through.width / width) * density, (through.height / height) * density];
-	// The pixels of a draft are half as wide as the squares or more, and taking them one by one is several times as fast.
-	// It sees fine lines a little too well for it, the more so the sharper the screen, until the finished drawing comes.
-	const behind = (shapes: readonly GlassPanel[]): Behind => coloursBehind(through, boxesOf(shapes, perX, perY), rough ? 1 : PROBE_CELL * perX);
-	const { finish, needs, page, usual, deep, sides } = dressPage(behind(main), adapt && lead ? { ...job.finish, dark: lead.dark } : job.finish, mood, job.sides);
-	const behindEach = capsules.map((capsule) => behind([capsule]));
-	const plain = capsuleVeils(behindEach, usual.needs, usual.page);
-	return { finish, needs, page, deep, mood: own, sides, inks: needs.glass ? capsulesInOwn(behindEach, plain, needs) : plain };
+	const mood = own && lead ? moodWithin(own, lead) : own;
+	const { finish, needs, page, usual, deep, sides } = dressPage(behind(main), { ...job.finish, dark: (adapt ? lead?.dark : null) ?? job.finish.dark }, mood, job.sides);
+	return { finish, needs, page, usual, deep, mood: own, sides, ...inksOn({ needs, usual }) };
 }
 
-/** The wide shadow of a panel: how far it falls, and how soft it is, px. The further the picture lies behind the glass, the more of both. */
-function wideShadow({ height }: Pick<LensShape, 'height'>, depth: number): { drop: number; blur: number } {
-	return { drop: Math.min(16, height * 0.1) * (0.75 + 0.85 * depth), blur: Math.min(60, height * 0.35) * (0.85 + 0.5 * depth) };
+/** The wide shadow of a panel: how far it falls to the right and down, and how soft it is, px. The further the picture lies behind the glass, the more of all that. */
+function wideShadow({ height }: Pick<LensShape, 'height'>, depth: number): { right: number; down: number; blur: number } {
+	const down = Math.min(16, height * 0.1) * (0.75 + 0.85 * depth);
+	return { right: down * 0.6 * depth, down, blur: Math.min(60, height * 0.35) * (0.85 + 0.5 * depth) };
 }
 
-/** How far around a panel its shadow can be seen, px. */
-export function shadowReach(panel: Pick<LensShape, 'height'>, { shadow, depth }: Pick<GlassFinish, 'shadow' | 'depth'>): number {
-	const { drop, blur } = wideShadow(panel, depth);
-	return shadow > 0 ? drop + blur : 0;
+/** Where the shadow of a panel can be seen, or null for glass without one. What is left of it beyond that is less than two steps of a channel in a hundred. */
+export function shadowBox(panel: Pick<LensShape, 'x' | 'y' | 'width' | 'height'>, { shadow, depth }: Pick<GlassFinish, 'shadow' | 'depth'>): Pick<LensShape, 'x' | 'y' | 'width' | 'height'> | null {
+	if (shadow === 0) return null;
+	const { right, down, blur } = wideShadow(panel, depth);
+	const soft = blur * SEEN_BLUR;
+	return { x: panel.x + right - soft, y: panel.y + down - soft, width: panel.width + soft * 2, height: panel.height + soft * 2 };
 }
 
 /** Draws nothing but the shadows of panels, for wallpaper that lies between two parts of a window. They are so soft that a sheet of few pixels will do. */
@@ -1110,17 +1162,63 @@ export function paintShadows(target: HTMLCanvasElement, { width, height }: Pick<
 	target.width = Math.max(1, Math.round(width * SHADOW_SCALE));
 	target.height = Math.max(1, Math.round(height * SHADOW_SCALE));
 	const paint = target.getContext('2d');
-	if (paint && finish.shadow > 0) for (const panel of panels) paintShadow(paint, panel, SHADOW_SCALE, finish);
+	if (!paint || finish.shadow === 0) return;
+	for (const panel of panels) paintShadow(paint, panel, SHADOW_SCALE, finish);
+	// The panels themselves are drawn elsewhere, and are on their way there for a moment when something moves.
+	paint.globalCompositeOperation = 'destination-out';
+	for (const panel of panels) {
+		outline(paint, panel, 0, SHADOW_SCALE);
+		paint.fill();
+	}
+}
+
+/** Leaves nothing of a drawing but the panels, on a clear ground that has their shadows. */
+function cutOut(paint: CanvasRenderingContext2D, panels: readonly GlassPanel[], density: number, finish: GlassFinish): void {
+	paint.save();
+	paint.globalCompositeOperation = 'destination-in';
+	paint.beginPath();
+	for (const panel of panels) trace(paint, panel, 0, density);
+	paint.fill();
+	paint.globalCompositeOperation = 'destination-over';
+	if (finish.shadow > 0) for (const panel of panels) paintShadow(paint, panel, density, finish);
+	paint.restore();
+}
+
+/** The shadows of capsules above a page. They fade on their way down, because the page below them is a picture of its own, which would cut them off. */
+function paintFadingShadows(paint: CanvasRenderingContext2D, capsules: readonly GlassPanel[], density: number, finish: GlassFinish): void {
+	if (capsules.length === 0) return;
+	const { width, height } = paint.canvas;
+	const layer = sheet(width, height);
+	for (const capsule of capsules) paintShadow(layer, capsule, density, finish);
+	const from = Math.min(height - 1, Math.max(...capsules.map((capsule) => (capsule.y + capsule.height) * density)));
+	const fade = layer.createLinearGradient(0, from, 0, height);
+	fade.addColorStop(0, '#000');
+	fade.addColorStop(1, 'transparent');
+	layer.globalCompositeOperation = 'destination-in';
+	layer.fillStyle = fade;
+	layer.fillRect(0, 0, width, height);
+	paint.drawImage(layer.canvas, 0, 0);
+}
+
+/** The shadow of a panel in another part of the window, and nothing where the panel itself lies. While a sidebar folds, the two can overlap. */
+function paintShadowAround(paint: CanvasRenderingContext2D, panel: GlassPanel, density: number, finish: Pick<GlassFinish, 'shadow' | 'depth'>): void {
+	const around = new Path2D();
+	around.rect(0, 0, paint.canvas.width, paint.canvas.height);
+	trace(around, panel, 0, density);
+	paint.save();
+	paint.clip(around, 'evenodd');
+	paintShadow(paint, panel, density, finish);
+	paint.restore();
 }
 
 /** Leaves a black shape where the panel goes, which the body covers. */
 function paintShadow(paint: CanvasRenderingContext2D, panel: GlassPanel, density: number, { shadow, depth }: Pick<GlassFinish, 'shadow' | 'depth'>): void {
-	const { drop, blur } = wideShadow(panel, depth);
+	const { right, down, blur } = wideShadow(panel, depth);
 	paint.save();
 	paint.shadowColor = `rgb(0 0 0 / ${shadow * 30}%)`;
 	paint.shadowBlur = blur * density;
-	paint.shadowOffsetX = drop * 0.6 * depth * density;
-	paint.shadowOffsetY = drop * density;
+	paint.shadowOffsetX = right * density;
+	paint.shadowOffsetY = down * density;
 	paint.fillStyle = '#000';
 	outline(paint, panel, 1, density);
 	paint.fill();

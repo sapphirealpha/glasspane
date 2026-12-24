@@ -1,7 +1,8 @@
 import type { PageGlass } from '../settings/model';
 import type { BakeResult, GlassPanel } from './bake';
 import type { Box } from './framing';
-import { GlassPane, OPTION_CLASSES, PAGE_CLASS, PART_CLASS, SIDE_CLASS, boxOf, capsuleOn, panelOn, type PaneLayout, type PaneLook } from './glass-pane';
+import { GlassPane, OPTION_CLASSES, PAGE_CLASS, PART_CLASS, SIDE_CLASS, boxOf, capsuleOn, panelOn, placeOf, type PaneLayout, type PaneLook } from './glass-pane';
+import { Wearers } from './wearers';
 
 type Shapes = Pick<PaneLayout, 'panels' | 'capsules'>;
 type Origin = Pick<Box, 'x' | 'y'>;
@@ -49,9 +50,7 @@ export abstract class FramePane extends GlassPane {
 		return this.host.isConnected && this.canvas.isConnected;
 	}
 
-	prepare({ textShadow }: PageGlass): void {
-		this.host.classList.toggle(OPTION_CLASSES.textShadow, textShadow);
-	}
+	prepare(): void {}
 
 	watched(): Element[] {
 		return [this.host, ...this.standing()];
@@ -68,25 +67,25 @@ export abstract class FramePane extends GlassPane {
 		return { area: own, ...this.shapes(glass, own, origin) };
 	}
 
-	override wear(result: BakeResult, look: PaneLook, layout: PaneLayout): void {
+	protected override color(result: BakeResult, look: PaneLook, layout: PaneLayout): void {
+		super.color(result, look, layout);
 		this.hang(layout.area);
 		this.host.classList.add(PART_CLASS);
-		super.wear(result, look, layout);
+		this.host.classList.toggle(OPTION_CLASSES.textShadow, look.glass.textShadow);
 	}
 
 	/** Puts the canvas where it belongs, seen from the corner of what it lies in. */
-	protected hang({ x, y, width, height }: Box): void {
-		this.canvas.setCssProps({ '--gp-page-x': `${x}px`, '--gp-page-y': `${y}px`, '--gp-page-width': `${width}px`, '--gp-page-height': `${height}px` });
+	protected hang(area: Box): void {
+		this.canvas.setCssProps(placeOf(area));
 	}
 
-	override undress(): void {
-		super.undress();
-		this.host.classList.remove(PART_CLASS);
+	protected override bleach(): void {
+		super.bleach();
+		this.host.classList.remove(PART_CLASS, OPTION_CLASSES.textShadow);
 	}
 
 	override remove(): void {
 		super.remove();
-		this.host.classList.remove(OPTION_CLASSES.textShadow);
 		this.canvas.remove();
 	}
 
@@ -101,6 +100,19 @@ export abstract class FramePane extends GlassPane {
 	}
 }
 
+/** Things in a row, from left to right, together with those that are close enough to share a capsule. */
+export function groupsOf<T>(row: readonly { box: Box; element: T }[]): { box: Box; elements: T[] }[] {
+	const groups: { box: Box; elements: T[] }[] = [];
+	for (const { box, element } of [...row].sort((a, b) => a.box.x - b.box.x)) {
+		const last = groups.at(-1);
+		if (last && box.x - (last.box.x + last.box.width) <= NEIGHBOURS) {
+			last.box = around(last.box, box);
+			last.elements.push(element);
+		} else groups.push({ box, elements: [element] });
+	}
+	return groups;
+}
+
 /** What stands in a bar of tabs. */
 const IN_TAB_BAR = ['.workspace-tab-header-container-inner', '.workspace-tab-header-new-tab', '.workspace-tab-header-tab-list', '.sidebar-toggle-button'];
 
@@ -111,18 +123,12 @@ function capsulesIn(bar: HTMLElement, glass: PageGlass, origin: Origin): Shapes 
 	const { paddingLeft, paddingRight } = getComputedStyle(bar);
 	const room = (padding: string): number => LEAST_LINE + (parseFloat(padding) > RESERVED_FROM ? parseFloat(padding) : 0);
 	const [first, last] = [box.x + room(paddingLeft), box.x + box.width - room(paddingRight)];
-	const groups: { box: Box; elements: HTMLElement[] }[] = [];
-	const placed = Array.from(bar.querySelectorAll<HTMLElement>(IN_TAB_BAR.join())).flatMap((element) => {
-		const own = boxOf(element, origin);
-		return own ? [{ box: own, element }] : [];
-	});
-	for (const { box: own, element } of placed.sort((a, b) => a.box.x - b.box.x)) {
-		const group = groups.at(-1);
-		if (group && own.x - (group.box.x + group.box.width) <= NEIGHBOURS) {
-			group.box = around(group.box, own);
-			group.elements.push(element);
-		} else groups.push({ box: own, elements: [element] });
-	}
+	const groups = groupsOf(
+		Array.from(bar.querySelectorAll<HTMLElement>(IN_TAB_BAR.join())).flatMap((element) => {
+			const own = boxOf(element, origin);
+			return own ? [{ box: own, element }] : [];
+		}),
+	);
 	const height = Math.min(CAPSULE_HEIGHT, box.height - LEAST_LINE * 2);
 	return {
 		panels: groups.map(({ box: own }) => {
@@ -173,41 +179,25 @@ export class RibbonPane extends FramePane {
 /** A sidebar: a panel for each of its groups of tabs, with their icons in a capsule above it, and the name of the vault in one below. */
 export class SidebarPane extends FramePane {
 	/** What lies in it wears the classes of a page. The colours come down to it from here. */
-	private leaves: readonly HTMLElement[] = [];
-	private worn: readonly string[] = [];
+	private readonly wearers = new Wearers();
 
-	override prepare(glass: PageGlass): void {
-		super.prepare(glass);
-		this.host.setCssProps({ '--gp-page-radius': `${roundness(glass)}px` });
-	}
-
-	override wear(result: BakeResult, look: PaneLook, layout: PaneLayout): void {
-		super.wear(result, look, layout);
+	protected override color(result: BakeResult, look: PaneLook, layout: PaneLayout): void {
+		super.color(result, look, layout);
+		this.host.setCssProps({ '--gp-page-radius': `${roundness(look.glass)}px` });
 		const { cards, textShadow } = look.glass;
-		this.worn = [PAGE_CLASS, SIDE_CLASS, ...(cards ? [OPTION_CLASSES.cards] : []), ...(textShadow ? [OPTION_CLASSES.textShadow] : []), ...this.drawn];
+		this.wearers.wear([PAGE_CLASS, SIDE_CLASS, ...(cards ? [OPTION_CLASSES.cards] : []), ...(textShadow ? [OPTION_CLASSES.textShadow] : []), ...this.drawn]);
 		this.refresh();
 	}
 
-	override undress(): void {
-		super.undress();
-		this.worn = [];
-		this.refresh();
-	}
-
-	override remove(): void {
-		super.remove();
+	protected override bleach(): void {
+		super.bleach();
+		this.wearers.leave();
 		this.host.style.removeProperty('--gp-page-radius');
 	}
 
 	/** Tabs come and go in a sidebar without a new drawing. */
 	refresh(): void {
-		const now = this.worn.length > 0 ? this.find(['.workspace-leaf-content']) : [];
-		for (const leaf of new Set([...this.leaves, ...now])) {
-			const wanted = now.includes(leaf) ? this.worn : [];
-			for (const name of Array.from(leaf.classList)) if (name.startsWith(PAGE_CLASS) && !wanted.includes(name)) leaf.classList.remove(name);
-			leaf.classList.add(...wanted);
-		}
-		this.leaves = now;
+		this.wearers.are(this.find(['.workspace-leaf-content']));
 	}
 
 	protected standing(): HTMLElement[] {
@@ -245,10 +235,11 @@ function roundness({ radius }: PageGlass): number {
 /** Lengths at the four sides of a box, px. */
 export type Sides = Readonly<Record<'top' | 'right' | 'bottom' | 'left', number>>;
 
-/** A bar that floats over everything else and is one capsule: the status bar, or the buttons of the window. Its canvas lies in it, or a page would cover it. */
+/** A bar that is one capsule: the status bar, or the buttons of the window. Its canvas lies in it, or what is under it would cover it. */
 export class BarPane extends FramePane {
-	override readonly floats = true;
 	private readonly backdrop: HTMLElement;
+	/** Where it lies on the wallpaper. */
+	private corner: Origin = { x: 0, y: 0 };
 
 	constructor(
 		host: HTMLElement,
@@ -256,6 +247,7 @@ export class BarPane extends FramePane {
 		private readonly inset: Sides,
 		/** How far its canvas reaches beyond the bar, for the shadow. No further than up to the glass of its neighbours, or it would cover that. */
 		private readonly spill: Sides,
+		override readonly floats: boolean,
 	) {
 		const backdrop = host.createDiv({ cls: 'gp-page-backdrop', attr: { 'aria-hidden': 'true' } });
 		super(host, backdrop);
@@ -266,6 +258,7 @@ export class BarPane extends FramePane {
 		const layout = super.measure(glass, origin);
 		if (!layout) return null;
 		const { area } = layout;
+		this.corner = area;
 		const { top, right, bottom, left } = this.spill;
 		return { ...layout, area: { x: area.x - left, y: area.y - top, width: area.width + left + right, height: area.height + top + bottom } };
 	}
@@ -276,7 +269,7 @@ export class BarPane extends FramePane {
 	}
 
 	protected override hang(area: Box): void {
-		super.hang({ ...area, x: -this.spill.left, y: -this.spill.top });
+		super.hang({ ...area, x: area.x - this.corner.x, y: area.y - this.corner.y });
 	}
 
 	protected standing(): HTMLElement[] {

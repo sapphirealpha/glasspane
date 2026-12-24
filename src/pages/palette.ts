@@ -14,11 +14,12 @@ export interface Mood {
 	striking: Hue;
 }
 
-/** What the rest of a window has to know about the page that its wallpaper belongs to. */
+/** What the parts of a window have in common. */
 export interface Lead {
-	mood: Mood | null;
-	/** Its text is light. */
-	dark: boolean;
+	/** Of the whole wallpaper. */
+	mood: Mood;
+	/** The glass of the page is deep. Null for the page itself, which goes by nothing but the wallpaper behind it. */
+	dark: boolean | null;
 }
 
 /** Radians, and OKLab chroma. */
@@ -54,6 +55,8 @@ const ALONG = 0.25;
 const HUES = 36;
 /** Below this chroma a colour is a grey, and its hue says nothing. */
 const GREY = 0.02;
+/** From this chroma on a colour counts as one in full. */
+const VIVID = 0.06;
 
 /**
  * Looks at the part of the picture behind these boxes, which are in its own
@@ -124,9 +127,15 @@ export function takesLightText({ brightness }: Mood, darkTheme: boolean): boolea
 	return brightness < BALANCE + (darkTheme ? LEAN : -LEAN);
 }
 
-/** What lies beside a page has its hues, so that a window has one set of colours. Only light or dark is asked anew, because the wallpaper there can be of the other kind. */
-export function moodBeside(own: Mood, { mood, dark }: Lead): Mood {
-	return { ...(mood ?? own), brightness: own.brightness + (dark ? -ALONG : ALONG) };
+/** Every part of a window has the hues of the whole wallpaper, so that there is one set of colours. Only light or dark is asked for each, because a wallpaper can be bright at one end and dark at the other. */
+export function moodWithin(own: Mood, { mood, dark }: Lead): Mood {
+	const along = dark === null ? 0 : dark ? -ALONG : ALONG;
+	return { ...mood, brightness: own.brightness + along };
+}
+
+/** How colourful something dark may be that takes its hue from a colour with this chroma. A dark colour needs more of it than a pale one to look like the same colour. A grey stays grey. */
+export function accentChroma(chroma: number): number {
+	return Math.min(0.15, 0.07 + chroma * 0.6) * Math.min(1, chroma / VIVID);
 }
 
 /**
@@ -139,7 +148,7 @@ export function inksFor(mood: Mood, tint: Rgb | null, dark: boolean): Inks {
 	// Never that of a tint: a shadow in a colour that the picture does not have shows as a line around every letter.
 	const glass = mood.overall;
 	// A grey has no hue to pass on.
-	const vivid = Math.min(1, c / 0.06);
+	const vivid = Math.min(1, c / VIVID);
 	return dark
 		? {
 				dark,
@@ -151,7 +160,7 @@ export function inksFor(mood: Mood, tint: Rgb | null, dark: boolean): Inks {
 		: {
 				dark,
 				text: oklchToRgb({ l: 0.21, c: 0.03 * vivid, h }),
-				accent: oklchToRgb({ l: 0.43, c: Math.min(0.15, 0.07 + c * 0.6) * vivid, h }),
+				accent: oklchToRgb({ l: 0.43, c: accentChroma(c), h }),
 				firm: oklchToRgb({ l: 0.24, c: 0.09 * vivid, h }),
 				paper: oklchToRgb({ l: 0.975, c: Math.min(0.012, glass.c * 0.3), h: glass.h }),
 			};

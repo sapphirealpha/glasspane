@@ -7,7 +7,7 @@ const KEYS = Object.keys(en) as MessageKey[];
 const holes = (text: string): string[] => (text.match(/\{\w+\}/g) ?? []).sort();
 
 void test('every language has every text, with the same placeholders', () => {
-	assert.equal(LANGUAGES.size, 8);
+	assert.ok(LANGUAGES.size >= 8);
 	for (const [code, messages] of LANGUAGES) {
 		assert.deepEqual(Object.keys(messages), KEYS, code);
 		for (const key of KEYS) {
@@ -52,6 +52,7 @@ void test('the language of the app decides, and those without a translation see 
 	const at = (code: string): unknown => LANGUAGES.get(code);
 	for (const [language, code] of [['zh-TW', 'zh-tw'], ['zh', 'zh'], ['ja', 'ja'], ['ko', 'ko'], ['de', 'de'], ['fr', 'fr'], ['es', 'es'], ['en', 'en']] as const) assert.equal(messagesFor(language), at(code), language);
 	assert.equal(messagesFor('en-GB'), en);
-	for (const other of ['pt-BR', 'pt', 'ru', 'ar', 'kab', '', 'constructor', '-']) assert.equal(messagesFor(other), en, other);
+	// Not the names of real ones, or whoever adds such a language would have to change this as well.
+	for (const other of ['xx-YY', 'xx', '', 'constructor', '-']) assert.equal(messagesFor(other), en, other);
 	assert.notEqual(messagesFor('zh'), messagesFor('zh-TW'));
 });

@@ -1,8 +1,7 @@
 import type { PageGlass } from '../settings/model';
 import { BLACK, WHITE, hexToRgb, mix, rgbToHex, type Rgb } from '../style/color';
-import type { BakeJob, BakeResult, CapsuleInk, Dress, GlassFinish, GlassPanel } from './bake';
+import type { BakeJob, BakeResult, Behind, CapsuleInk, Dress, GlassFinish, GlassPanel } from './bake';
 import type { Box } from './framing';
-import type { Lead } from './palette';
 import type { PictureSource } from './picture-store';
 
 /** What the page around the glass looks like. */
@@ -38,6 +37,8 @@ export const WINDOW_CLASS = 'gp-page-window';
 export const PART_CLASS = 'gp-page-part';
 /** What a sidebar shows. It has the colours of a page, and lies on the glass of the sidebar. */
 export const SIDE_CLASS = 'gp-page-side';
+/** A note that lies on the glass of its window and has none of its own. */
+export const SHARED_CLASS = 'gp-page-shared';
 /** A capsule that shows the other ink. */
 export const TURNED_CLASS = 'gp-page-turned';
 /** The colours of the text come from the wallpaper. */
@@ -52,6 +53,10 @@ export const CROSSED_CLASS = 'gp-page-crossed';
 export const FIRM_CLASS = 'gp-page-firm';
 /** Headings and links have a colour of the user's own, and with it a shadow of their own. */
 export const OWN_ACCENT_CLASS = 'gp-page-own-accent';
+/** The text has a colour of the user's own. */
+export const OWN_TEXT_CLASS = 'gp-page-own-text';
+/** On the canvas of a part that is not on the screen at the moment. */
+export const AWAY_CLASS = 'gp-page-away';
 /** What the layout needs, and it has it before the first drawing. */
 export const LAYOUT_VARS = ['--gp-page-margin', '--gp-page-radius'] as const;
 /** What the drawing finds out. Without it a page has the theme's text on the theme's background. */
@@ -75,7 +80,7 @@ const DRAWN_VARS = [
 const CAPSULE_VARS = ['--gp-page-halo', '--gp-page-turn'] as const;
 /** Where the canvas of a part of the window lies. */
 const PLACE_VARS = ['--gp-page-x', '--gp-page-y', '--gp-page-width', '--gp-page-height'] as const;
-const DRAWN_CLASSES = [FIRM_CLASS, ADAPTED_CLASS, LIGHT_TEXT_CLASS, DEEP_CLASS, CROSSED_CLASS, OWN_ACCENT_CLASS] as const;
+const DRAWN_CLASSES = [FIRM_CLASS, ADAPTED_CLASS, LIGHT_TEXT_CLASS, DEEP_CLASS, CROSSED_CLASS, OWN_ACCENT_CLASS, OWN_TEXT_CLASS] as const;
 export const PAGE_VARS = [...LAYOUT_VARS, ...DRAWN_VARS, ...CAPSULE_VARS, ...PLACE_VARS] as const;
 /**
  * How far the theme's text moves towards white in a dark theme, and towards black
@@ -98,10 +103,14 @@ export const HALO_COVER = { text: [0.65, 0.88], heading: [0.78, 0.95] } as const
 const DEEPEST_ZOOM = 0.05;
 /** A pane that stays out of sight this long gives its pixels back. */
 const RELEASE_AFTER_MS = 5000;
+/** Pieces of picture whose colours a pane remembers: that of a draft, and that of the sharp version. */
+const KEPT_VIEWS = 2;
 
 /** Where a pane lies on the wallpaper, and what glass there is on it, all in CSS px from the corner of the wallpaper. */
 export interface PaneLayout {
 	area: Box;
+	/** The part of that which nothing covers, if it is not all of it. */
+	open?: Box;
 	panels: GlassPanel[];
 	/** What stands on each of the small panels, in their order. */
 	capsules: HTMLElement[][];
@@ -124,20 +133,37 @@ export abstract class GlassPane {
 	/** What the canvas shows, apart from its density. */
 	drawnKey = '';
 	drawnDensity = 0;
+	/** What the last drawing came to, for as long as the canvas shows it. */
+	last: BakeResult | null = null;
+	/** The colours of that are on. */
+	isWorn = false;
 	/** What the last finished drawing has found out. */
 	known: Known | null = null;
 	/** All of it, and the look that it is about. */
 	settled: { look: PaneLook; dress: Dress } | null = null;
-	/** The same for the panes beside it. */
-	lead: Lead | null = null;
 	/** Called when the canvas has lost its content. */
 	onLost: (() => void) | null = null;
-	/** It lies over the others, and its shadow ends with its own canvas. They need not be drawn again when it gets wider. */
+	/** It lies over the others and hides nothing but what its glass covers. They need not be drawn again when it gets wider. */
 	readonly floats: boolean = false;
+	/** The pane whose colours it shares. */
+	readonly under: GlassPane | null = null;
+	/** It is a page. What lies around the first one goes along with it. */
+	readonly leads: boolean = false;
+
+	/** The notes that lie on it. */
+	get pages(): readonly HTMLElement[] {
+		return [];
+	}
 	/** The classes that go with the last drawing. */
 	protected drawn: readonly string[] = [];
+	/** What stands on each capsule. */
+	private onCapsules: readonly (readonly HTMLElement[])[] = [];
+	/** Its capsules do without the colour that the user has chosen, because others beside them have to. */
+	private isPlain = false;
 	/** Capsules that carry a class or a colour from the last drawing. */
 	private readonly dressed = new Set<HTMLElement>();
+	/** What drawings have seen behind the glass, for each piece of picture. */
+	private readonly views = new Map<string, Map<string, Behind>>();
 	private releaseTimer: number | null = null;
 
 	constructor(readonly host: HTMLElement) {}
@@ -155,20 +181,51 @@ export abstract class GlassPane {
 	abstract measure(glass: PageGlass, origin: Pick<Box, 'x' | 'y'>): PaneLayout | null;
 
 	/** Gives the pane the colours that go with the drawing. They come and go together with it: text that suits the glass may not show at all on the plain background of the theme. */
-	wear(result: BakeResult, { glass, tone }: PaneLook, { capsules }: PaneLayout): void {
-		this.lead = { mood: result.mood, dark: result.deep };
+	wear(result: BakeResult, look: PaneLook, layout: PaneLayout): void {
+		this.last = result;
+		this.isWorn = true;
+		this.color(result, look, layout);
+		this.onCapsules = layout.capsules;
+		this.ink(result);
+	}
+
+	/** Whether its capsules have to do without the colour that the user has chosen. Their glass is the same either way. */
+	goPlain(isPlain: boolean): void {
+		if (isPlain === this.isPlain) return;
+		this.isPlain = isPlain;
+		if (this.isWorn && this.last) this.ink(this.last);
+	}
+
+	private ink({ capsules, plain }: BakeResult): void {
+		this.dress(this.onCapsules, (this.isPlain && plain) || capsules);
+	}
+
+	undress(): void {
+		this.isWorn = false;
+		this.bleach();
+		this.dress([], []);
+	}
+
+	/** What drawings of this piece of picture have seen behind the glass. A draft and the sharp version have one each. */
+	viewsOf(piece: string): Map<string, Behind> {
+		const known = this.views.get(piece) ?? new Map<string, Behind>();
+		this.views.delete(piece);
+		this.views.set(piece, known);
+		for (const oldest of [...this.views.keys()].slice(0, -KEPT_VIEWS)) this.views.delete(oldest);
+		return known;
+	}
+
+	protected color(result: BakeResult, { glass, tone }: PaneLook, _layout: PaneLayout): void {
 		this.drawn = [READY_CLASS, ...drawnClasses(result, tone, glass)];
 		this.host.setCssProps(drawnColors(result, tone));
 		for (const name of DRAWN_CLASSES) this.host.classList.toggle(name, this.drawn.includes(name));
 		this.host.classList.add(READY_CLASS);
-		this.dress(capsules, result.capsules);
 	}
 
-	undress(): void {
+	protected bleach(): void {
 		this.drawn = [];
 		this.host.classList.remove(READY_CLASS, ...DRAWN_CLASSES);
 		for (const name of DRAWN_VARS) this.host.style.removeProperty(name);
-		this.dress([], []);
 	}
 
 	remove(): void {
@@ -193,6 +250,8 @@ export abstract class GlassPane {
 
 	private clearCanvas(): void {
 		this.drawnKey = '';
+		this.last = null;
+		this.views.clear();
 		this.canvas.width = 0;
 		this.canvas.height = 0;
 	}
@@ -202,9 +261,11 @@ export abstract class GlassPane {
 		const standing = new Set(capsules.flat());
 		for (const element of this.dressed) {
 			if (standing.has(element)) continue;
+			this.dressed.delete(element);
+			// The app moves a button to another bar when a sidebar closes, and there it has got the ink of that by now.
+			if (element.isConnected && !this.host.contains(element)) continue;
 			element.classList.remove(CAPSULE_CLASS, TURNED_CLASS);
 			for (const name of CAPSULE_VARS) element.style.removeProperty(name);
-			this.dressed.delete(element);
 		}
 		capsules.forEach((elements, index) => {
 			const ink = inks[index];
@@ -218,6 +279,11 @@ export abstract class GlassPane {
 			}
 		});
 	}
+}
+
+/** The place of a canvas, as styles.css wants it. */
+export function placeOf({ x, y, width, height }: Box): Record<(typeof PLACE_VARS)[number], string> {
+	return { '--gp-page-x': `${x}px`, '--gp-page-y': `${y}px`, '--gp-page-width': `${width}px`, '--gp-page-height': `${height}px` };
 }
 
 /** The box of an element, or null for one that cannot be seen. That is also how other plugins and themes hide the header of a note: they pull it up beyond the page, or fold it down to nothing around parts that keep their size. */
@@ -286,6 +352,7 @@ export function drawnClasses(
 		[DEEP_CLASS]: deep,
 		[CROSSED_CLASS]: dark !== tone.dark,
 		[OWN_ACCENT_CLASS]: accentColor !== null,
+		[OWN_TEXT_CLASS]: textColor !== null,
 	};
 	return DRAWN_CLASSES.filter((name) => classes[name]);
 }

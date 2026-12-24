@@ -22,6 +22,12 @@ export interface Box extends Size {
 	y: number;
 }
 
+/** What a wallpaper fills, and where in that the note lies. The two are the same unless it fills the window. */
+export interface Place {
+	frame: Size;
+	note: Box;
+}
+
 const SIDES = ['left', 'right', 'top', 'bottom'] as const;
 export type Side = (typeof SIDES)[number];
 
@@ -145,15 +151,61 @@ export function inWholePixels({ x, y, width, height }: Box, page: Size): Box {
 	return { x: left, y: top, width: across, height: down };
 }
 
+/** The place of a page that has a wallpaper to itself. */
+export function alone(page: Size): Place {
+	return { frame: page, note: { x: 0, y: 0, ...page } };
+}
+
+/** Lengths on one axis: of the picture, of what the wallpaper fills, and of the note, which begins `at` a point of that. */
+interface Axis {
+	picture: number;
+	frame: number;
+	at: number;
+	note: number;
+}
+
+function axisOf(picture: Size, { frame, note }: Place, length: 'width' | 'height'): Axis {
+	return { picture: picture[length], frame: frame[length], at: note[length === 'width' ? 'x' : 'y'], note: note[length] };
+}
+
+/** Where a picture lies on the note: 0 at its beginning, 1 at its end. One that has no room there is where it starts, which is the end. */
+function shareAt(focus: number, { picture, frame, at, note }: Axis): number {
+	const room = note - picture;
+	return Math.abs(room) < LEAST_GAP ? 1 : (((frame - picture) * focus) / 100 - at) / room;
+}
+
+/** The focus that takes a picture to such a place, as far as it goes there. */
+function focusAt(share: number, { picture, frame, at, note }: Axis): number {
+	const room = frame - picture;
+	return Math.abs(room) < LEAST_GAP ? 50 : inTenths(((at + share * (note - picture)) / room) * 100);
+}
+
+/** A tenth of a percent is less than a pixel of the small view that a picture is dragged in. */
+function inTenths(focus: number): number {
+	return Math.round(Math.min(100, Math.max(0, focus)) * 10) / 10;
+}
+
 /**
  * Where a picture lies until someone moves it. One that shows whole goes to the end
- * of the page and leaves the calm part to the text, which begins at the other end. Of
+ * of the note and leaves the calm part to the text, which begins at the other end. Of
  * a portrait that is cut off the upper part shows, because that is where faces are.
  */
-export function firstFocus(picture: Size, page: Size, fit: PageFit): Focus {
-	const { width, height } = placePicture(picture, page, { fit, zoom: 100, focusX: 50, focusY: 50 });
-	if (fit === 'contain') return { focusX: page.width - width >= LEAST_GAP ? 100 : 50, focusY: page.height - height >= LEAST_GAP ? 100 : 50 };
-	return { focusX: 50, focusY: picture.height > picture.width && height - page.height >= LEAST_GAP ? 25 : 50 };
+export function firstFocus(picture: Size, place: Place, fit: PageFit): Focus {
+	const box = placePicture(picture, place.frame, { fit, zoom: 100, focusX: 50, focusY: 50 });
+	if (fit === 'contain') return { focusX: focusAt(1, axisOf(box, place, 'width')), focusY: focusAt(1, axisOf(box, place, 'height')) };
+	return { focusX: 50, focusY: picture.height > picture.width && box.height - place.frame.height >= LEAST_GAP ? 25 : 50 };
+}
+
+/**
+ * The focus with which a picture that shows whole stays where it is on the note when the wallpaper begins or ceases to
+ * fill the window. Of one that covers everything the same part goes on showing.
+ */
+export function carryFocus(picture: Size, framing: Omit<Framing, 'fill' | 'fillColor'>, from: Place, to: Place): Focus {
+	const { fit, focusX, focusY } = framing;
+	if (fit === 'cover') return { focusX, focusY };
+	const [before, after] = [placePicture(picture, from.frame, framing), placePicture(picture, to.frame, framing)];
+	const carried = (focus: number, length: 'width' | 'height'): number => focusAt(shareAt(focus, axisOf(before, from, length)), axisOf(after, to, length));
+	return { focusX: carried(focusX, 'width'), focusY: carried(focusY, 'height') };
 }
 
 /** Whether there is room to move the picture, or the page over it. */
@@ -172,9 +224,7 @@ export function dragFocus(picture: Size, page: Size, fit: PageFit, { focusX, foc
 		const room = whole - part;
 		// Nobody would see it move, but once the picture is enlarged it would lie at one of its ends.
 		if (Math.abs(room) <= whole * LEAST_ROOM) return focus;
-		const wanted = focus + (by / (fit === 'cover' ? -room : room)) * 100;
-		// A tenth of a percent is less than a pixel of the small view that this is dragged in.
-		return Math.round(Math.min(100, Math.max(0, wanted)) * 10) / 10;
+		return inTenths(focus + (by / (fit === 'cover' ? -room : room)) * 100);
 	};
 	return { focusX: moved(focusX, page.width, picture.width, byX), focusY: moved(focusY, page.height, picture.height, byY) };
 }

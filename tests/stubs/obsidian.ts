@@ -7,3 +7,9 @@ export function normalizePath(path: string): string {
 export function getLanguage(): string {
 	return 'en';
 }
+
+export class FileView {
+	file: { path: string } | null = null;
+}
+
+export class MarkdownView extends FileView {}

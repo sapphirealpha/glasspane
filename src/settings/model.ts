@@ -195,7 +195,8 @@ export interface PageGlass {
 	sidebars: boolean;
 }
 
-export const PAGE_RULE_KINDS = ['note', 'folder'] as const;
+/** One note, all notes in a folder, or every note that no other rule is about. */
+export const PAGE_RULE_KINDS = ['note', 'folder', 'vault'] as const;
 export type PageRuleKind = (typeof PAGE_RULE_KINDS)[number];
 
 export interface PageRule {

@@ -233,10 +233,11 @@ function pageRules(value: unknown): PageRule[] {
 	for (const entry of value) {
 		const raw = dict(entry);
 		const id = sanitizeId(raw.id);
-		const path = rulePath(raw.path);
 		const kind = oneOf(raw.kind, PAGE_RULE_KINDS, 'note');
+		// The rule for every note is about no place, so there can be only one.
+		const path = kind === 'vault' ? '' : rulePath(raw.path);
 		const target = `${kind}:${path}`;
-		if (!id || !path || ids.has(id) || targets.has(target)) continue;
+		if (!id || (!path && kind !== 'vault') || ids.has(id) || targets.has(target)) continue;
 		ids.add(id);
 		targets.add(target);
 		result.push({ id, kind, path, glass: sanitizePageGlass(raw.glass) });

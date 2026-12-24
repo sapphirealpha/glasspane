@@ -13,9 +13,31 @@ export function pagesPage(context: SettingsContext): SettingDefinitionPage {
 		desc: t('pages.desc'),
 		displayValue: () => (pages.length > 0 ? t('pages.count', { count: pages.length }) : ''),
 		items: [
+			forAllRow(context),
 			addRow(context),
-			{ type: 'list', heading: t('pages.list'), emptyState: t('pages.list.empty'), items: pages.map((rule) => ruleRow(context, rule)) },
+			{ type: 'list', heading: t('pages.list'), emptyState: t('pages.list.empty'), items: pages.filter(({ kind }) => kind !== 'vault').map((rule) => ruleRow(context, rule)) },
 		],
+	};
+}
+
+/** The glass of every note that no other rule is about. */
+function forAllRow({ plugin }: SettingsContext): SettingDefinitionRender {
+	const own = plugin.pageRule('vault', '');
+	return {
+		name: t('pages.all'),
+		desc: t('pages.all.desc'),
+		render: (setting) => {
+			setting.addButton((button) => {
+				button.setButtonText(t(own ? 'pages.edit' : 'pages.all.add')).onClick(() => plugin.editPageGlass('vault', ''));
+			});
+			if (!own) return;
+			setting.addExtraButton((button) => {
+				button
+					.setIcon('trash-2')
+					.setTooltip(t('pages.remove'))
+					.onClick(() => plugin.removePageRule(own.id));
+			});
+		},
 	};
 }
 
@@ -34,7 +56,7 @@ function addRow(context: SettingsContext): SettingDefinitionRender {
 				button
 					.setButtonText(t('pages.add.note'))
 					.setDisabled(full)
-					.onClick(() => new VaultPicker<TFile>(app, app.vault.getMarkdownFiles(), t('pages.pick.note'), edit).open());
+					.onClick(() => new VaultPicker<TFile>(app, app.vault.getFiles().filter((file) => ruleKindOf(file) === 'note'), t('pages.pick.note'), edit).open());
 			});
 			setting.addButton((button) => {
 				button

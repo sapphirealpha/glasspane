@@ -8,9 +8,11 @@ First version.
 
 ### Added
 
-- Page glass for single notes and folders, with a wallpaper of its own, refraction and highlights along the edge, a floating title bar and callouts as cards. It is drawn once and does not blur live.
+- Page glass for single notes, for folders and for all notes at once, with a wallpaper of its own, refraction and highlights along the edge, a floating title bar and callouts as cards. It is drawn once and does not blur live.
+- Bases and canvases can lie on such glass too, and with that of all notes also graphs, PDFs and media files.
 - Depth for page glass, and a style without any blur: the wallpaper looks a little larger through the glass, the edge throws a shadow onto it, and text can carry a soft outline of its own, only as strong as each wallpaper calls for, so that the wallpaper stays visible and keeps its colors.
-- Text in the colors of the wallpaper: dark on a bright one, light on a dark one, whatever the theme, with headings and links in the color that catches the eye. Text, and headings and links, can also have a color that you choose.
+- The wallpaper of a page can fill the whole window while the page is open, with glass under the sidebars, the ribbon, the tabs, the status bar and the buttons of the window. One that all notes share stands still while you go from note to note.
+- Text in the colors of the wallpaper: dark on a bright one, light on a dark one, whatever the theme, with headings and links in the color that catches the eye. Text, and headings and links, can also have a color that you choose. It gets lighter or darker where it would be lost, or is used exactly as it is.
 - Your own picture fits a page of any shape: drag to choose the part that shows, or show all of it and have the room beside it filled from its edges, with a blurred copy or with a solid color.
 - Capsules of the floating title bar pick light or dark for their title and icons by what lies behind them.
 - What other plugins put into a note goes with the glass: toolbars, icons, markers, colored words, drawings and formulas.
@@ -24,4 +26,5 @@ First version.
 - A readability guard that raises the opacity when text would lose contrast.
 - Ways back from a look that went wrong: a 15 second trial for risky changes, a pause after two unfinished starts, commands and command line handlers.
 - A light performance level, also used on battery power.
+- An icon in the ribbon that opens the settings of the current page.
 - English, Traditional and Simplified Chinese, Japanese, Korean, German, French and Spanish.

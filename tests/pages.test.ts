@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { behindText, capsuleInOwn, capsulesInOwn, capsuleVeil, capsuleVeils, coloursBehind, dressPage, haloCover, lightBehindText, readableTint, reliefFor, underText, veilFor, withMargin, type BakeResult, type Behind, type GlassFinish, type PageVeil, type Veil, type VeilNeeds } from '../src/pages/bake';
-import { ADAPTED_CLASS, CROSSED_CLASS, DEEP_CLASS, FIRM_CLASS, HALO_COVER as HALO, LIGHT_TEXT_CLASS, OWN_ACCENT_CLASS, drawnClasses, drawnColors, moodSubject, recalled, sidesSubject } from '../src/pages/glass-pane';
-import { moodOf, type Mood } from '../src/pages/palette';
-import { followRename, ruleFor } from '../src/pages/page-rules';
+import { behindText, capsuleInOwn, capsulesInOwn, capsuleVeil, capsuleVeils, coloursBehind, dressPage, haloCover, lightBehindText, readableTint, reliefFor, underText, veilFor, withMargin, type BakeResult, type Behind, type GlassFinish, type OnVeil, type PageVeil, type Veil, type VeilNeeds } from '../src/pages/bake';
+import { ADAPTED_CLASS, CROSSED_CLASS, DEEP_CLASS, FIRM_CLASS, HALO_COVER as HALO, LIGHT_TEXT_CLASS, OWN_ACCENT_CLASS, OWN_TEXT_CLASS, drawnClasses, drawnColors, finishOf, moodSubject, recalled, sidesSubject } from '../src/pages/glass-pane';
+import { accentChroma, moodOf, type Mood } from '../src/pages/palette';
+import { followRename, ruleFor, ruleForAll } from '../src/pages/page-rules';
 import { PAGE_STYLES, PAGE_STYLE_IDS, styleOf } from '../src/pages/page-styles';
 import { LIMITS, MAX_PAGE_RULES, defaultPageGlass, type PageGlass, type PageRule, type PageRuleKind, type Range } from '../src/settings/model';
 import { sanitizeData, sanitizePageGlass } from '../src/settings/sanitize';
@@ -32,6 +32,30 @@ void test('the note wins over its folder, and the closest folder over the ones a
 	assert.equal(ruleFor(rules, 'a/e.md'), outer);
 	assert.equal(ruleFor(rules, 'ab/e.md'), null);
 	assert.equal(ruleFor([inner, outer].reverse(), 'a/b/d.md'), inner);
+});
+
+void test('the glass of all notes is for those that nothing else is about, wherever its rule stands', () => {
+	const [all, folder, note] = [rule('vault', '', { image: 'pics/sky.jpg' }), rule('folder', 'a'), rule('note', 'home.md')];
+	for (const rules of [[all, folder, note], [note, folder, all]]) {
+		assert.equal(ruleFor(rules, 'home.md'), note);
+		assert.equal(ruleFor(rules, 'a/b.md'), folder);
+		for (const path of ['new.md', 'ab/home.md', '']) assert.equal(ruleFor(rules, path), all, path);
+		assert.equal(ruleForAll(rules), all);
+		// It lies nowhere, so it moves with nothing but its wallpaper.
+		assert.equal(followRename(rules, 'home.md', 'a/home.md').find(({ kind }) => kind === 'vault'), all);
+		assert.deepEqual(followRename(rules, 'pics', 'media/pics').find(({ kind }) => kind === 'vault'), { ...all, glass: { ...all.glass, image: 'media/pics/sky.jpg' } });
+	}
+	assert.equal(ruleForAll([folder, note]), null);
+	assert.equal(ruleFor([folder, note], 'new.md'), null);
+});
+
+void test('a file can name one glass for all notes, whatever else it says about that', () => {
+	const read = (...pages: unknown[]): unknown[] => sanitizeData({ pages }).pages.map(({ id, kind, path }) => [id, kind, path]);
+	const all = { ...rule('vault', ''), id: 'all' };
+	assert.deepEqual(read(rule('note', 'home.md'), all, { ...all, id: 'second' }), [['note-home-md', 'note', 'home.md'], ['all', 'vault', '']]);
+	for (const path of ['somewhere/else', '../up', 7, undefined]) assert.deepEqual(read({ ...all, path }), [['all', 'vault', '']], String(path));
+	// A kind that this version does not know is not taken for all notes.
+	assert.deepEqual(read({ ...all, kind: 'tag' }), []);
 });
 
 void test('rules follow notes, folders and wallpapers that move', () => {
@@ -823,10 +847,20 @@ void test('a draft goes by what the last drawing found, as long as it is about t
 	assert.notEqual(moodSubject(picture, { tint: '#ffffff', opacity: 60 }), tinted);
 });
 
+void test('a chosen colour is used exactly as it is only together with the colours of the theme', () => {
+	const tone = { ...USUAL_THEME.dark, dark: true, ratio: 4.5, marks: 3, spared: 0.05 };
+	const look = (glass: Partial<PageGlass>): ReturnType<typeof finishOf> => {
+		const all = { ...defaultPageGlass(), textColor: '#073283', ...glass };
+		return finishOf({ glass: all, tone, picture: { scene: 'ridge', dark: true }, fallback: { scene: 'ridge', dark: true } });
+	};
+	assert.deepEqual([look({ adaptText: true }), look({ adaptText: false })].map(({ adapt, own }) => [adapt, own?.exact]), [[true, false], [false, true]]);
+	assert.deepEqual(look({}).own, { text: hexToRgb('#073283'), accent: null, exact: false });
+});
+
 void test('a page is told the colours and the side of its text', () => {
 	const { text, background } = USUAL_THEME.dark;
 	const ink = (hex: string): Rgb => hexToRgb(hex);
-	const result: Omit<BakeResult, 'dress'> = { veil: 0.12, color: ink('#f8f5f9'), halo: 1.4, haloLarge: 0.5, plate: 0.25, dark: false, deep: false, text: ink('#0d1926'), heading: ink('#003f71'), link: ink('#002e55'), accentShade: ink('#f8f5f9'), haloLink: 1.4, legible: { text: true, accent: true }, mood: null, sides: null, capsules: [] };
+	const result: Omit<BakeResult, 'dress'> = { veil: 0.12, color: ink('#f8f5f9'), halo: 1.4, haloLarge: 0.5, plate: 0.25, dark: false, deep: false, text: ink('#0d1926'), heading: ink('#003f71'), link: ink('#002e55'), accentShade: ink('#f8f5f9'), haloLink: 1.4, legible: { text: true, accent: true }, mood: null, sides: null, capsules: [], plain: null };
 	const colors = drawnColors(result, { text, background });
 	assert.deepEqual(
 		[colors['--gp-page-text'], colors['--gp-page-heading'], colors['--gp-page-link'], colors['--gp-page-paper']],
@@ -843,9 +877,9 @@ void test('a page is told the colours and the side of its text', () => {
 	assert.deepEqual(drawnClasses(quiet, { dark: false }, auto), [ADAPTED_CLASS, LIGHT_TEXT_CLASS, DEEP_CLASS, CROSSED_CLASS]);
 	assert.deepEqual(drawnClasses(quiet, { dark: true }, theme), [LIGHT_TEXT_CLASS, DEEP_CLASS]);
 	// White on a bright picture is light text on pale glass.
-	assert.deepEqual(drawnClasses({ ...quiet, deep: false }, { dark: true }, { ...auto, textColor: '#ffffff' }), [ADAPTED_CLASS, LIGHT_TEXT_CLASS]);
+	assert.deepEqual(drawnClasses({ ...quiet, deep: false }, { dark: true }, { ...auto, textColor: '#ffffff' }), [ADAPTED_CLASS, LIGHT_TEXT_CLASS, OWN_TEXT_CLASS]);
 	// A colour of the user's own needs surfaces that go with it, and headings and links in one need a shadow of their own.
-	assert.deepEqual(drawnClasses(quiet, { dark: true }, { ...theme, textColor: '#ffffff' }), [ADAPTED_CLASS, LIGHT_TEXT_CLASS, DEEP_CLASS]);
+	assert.deepEqual(drawnClasses(quiet, { dark: true }, { ...theme, textColor: '#ffffff' }), [ADAPTED_CLASS, LIGHT_TEXT_CLASS, DEEP_CLASS, OWN_TEXT_CLASS]);
 	assert.deepEqual(drawnClasses(quiet, { dark: true }, { ...theme, accentColor: '#ffffff' }), [ADAPTED_CLASS, LIGHT_TEXT_CLASS, DEEP_CLASS, OWN_ACCENT_CLASS]);
 	assert.deepEqual(drawnClasses({ ...quiet, haloLink: 1.2 }, { dark: true }, auto), [FIRM_CLASS, ADAPTED_CLASS, LIGHT_TEXT_CLASS, DEEP_CLASS]);
 	const split = drawnColors({ ...result, accentShade: ink('#102030'), haloLarge: 1.2, haloLink: 0.7 }, { text, background });
@@ -998,7 +1032,7 @@ void test('a chosen colour that would be lost gets lighter or darker in its own 
 					assert.ok(needs.dark ? to >= from - 0.01 && to <= Math.max(from, end) + 0.01 : to <= from + 0.01 && to >= Math.min(from, end) - 0.01, `${said}: ${rgbToHex(ink)}`);
 					const [before, after] = [rgbToOklch(asked), rgbToOklch(ink)];
 					if (after.c > 0.04) assert.ok(Math.abs(Math.sin((after.h - before.h) / 2)) < 0.05, `${said}: ${rgbToHex(ink)} has another hue`);
-					assert.ok(after.c <= before.c + 0.01, `${said}: ${rgbToHex(ink)} is no more vivid`);
+					assert.ok(after.c <= (needs.dark ? before.c : Math.max(before.c, accentChroma(before.c))) + 0.01, `${said}: ${rgbToHex(ink)} is no more vivid than the headings of a page can be`);
 				}
 				if (halo) assert.deepEqual(page.legible, { text: true, accent: true }, `${said}: it reads`);
 			}
@@ -1016,6 +1050,39 @@ void test('a chosen colour that would be lost gets lighter or darker in its own 
 		['night #000000', false, true],
 		['bright #000000', true, false],
 	]);
+});
+
+void test('what a chosen colour needs of an outline is seen only where the wallpaper has its colour anyway', () => {
+	const dressed = (colors: readonly string[], hex: string, ratio: number): ReturnType<typeof dressPage> => {
+		const mood = moodOf(pictureOf(colors.length, 1, (x) => hexToRgb(colors[x] ?? '#000000')), [{ x: 0, y: 0, width: colors.length, height: 1 }]);
+		const own = { text: hexToRgb(hex), accent: hexToRgb(hex), exact: false };
+		return dressPage(strip(colors), { blur: 0, veil: 0.12, tint: null, highlight: 0.9, shadow: 0.6, depth: 0.7, halo: HALO, adapt: true, dark: true, ...USUAL_THEME.dark, ratio, marks: ratio && 3, spared: 0.05, own }, mood);
+	};
+	const [dusk, portrait] = [['#2b1a40', '#6a4478', '#b0506a', '#3b2a55', '#c8705a'], ['#fdfdfe', '#e8eaf2', '#8a5a62', '#c8d4ea', '#3a4a80']];
+	for (const colors of [dusk, portrait]) {
+		for (const hex of ['#6693e5', '#073283', '#c2185b', '#2e8b57', '#ffd060', '#808080']) {
+			const { page } = dressed(colors, hex, 4.5);
+			assert.ok(page.halo <= 1 && page.linkHalo <= 1, `${hex} on ${colors[0]}: ${page.halo} and ${page.linkHalo}`);
+		}
+	}
+	// Someone who asks for more gets it, for colours of their own as for all others.
+	for (const colors of [dusk, portrait]) {
+		for (const hex of ['#6693e5', '#c2185b', '#2e8b57']) {
+			const { needs, page } = dressed(colors, hex, 7);
+			const on: OnVeil = { lift: needs.lift, dim: needs.dim, cover: haloCover(HALO.text, page.halo), shade: page.natural };
+			const reached = colors.map((color) => contrast(needs.text, behindText(hexToRgb(color), page.color, page.strength, on, page.relief)));
+			assert.ok(Math.min(...reached) > 6.5, `${hex} on ${colors[0]}: ${Math.min(...reached).toFixed(2)}`);
+		}
+	}
+	// On black a green reads by itself, though it is no lighter than the shadow of the glass by as much as elsewhere.
+	const black = dressed(['#000000', '#050506'], '#0fa04c', 4.5);
+	assert.deepEqual([rgbToHex(black.needs.text), black.sides?.fitted.text], ['#0fa04c', false]);
+	// Without a guard the few stars of a night do not make a colour one that cannot be read.
+	const stars = [...Array.from({ length: 120 }, (_, index) => (index % 2 ? '#0b1030' : '#1c1840')), '#ffffff'];
+	assert.deepEqual(dressed(stars, '#073283', 0).page.legible, { text: true, accent: true });
+	// A pastel stays a colour when it has to get dark.
+	const pink = rgbToOklch(dressed(['#fdfdfe', '#ffffff', '#f2d8d4'], '#ffd8e4', 4.5).needs.text);
+	assert.ok(pink.l < 0.55 && pink.c > rgbToOklch(hexToRgb('#ffd8e4')).c + 0.01, `${pink.l.toFixed(2)} ${pink.c.toFixed(3)}`);
 });
 
 void test('while something is dragged, a chosen colour stays as it is, or stays fitted', () => {
@@ -1050,12 +1117,10 @@ void test('the capsules of one title bar show a chosen colour together, or none 
 			const plain = capsuleVeils(places, usual.needs, usual.page);
 			const own = capsulesInOwn(places, plain, needs);
 			const alone = plain.map((veil, index) => capsuleInOwn(places[index] ?? strip(bright), veil, needs).turned);
-			assert.equal(new Set(own.map(({ turned }) => turned)).size, 1, hex);
-			assert.equal(own[0]?.turned, alone.some(Boolean), hex);
-			own.forEach((veil, index) => assert.deepEqual([veil.color, veil.strength], [plain[index]?.color, plain[index]?.strength], hex));
-			if (own[0]?.turned) assert.deepEqual(own.map(({ ink }) => ink), plain.map(({ ink }) => ink), hex);
+			assert.equal(own === null, alone.some(Boolean), hex);
+			own?.forEach((veil, index) => assert.deepEqual([veil.color, veil.strength, veil.turned, rgbToHex(veil.ink)], [plain[index]?.color, plain[index]?.strength, false, hex], hex));
 			if (new Set(alone).size > 1) apart += 1;
-			if (!own[0]?.turned) together += 1;
+			if (own) together += 1;
 		}
 	}
 	assert.ok(apart > 0 && together > 0, `${apart} would fall apart, ${together} show the colour`);

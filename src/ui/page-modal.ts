@@ -1,7 +1,7 @@
 import { ButtonComponent, FuzzySuggestModal, Modal, Setting, type App, type EventRef, type TFile, type TFolder, type ValueComponent } from 'obsidian';
 import { t } from '../i18n';
 import type GlasspanePlugin from '../main';
-import { firstFocus, sizeOf, switchFocus, type Focus, type Size } from '../pages/framing';
+import { alone, firstFocus, sizeOf, switchFocus, type Focus, type Place } from '../pages/framing';
 import type { PageGlassLayer } from '../pages/page-glass';
 import { PAGE_STYLES, PAGE_STYLE_IDS, styleOf } from '../pages/page-styles';
 import { ruleFor } from '../pages/page-rules';
@@ -15,8 +15,9 @@ import { percent, pixels } from './rows';
 const IMAGE_OPTION = 'image';
 /** What a picker shows while the color comes from the wallpaper and is not known. */
 const NEUTRAL_COLOR = '#808080';
-/** The shape of a page while none is open that could tell. */
+/** A page while none is open that could tell its shape, by itself and with sidebars around it. */
 const USUAL_PAGE = { width: 1200, height: 800 };
+const USUAL_WINDOW: Place = { frame: { width: 1800, height: 850 }, note: { x: 300, y: 50, ...USUAL_PAGE } };
 
 type NumberKey = 'zoom' | 'blur' | 'opacity' | 'refraction' | 'highlight' | 'shadow' | 'depth' | 'margin' | 'radius';
 type ToggleKey = 'sidebars' | 'adaptText' | 'textShadow' | 'capsules' | 'cards';
@@ -36,7 +37,7 @@ interface Findings {
 
 /** What the page in front shows at the moment, or nothing while no page does. */
 interface Shown {
-	size: Size | null;
+	place: Place | null;
 	opacity: ReturnType<PageGlassLayer['shownOpacity']>;
 	inks: ReturnType<PageGlassLayer['shownInks']>;
 }
@@ -91,8 +92,10 @@ export class VaultPicker<T extends TFile | TFolder> extends FuzzySuggestModal<T>
 export class PageGlassModal extends Modal {
 	/** What the page had before, or null when the rule was made for this dialog. */
 	private readonly before: PageGlass | null;
-	/** A new rule for a note that shows the glass of its folder. Without a change it should go on following the folder. */
-	private isCopyOfFolder: boolean;
+	/** A new rule for a page that shows the glass of its folder or of all notes. Without a change it should go on following that. */
+	private isCopy: boolean;
+	/** The glass of all notes before it was replaced from here, null for none. Undefined as long as nobody has done that. */
+	private forAllBefore: PageGlass | null | undefined;
 	/** One per row: shows the current values without building the row again, which would lose the focus. */
 	private readonly syncs: (() => void)[] = [];
 	private stopWatching: (() => void) | null = null;
@@ -104,7 +107,7 @@ export class PageGlassModal extends Modal {
 	/** Where the picture lay in a way of showing when that was left, so that the two can be compared. */
 	private readonly left = new Map<PageFit, { image: string; focus: Focus }>();
 	private filling = false;
-	private shown: Shown = { size: null, opacity: null, inks: null };
+	private shown: Shown = { place: null, opacity: null, inks: null };
 	/** The rule as it was last seen. Its path changes when the note is renamed meanwhile. */
 	private rule: PageRule;
 
@@ -116,16 +119,18 @@ export class PageGlassModal extends Modal {
 		super(plugin.app);
 		this.rule = rule;
 		this.before = isNew ? null : rule.glass;
-		this.isCopyOfFolder = isNew && this.folderRule() !== null;
+		this.isCopy = isNew && this.inherited() !== null;
 	}
 
 	private get glass(): PageGlass {
 		return this.rule.glass;
 	}
 
-	/** The folder that gives this note its glass when the note has none of its own. */
-	private folderRule(): PageRule | null {
-		return this.rule.kind === 'note' ? ruleFor(this.plugin.data.pages.filter(({ id }) => id !== this.rule.id), this.rule.path) : null;
+	/** What gives this page its glass when it has none of its own: a folder around it, or the rule for all notes. */
+	private inherited(): PageRule | null {
+		const { id: own, kind, path } = this.rule;
+		if (kind === 'vault') return null;
+		return ruleFor(this.plugin.data.pages.filter(({ id }) => id !== own), kind === 'folder' ? `${path}/` : path);
 	}
 
 	override onOpen(): void {
@@ -133,8 +138,9 @@ export class PageGlassModal extends Modal {
 		this.addTurnOn();
 		this.addTransparency();
 		this.addUnseen();
+		this.addInherited();
 		this.addStyles();
-		this.addToggle('sidebars');
+		this.addToggle('sidebars', (sidebars) => this.useSidebars(sidebars));
 		this.addWallpaper();
 		this.addFraming();
 		for (const slider of SLIDERS) this.addSlider(slider);
@@ -145,6 +151,7 @@ export class PageGlassModal extends Modal {
 		this.addToggle('textShadow');
 		this.addToggle('capsules');
 		this.addToggle('cards');
+		this.addForAll();
 		this.addActions();
 		this.sync();
 		this.stopWatching = this.plugin.pages.onDrawn(() => this.sync());
@@ -158,13 +165,13 @@ export class PageGlassModal extends Modal {
 		if (this.renamed) this.app.vault.offref(this.renamed);
 		this.framer?.remove();
 		this.framer = null;
-		if (this.isCopyOfFolder) this.plugin.removePageRule(this.rule.id);
+		if (this.isCopy) this.plugin.removePageRule(this.rule.id);
 		this.syncs.length = 0;
 		this.contentEl.empty();
 	}
 
 	private change(values: Partial<PageGlass>): void {
-		this.isCopyOfFolder = false;
+		this.isCopy = false;
 		// A picture that is still loading does not take the place of what was chosen after it.
 		if ('source' in values) this.picked = '';
 		this.plugin.changePageGlass(this.rule.id, { ...this.glass, ...values });
@@ -180,10 +187,10 @@ export class PageGlassModal extends Modal {
 			return;
 		}
 		this.rule = rule;
-		const name = rule.path.split('/').pop() ?? rule.path;
+		const name = rule.kind === 'vault' ? t('pages.all') : (rule.path.split('/').pop() ?? rule.path);
 		// First and in one go: the answers need the layout of the window, which would be worked out again after each of the changes below.
 		const { pages } = this.plugin;
-		this.shown = { size: pages.shownSize(rule.id), opacity: pages.shownOpacity(rule.id), inks: pages.shownInks(rule.id) };
+		this.shown = { place: pages.shownPlace(rule.id), opacity: pages.shownOpacity(rule.id), inks: pages.shownInks(rule.id) };
 		this.setTitle(t('pages.modal.title', { name: name.replace(/\.md$/, '') }));
 		this.filling = true;
 		for (const sync of this.syncs) sync();
@@ -226,7 +233,48 @@ export class PageGlassModal extends Modal {
 	/** A note chosen in the list of files need not be open, and one in a floating window has no glass. Then no control has an effect that could be seen. */
 	private addUnseen(): void {
 		const row = new Setting(this.contentEl).setName(t('pages.unseen.name')).setDesc(t('pages.unseen.desc'));
-		this.syncs.push(() => row.settingEl.toggle(this.plugin.isShowing && this.shown.size === null));
+		this.syncs.push(() => row.settingEl.toggle(this.plugin.isShowing && this.shown.place === null));
+	}
+
+	/** Until something is changed, the page only borrows its glass. Whoever wants to change that for all pages that have it should not have to look for it. */
+	private addInherited(): void {
+		const row = new Setting(this.contentEl)
+			.setClass(BUTTON_ROW)
+			.setDesc(t('pages.inherited.desc'))
+			.addButton((button) => {
+				button.setButtonText(t('pages.inherited.button')).onClick(() => {
+					const shared = this.inherited();
+					this.close();
+					if (shared) this.plugin.editPageGlass(shared.kind, shared.path);
+				});
+			});
+		this.syncs.push(() => {
+			const shared = this.isCopy ? this.inherited() : null;
+			row.settingEl.toggle(shared !== null);
+			if (shared) row.setName(shared.kind === 'vault' ? t('pages.inherited.all') : t('pages.inherited.folder', { path: shared.path }));
+		});
+	}
+
+	/** Makes this the glass of all notes without a rule of their own. Whoever has pressed that too soon can take it back. */
+	private addForAll(): void {
+		if (this.rule.kind === 'vault') return;
+		const { plugin } = this;
+		const row = new Setting(this.contentEl)
+			.setClass(BUTTON_ROW)
+			.setName(t('pages.forAll'))
+			.addButton((button) => {
+				button.onClick(() => {
+					const before = this.forAllBefore;
+					this.forAllBefore = before === undefined ? (plugin.pageRule('vault', '')?.glass ?? null) : undefined;
+					plugin.changeGlassForAll(before === undefined ? this.glass : before);
+					this.sync();
+				});
+				this.syncs.push(() => {
+					const isUsed = JSON.stringify(plugin.pageRule('vault', '')?.glass) === JSON.stringify(this.glass);
+					button.setButtonText(t(this.forAllBefore === undefined ? 'pages.forAll.button' : 'pages.undo')).setDisabled(isUsed && this.forAllBefore === undefined);
+					row.setDesc(t(isUsed ? 'pages.forAll.same' : 'pages.forAll.desc'));
+				});
+			});
 	}
 
 	private addStyles(): void {
@@ -278,7 +326,7 @@ export class PageGlassModal extends Modal {
 
 	/** Another picture starts anew. The part that was chosen of the last one says nothing about it. */
 	private async useImage(image: string): Promise<void> {
-		this.isCopyOfFolder = false;
+		this.isCopy = false;
 		this.picked = image;
 		if (image === this.glass.image) {
 			this.change({ source: 'image' });
@@ -288,11 +336,25 @@ export class PageGlassModal extends Modal {
 		// Another one may have been picked while the file was read.
 		if (this.picked !== image) return;
 		const { zoom, focusX, focusY } = defaultPageGlass();
-		this.change({ source: 'image', image, zoom, ...(picture ? firstFocus(sizeOf(picture), this.pageSize(), this.glass.fit) : { focusX, focusY }) });
+		this.change({ source: 'image', image, zoom, ...(picture ? firstFocus(sizeOf(picture), this.place(), this.glass.fit) : { focusX, focusY }) });
 	}
 
-	private pageSize(): Size {
-		return this.shown.size ?? USUAL_PAGE;
+	private place(): Place {
+		return this.shown.place ?? this.usualPlace(this.glass.sidebars);
+	}
+
+	private usualPlace(withSidebars: boolean): Place {
+		return withSidebars ? USUAL_WINDOW : alone(USUAL_PAGE);
+	}
+
+	/** The wallpaper fills something else then. A picture stays where it was on the note, and does not slide under a sidebar. */
+	private useSidebars(sidebars: boolean): void {
+		if (this.filling) return;
+		const place = this.plugin.pages.shownPlace(this.rule.id, sidebars) ?? this.usualPlace(sidebars);
+		const focus = this.glass.source === 'image' ? this.framer?.carried(place) : null;
+		// Where it lay with the other way of showing was meant for what the wallpaper filled so far.
+		this.left.clear();
+		this.change({ sidebars, ...focus });
 	}
 
 	private useFit(fit: PageFit): void {
@@ -371,7 +433,7 @@ export class PageGlassModal extends Modal {
 		const picture = await this.plugin.pages.pictureOf(glass);
 		// Something else may have been chosen while the file was read.
 		if (framer !== this.framer || this.glass.image !== glass.image) return;
-		if (picture) framer.show(picture, this.pageSize(), framingOf(this.glass));
+		if (picture) framer.show(picture, this.place(), framingOf(this.glass));
 		const found: Findings = { image: glass.image, isReadable: picture !== null, hint: framer.hint(), color: framer.color(), start: framer.start(this.glass.fit) };
 		if (JSON.stringify(found) === JSON.stringify(this.found)) return;
 		this.found = found;
@@ -439,12 +501,12 @@ export class PageGlassModal extends Modal {
 		});
 	}
 
-	private addToggle(key: ToggleKey): Setting {
+	private addToggle(key: ToggleKey, choose = (value: boolean): void => this.choose({ [key]: value })): Setting {
 		return new Setting(this.contentEl)
 			.setName(t(`pages.${key}`))
 			.setDesc(t(`pages.${key}.desc`))
 			.addToggle((toggle) => {
-				toggle.onChange((value) => this.choose({ [key]: value }));
+				toggle.onChange(choose);
 				toggle.toggleEl.querySelector('input')?.setAttribute('aria-label', t(`pages.${key}`));
 				this.keepShown(toggle, () => this.glass[key]);
 			});
@@ -458,7 +520,7 @@ export class PageGlassModal extends Modal {
 					.setButtonText(t('pages.done'))
 					.setCta()
 					.onClick(() => {
-						this.isCopyOfFolder = false;
+						this.isCopy = false;
 						this.close();
 					});
 			})
@@ -475,8 +537,9 @@ export class PageGlassModal extends Modal {
 					.onClick(() => this.removeAndClose());
 			});
 		this.syncs.push(() => {
-			const folder = this.folderRule();
-			row.setDesc(folder ? t('pages.remove.folder', { path: folder.path }) : '');
+			const shared = this.inherited();
+			if (!shared) row.setDesc('');
+			else row.setDesc(shared.kind === 'vault' ? t('pages.remove.all') : t('pages.remove.folder', { path: shared.path }));
 		});
 	}
 

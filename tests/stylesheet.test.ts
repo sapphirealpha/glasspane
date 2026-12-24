@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BUILTIN_WALLPAPERS, FLOATING_REGIONS, PERFORMANCE_LEVELS, REGION_IDS } from '../src/settings/model';
 import { CARET_CLASS } from '../src/pages/caret';
-import { ADAPTED_CLASS, CAPSULE_CLASS, CROSSED_CLASS, DEEP_CLASS, FIRM_CLASS, LIGHT_TEXT_CLASS, OPTION_CLASSES, OWN_ACCENT_CLASS, PAGE_CLASS, PAGE_VARS, PART_CLASS, READY_CLASS, SIDE_CLASS, TURNED_CLASS, WINDOW_CLASS } from '../src/pages/glass-pane';
+import { INKED_CLASS } from '../src/pages/drawn-views';
+import { ADAPTED_CLASS, AWAY_CLASS, CAPSULE_CLASS, CROSSED_CLASS, DEEP_CLASS, FIRM_CLASS, LIGHT_TEXT_CLASS, OPTION_CLASSES, OWN_ACCENT_CLASS, OWN_TEXT_CLASS, PAGE_CLASS, PAGE_VARS, PART_CLASS, READY_CLASS, SHARED_CLASS, SIDE_CLASS, TURNED_CLASS, WINDOW_CLASS } from '../src/pages/glass-pane';
 import { contrast, hexToRgb, luminance, mix, type Rgb } from '../src/style/color';
 import { BUILTIN_EXTREMES, compileLook, kebab, type CompiledLook } from '../src/style/compile';
 import { FAINT_THEME, change, environment, lookVariants, withOpacity, glassLook } from './support/environment';
@@ -42,8 +43,8 @@ function isPageVariable(rule: Rule, name: string): boolean {
 }
 
 void test('page glass and the stylesheet agree on names', () => {
-	const used = new Set(RULES.flatMap((rule) => rule.selectors.flatMap((selector) => Array.from(selector.matchAll(/\.(gp-page[\w-]*)/g), ([, name = '']) => name))));
-	for (const name of [PAGE_CLASS, READY_CLASS, TURNED_CLASS, FIRM_CLASS, ADAPTED_CLASS, LIGHT_TEXT_CLASS, DEEP_CLASS, CROSSED_CLASS, OWN_ACCENT_CLASS, CARET_CLASS, WINDOW_CLASS, PART_CLASS, SIDE_CLASS, CAPSULE_CLASS, ...Object.values(OPTION_CLASSES), 'gp-page-backdrop', 'gp-page-ground', 'gp-page-wall', 'gp-page-dialog', 'gp-page-framer']) {
+	const used = new Set(RULES.flatMap((rule) => rule.selectors.flatMap((selector) => Array.from(selector.matchAll(/\.(gp-(?:page|graph)[\w-]*)/g), ([, name = '']) => name))));
+	for (const name of [PAGE_CLASS, READY_CLASS, TURNED_CLASS, FIRM_CLASS, ADAPTED_CLASS, LIGHT_TEXT_CLASS, DEEP_CLASS, CROSSED_CLASS, OWN_ACCENT_CLASS, OWN_TEXT_CLASS, AWAY_CLASS, INKED_CLASS, CARET_CLASS, WINDOW_CLASS, PART_CLASS, SIDE_CLASS, SHARED_CLASS, CAPSULE_CLASS, ...Object.values(OPTION_CLASSES), 'gp-page-backdrop', 'gp-page-ground', 'gp-page-wall', 'gp-page-strip', 'gp-page-dialog', 'gp-page-framer']) {
 		assert.ok(used.delete(name), `${name} has no rule`);
 	}
 	assert.deepEqual(Array.from(used), []);

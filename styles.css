@@ -312,8 +312,8 @@ body.glasspane .workspace-leaf-content.gp-page {
 	--link-color-hover: var(--text-normal);
 	--link-external-color: var(--link-color);
 	--link-external-color-hover: var(--text-normal);
-	--text-muted: color-mix(in srgb, var(--text-normal) 86%, transparent);
-	--text-faint: color-mix(in srgb, var(--text-normal) 70%, transparent);
+	--text-muted: color-mix(in srgb, var(--text-normal) var(--gp-page-muted, 86%), transparent);
+	--text-faint: color-mix(in srgb, var(--text-normal) var(--gp-page-faint, 70%), transparent);
 	--background-modifier-border: var(--gp-page-ink);
 	--table-border-color: var(--gp-page-ink);
 	--table-header-border-color: var(--gp-page-ink);
@@ -339,11 +339,39 @@ body.glasspane .workspace-leaf-content.gp-page {
 	--metadata-input-text-color: var(--text-normal);
 	--code-normal: var(--text-normal);
 	--caret-color: var(--text-normal);
+	--nav-item-color: var(--text-muted);
+	--nav-item-color-hover: var(--text-normal);
+	--nav-item-color-active: var(--text-normal);
+	--nav-item-color-selected: var(--text-normal);
+	--nav-tag-color: var(--text-muted);
+	--nav-tag-color-hover: var(--text-muted);
+	--nav-tag-color-active: var(--text-muted);
+	--nav-collapse-icon-color: var(--text-muted);
+	--nav-heading-color: var(--text-normal);
+	--nav-heading-color-hover: var(--text-normal);
+	--nav-heading-color-collapsed: var(--text-muted);
+	--nav-heading-color-collapsed-hover: var(--text-normal);
+	--graph-text: var(--text-normal);
+	--graph-line: color-mix(in srgb, var(--text-normal) 34%, transparent);
+	--graph-node: var(--text-muted);
+	--graph-node-focused: var(--text-accent);
+	--graph-node-unresolved: var(--text-faint);
 
 	/* This ground shows until the drawing has faded in, so it keeps the colour of the theme. */
 	isolation: isolate;
 	padding: var(--gp-page-margin);
 	background-color: var(--gp-page-theme-paper, var(--background-primary));
+}
+
+/* A colour of the user's own has little contrast to spare, so what is fainter than the text can be only a little fainter. */
+body.glasspane .gp-page-own-text {
+	--gp-page-muted: 95%;
+	--gp-page-faint: 84%;
+}
+
+/* The notes of a window that a wallpaper fills lie on the glass of that, and need no ground. */
+body.glasspane .workspace-leaf-content.gp-page.gp-page-shared {
+	background-color: transparent;
 }
 
 /* What lies in a sidebar has the colours of a page, and the glass of the sidebar under it. */
@@ -414,6 +442,8 @@ body.glasspane .gp-page-part.gp-page-adapted {
 	--text-error: oklch(from var(--color-red) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
 	--text-success: oklch(from var(--color-green) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
 	--text-warning: oklch(from var(--color-orange) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
+	--graph-node-tag: var(--text-success);
+	--graph-node-attachment: var(--text-warning);
 	--blockquote-color: currentcolor;
 	--link-color: var(--gp-page-link);
 	--table-header-color: var(--gp-page-link);
@@ -475,22 +505,10 @@ body.glasspane .gp-page-part.gp-page-adapted {
 	--highlight-mix-blend-mode: darken;
 
 	/* Backlinks and search results inside a note. */
-	--nav-item-color: var(--text-muted);
-	--nav-item-color-hover: var(--text-normal);
-	--nav-item-color-active: var(--text-normal);
-	--nav-item-color-selected: var(--text-normal);
 	--nav-item-background-hover: var(--background-modifier-hover);
 	--nav-item-background-active: var(--background-modifier-hover);
-	--nav-tag-color: var(--text-muted);
-	--nav-tag-color-hover: var(--text-muted);
-	--nav-tag-color-active: var(--text-muted);
 	--nav-tag-background: transparent;
 	--nav-indentation-guide-color: var(--indentation-guide-color);
-	--nav-collapse-icon-color: var(--text-muted);
-	--nav-heading-color: var(--text-normal);
-	--nav-heading-color-hover: var(--text-normal);
-	--nav-heading-color-collapsed: var(--text-muted);
-	--nav-heading-color-collapsed-hover: var(--text-normal);
 
 	/* What a note brings along with a surface of its own, a database for example or the bar of a
 	   PDF, has that in the colour of the glass. The same text reads on it. */
@@ -517,6 +535,9 @@ body.glasspane .gp-page-part.gp-page-adapted {
 	--bases-kanban-cover-background: var(--background-secondary);
 	--embed-action-color: var(--text-normal);
 	--embed-actions-background: color-mix(in srgb, var(--background-primary) 80%, transparent);
+	--canvas-background: var(--background-primary);
+	--canvas-dot-pattern: var(--color-base-30);
+	--canvas-card-label-color: var(--text-faint);
 	--pdf-background: var(--background-primary);
 	--pdf-sidebar-background: var(--background-primary);
 	--search-result-background: var(--background-primary);
@@ -700,7 +721,7 @@ body.glasspane .gp-page-adapted > .view-content button.mod-destructive:not(.mod-
 
 /* Code and diagrams have more colours than could be fitted to the glass. On such a page they keep
    the surface of the theme, which those colours are made for. */
-body.glasspane .gp-page-side.gp-page-crossed[data-type$='graph'] > [class~='view-content'],
+body.glasspane .gp-page-crossed[data-type$='graph']:not(.gp-graph-inked) > [class~='view-content'],
 body.glasspane .gp-page-crossed > .view-content :is(pre, .cm-line[class*='HyperMD-codeblock'], .mermaid) {
 	--text-normal: var(--gp-page-theme-text);
 	--text-muted: color-mix(in srgb, var(--gp-page-theme-text) 80%, transparent);
@@ -1279,6 +1300,11 @@ body.glasspane .gp-page .markdown-rendered tbody tr:last-child > td {
 	flex-wrap: wrap;
 }
 
+/* The path of a picture can be one long word. */
+.gp-page-dialog .setting-item-description {
+	overflow-wrap: anywhere;
+}
+
 /* A small view of the page with the wallpaper around it. What moves in it follows the pointer. */
 .gp-page-framer {
 	display: block;
@@ -1329,6 +1355,11 @@ body.glasspane.gp-hide-tab-actions .workspace-tab-header-tab-list {
 	display: none;
 }
 
+/* The app's own rule for this one weighs more, but has a name for what it sets. */
+body.glasspane.gp-hide-vault-profile {
+	--vault-profile-display: none;
+}
+
 body.glasspane.gp-fade-ribbon .workspace-ribbon .side-dock-actions,
 body.glasspane.gp-fade-ribbon .workspace-ribbon .side-dock-settings,
 body.glasspane.gp-fade-status-bar .status-bar,
@@ -1341,7 +1372,12 @@ body.glasspane.gp-fade-tab-actions .workspace-tab-header-tab-list {
 }
 
 /* The capsules of a page are part of its picture and stay, so what is in them stays too. */
-body.glasspane.gp-fade-view-header .workspace-split.mod-root .gp-page-capsules > .view-header {
+body.glasspane.gp-fade-ribbon .gp-page-window .side-dock-actions,
+body.glasspane.gp-fade-ribbon .gp-page-window .side-dock-settings,
+body.glasspane.gp-fade-view-header .workspace-split.mod-root .gp-page-capsules > .view-header,
+body.glasspane.gp-fade-vault-profile .gp-page-window .workspace-sidedock-vault-profile,
+body.glasspane.gp-fade-tab-actions .gp-page-window .workspace-tab-header-new-tab,
+body.glasspane.gp-fade-tab-actions .gp-page-window .workspace-tab-header-tab-list {
 	opacity: 1;
 }
 
@@ -1692,11 +1728,13 @@ body.glasspane.anp-autohide-titlebar:not(.is-mobile) .workspace-leaf-content.gp-
 	overflow: hidden;
 	contain: strict;
 	pointer-events: none;
+	visibility: hidden;
 	opacity: 0;
 	will-change: transform;
 }
 
 .gp-page-window > .gp-page-ground {
+	visibility: visible;
 	opacity: 1;
 }
 
@@ -1707,12 +1745,17 @@ body.glasspane.anp-autohide-titlebar:not(.is-mobile) .workspace-leaf-content.gp-
 }
 
 .gp-page-ground > canvas,
-.gp-page-part > .gp-page-backdrop > canvas {
+.gp-page-part > .gp-page-backdrop > canvas,
+.gp-page-backdrop > .gp-page-strip {
 	position: absolute;
 	left: var(--gp-page-x);
 	top: var(--gp-page-y);
 	width: var(--gp-page-width);
 	height: var(--gp-page-height);
+}
+
+.gp-page-away {
+	visibility: hidden;
 }
 
 .gp-page-ground > .gp-page-wall {
@@ -1749,8 +1792,8 @@ body.glasspane .gp-page-window :is(.workspace-ribbon, .mod-sidedock, .mod-root .
    ink of its own, so all of it is worked out there once more. */
 body.glasspane .gp-page-part.gp-page-ready,
 body.glasspane .gp-page-part.gp-page-ready .gp-page-capsule {
-	--text-muted: color-mix(in srgb, var(--text-normal) 86%, transparent);
-	--text-faint: color-mix(in srgb, var(--text-normal) 70%, transparent);
+	--text-muted: color-mix(in srgb, var(--text-normal) var(--gp-page-muted, 86%), transparent);
+	--text-faint: color-mix(in srgb, var(--text-normal) var(--gp-page-faint, 70%), transparent);
 	--icon-color: var(--text-normal);
 	--icon-color-hover: var(--text-normal);
 	--icon-color-active: var(--text-normal);
@@ -1767,7 +1810,7 @@ body.glasspane .gp-page-part.gp-page-ready .gp-page-capsule {
 	--sidebar-tab-container-background: transparent;
 	--tab-background-active: var(--background-modifier-active);
 	--tab-outline-color: transparent;
-	--tab-outline-width: 0;
+	--tab-outline-width: 0px;
 	--tab-divider-color: color-mix(in srgb, var(--text-normal) 22%, transparent);
 	--tab-text-color: var(--text-muted);
 	--tab-text-color-active: var(--text-normal);
@@ -1785,6 +1828,9 @@ body.glasspane .gp-page-part.gp-page-ready .gp-page-capsule {
 	--divider-color: transparent;
 	--vault-profile-color: var(--text-normal);
 	--vault-profile-color-hover: var(--text-normal);
+
+	/* On a page this is a colour for words. Here it lies under the cross that closes the window. */
+	--background-modifier-error: var(--color-red);
 }
 
 /* A sidebar has some wallpaper around its glass. What it shows stays where it is, since almost
@@ -1796,6 +1842,7 @@ body.glasspane .gp-page-window .mod-sidedock .workspace-tabs .workspace-tab-cont
 }
 
 body.glasspane .gp-page-window .mod-sidedock .workspace-tabs .workspace-tab-container .workspace-leaf {
+	height: calc(100% + 8px);
 	margin: -4px -4px -4px -7px;
 }
 
@@ -1807,9 +1854,19 @@ body.glasspane .gp-page-window .mod-sidedock.mod-right-split .workspace-tabs .wo
 	margin: -4px -7px -4px -4px;
 }
 
-/* The app draws the names in a graph itself, in the colours of the theme. They need the ground of the
-   theme where the text of the page has crossed. */
-body.glasspane .gp-page-side.gp-page-crossed[data-type$='graph'] > [class~='view-content'] {
+/* In the middle everything lies on the wallpaper too, and what has no glass brings the ground of the
+   theme along. Stacked tabs keep theirs, because they slide over each other. */
+body.glasspane .gp-page-window .mod-root .workspace-tabs:not(.mod-stacked) .workspace-leaf:is(.workspace-leaf, #gp-same-weight) {
+	background-color: transparent;
+}
+
+body.glasspane .gp-page-window .mod-root .workspace-tabs:not(.mod-stacked) .workspace-leaf-content:not(.gp-page) {
+	background-color: var(--background-primary);
+}
+
+/* The app draws a graph itself, and src/pages/drawn-views.ts has it take the colours of the page. If
+   that is not possible some day, the names need the ground of the theme where the text has crossed. */
+body.glasspane .gp-page-crossed[data-type$='graph']:not(.gp-graph-inked) > [class~='view-content'] {
 	--gp-page-plate: transparent;
 	--collapse-icon-color: var(--text-muted);
 	--nav-collapse-icon-color: var(--text-muted);
@@ -1817,31 +1874,27 @@ body.glasspane .gp-page-side.gp-page-crossed[data-type$='graph'] > [class~='view
 	background-color: var(--gp-page-theme-paper);
 }
 
-body.glasspane .gp-page-side .graph-controls:is(.graph-controls, #gp-same-weight) {
-	background-color: var(--background-primary);
-}
-
 /* A long list fades out where its glass ends. */
 body.glasspane .gp-page-side > .view-content :is(.nav-files-container, .search-result-container, .backlink-pane, .outgoing-link-pane, .tag-container) {
 	mask-image: linear-gradient(to bottom, #000 calc(100% - 30px), transparent);
 }
 
-/* Tabs are pills on a capsule here. */
+/* Tabs are pills on a capsule here. The upright ones of stacked tabs lie among the notes, and stay as they are. */
 body.glasspane .gp-page-window .mod-root .workspace-tab-header-container-inner:is(.workspace-tab-header-container-inner, #gp-same-weight) {
 	align-items: center;
 	margin-block: 0;
 	padding-block: 0;
 }
 
-body.glasspane .gp-page-window .mod-root .workspace-tab-header:is(.workspace-tab-header, #gp-same-weight) {
+body.glasspane .gp-page-window .mod-root .workspace-tab-header-container .workspace-tab-header:is(.workspace-tab-header, #gp-same-weight) {
 	height: 26px;
 	padding-block: 0;
 	border-radius: 999px;
 	box-shadow: none;
 }
 
-body.glasspane .gp-page-window .mod-root .workspace-tab-header:is(.workspace-tab-header, #gp-same-weight)::before,
-body.glasspane .gp-page-window .mod-root .workspace-tab-header:is(.workspace-tab-header, #gp-same-weight)::after {
+body.glasspane .gp-page-window .mod-root .workspace-tab-header-container .workspace-tab-header:is(.workspace-tab-header, #gp-same-weight)::before,
+body.glasspane .gp-page-window .mod-root .workspace-tab-header-container .workspace-tab-header:is(.workspace-tab-header, #gp-same-weight)::after {
 	content: none;
 }
 
@@ -1851,8 +1904,19 @@ body.glasspane .gp-page-window .mod-root .workspace-tab-header:is(.workspace-tab
 body.glasspane .gp-page-window .status-bar:is(.status-bar, #gp-same-weight) {
 	align-items: center;
 	height: 35px;
-	padding: 0 20px 7px 12px;
+	padding-block: 0 7px;
+	padding-inline: 12px 20px;
 	border: 0;
+}
+
+/* The ground of a window button under the pointer stays inside the capsule. What can be clicked still
+   reaches the corner of the window. */
+body.glasspane .gp-page-part.titlebar-button-container > .titlebar-button {
+	padding-inline: 8px;
+	border: solid transparent;
+	border-width: 6px 8px;
+	border-radius: 999px;
+	background-clip: padding-box;
 }
 
 /* The line between two notes is that of the theme, but thinner than usual, since it can lie on the
@@ -1869,7 +1933,9 @@ body.glasspane:not(.gp-hide-status-bar) .gp-page-window .mod-root .workspace-lea
 	padding-bottom: max(var(--gp-page-margin), 46px);
 }
 
-body.glasspane:not(.gp-hide-status-bar) .gp-page-window .workspace-split.mod-right-split {
+/* It stands at the left edge in languages that are written from right to left. */
+body.glasspane:not(.gp-hide-status-bar, .mod-rtl) .gp-page-window .workspace-split.mod-right-split,
+body.glasspane.mod-rtl:not(.gp-hide-status-bar) .gp-page-window .workspace-split.mod-left-split {
 	padding-bottom: 42px;
 }
 
@@ -1877,6 +1943,70 @@ body.glasspane:not(.gp-hide-status-bar) .gp-page-window .workspace-split.mod-rig
 	.gp-page-ground {
 		display: none;
 	}
+}
+
+/* ------------------------------------------------ Other views on a page of glass */
+
+/* A database that has a tab to itself lies on the glass like a note. Within a note it keeps a surface.
+   So do the names of the columns and the sums here, because the rows slide under them. */
+body.glasspane .workspace-leaf-content.gp-page[data-type='bases'] {
+	--bases-table-group-background: transparent;
+	--bases-table-header-background: color-mix(in srgb, var(--background-primary) 88%, transparent);
+	--bases-table-summary-background: var(--bases-table-header-background);
+	--bases-table-cell-background-disabled: color-mix(in srgb, var(--text-normal) 5%, transparent);
+	--bases-cards-background: color-mix(in srgb, var(--background-primary) 72%, transparent);
+	--bases-kanban-column-background: color-mix(in srgb, var(--background-primary-alt) 45%, transparent);
+	--bases-kanban-card-background: color-mix(in srgb, var(--background-primary) 80%, transparent);
+}
+
+body.glasspane .gp-page[data-type='bases'] > .view-content :is(.bases-view[data-view-type='table'], .bases-table-container, .bases-tbody) {
+	background: transparent;
+}
+
+/* Its values are form fields, which take no shadow from the text around them unless told to. */
+body.glasspane .gp-page-halo[data-type='bases'] > .view-content .bases-view :is(input, textarea) {
+	text-shadow: inherit;
+}
+
+/* An empty cell has the word for that in it, see-through, and its shadow would show as a smudge. */
+body.glasspane .gp-page-halo > .view-content .bases-td :empty::before {
+	text-shadow: none;
+}
+
+/* The cards of a canvas have a surface. What lies between them is glass. */
+body.glasspane .workspace-leaf-content.gp-page[data-type='canvas'] {
+	--canvas-background: transparent;
+	--canvas-dot-pattern: color-mix(in srgb, var(--text-normal) 24%, transparent);
+
+	/* For lines and frames that nobody has given a colour. */
+	--canvas-color: color-mix(in srgb, var(--text-normal) 50%, var(--background-primary));
+}
+
+body.glasspane .gp-page-halo[data-type='canvas'] > .view-content :is(.canvas-node:not(.canvas-node-group) > .canvas-node-container, .canvas-node-group.is-themed > .canvas-group-label, .canvas-path-label, .canvas-card-menu, .canvas-menu) {
+	text-shadow: none;
+}
+
+body.glasspane .workspace-leaf-content.gp-page[data-type='pdf'] {
+	--pdf-background: transparent;
+	--pdf-sidebar-background: color-mix(in srgb, var(--background-primary) 88%, transparent);
+}
+
+body.glasspane .gp-page[data-type='pdf'] > .view-content .pdf-toolbar {
+	background-color: color-mix(in srgb, var(--background-primary) 72%, transparent);
+}
+
+/* The app paints a graph itself, so its names can have no shadow of their own, but all of it together can. */
+body.glasspane .gp-page-halo.gp-graph-inked > .view-content > canvas {
+	filter: drop-shadow(0 0 1.5px var(--gp-page-halo, transparent)) drop-shadow(0 0 1.5px var(--gp-page-halo, transparent));
+}
+
+/* The buttons of a canvas and the settings of a graph stand in a corner, and here that is a round one. */
+body.glasspane .gp-page :is(.canvas-controls, .graph-controls) {
+	margin: 6px;
+}
+
+body.glasspane .gp-page .graph-controls:is(.graph-controls, #gp-same-weight) {
+	background-color: var(--background-primary);
 }
 
 /* --------------------------------------------------- Recovery and settings UI */

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { beyondEdges, canMove, colorsBeside, commonColor, dragFocus, fadeLength, firstFocus, inWholePixels, kinship, openSides, placePicture, restlessness, smoothAlong, sway, switchFocus, towards, type Box, type Framing, type Sample, type Side, type Size } from '../src/pages/framing';
+import { alone, beyondEdges, canMove, carryFocus, colorsBeside, commonColor, dragFocus, fadeLength, firstFocus, inWholePixels, kinship, openSides, placePicture, restlessness, smoothAlong, sway, switchFocus, towards, type Box, type Framing, type Sample, type Side, type Size } from '../src/pages/framing';
 import { pictureSource } from '../src/pages/picture-store';
 import { defaultPageGlass, type PageGlass } from '../src/settings/model';
 import { hexToRgb, mix, rgbToHex, type Rgb } from '../src/style/color';
@@ -14,7 +14,7 @@ const PAGES: Size[] = [
 ];
 
 const placed = (picture: Size, page: Size, framing: Partial<Framing> = {}): Box => placePicture(picture, page, { fit: 'cover', zoom: 100, focusX: 50, focusY: 50, ...framing });
-const near = (one: number, other: number): boolean => Math.abs(one - other) < 1e-6;
+const near = (one: number, other: number, within = 1e-6): boolean => Math.abs(one - other) < within;
 
 void test('a picture that covers the page leaves nothing open, whatever its shape, size and place', () => {
 	for (const picture of [PORTRAIT, PANORAMA]) {
@@ -87,7 +87,7 @@ void test('what is dragged stays under the pointer', () => {
 });
 
 void test('a picture starts where a face shows, and where a whole one leaves the calm part to the text', () => {
-	const [wide, narrow] = [{ width: 1236, height: 760 }, { width: 500, height: 900 }];
+	const [wide, narrow] = [alone({ width: 1236, height: 760 }), alone({ width: 500, height: 900 })];
 	assert.deepEqual(firstFocus(PORTRAIT, wide, 'cover'), { focusX: 50, focusY: 25 });
 	assert.deepEqual(firstFocus(PORTRAIT, wide, 'contain'), { focusX: 100, focusY: 50 });
 	// Here it is the sides that are cut off.
@@ -98,6 +98,41 @@ void test('a picture starts where a face shows, and where a whole one leaves the
 	assert.deepEqual(firstFocus({ width: 1600, height: 1200 }, wide, 'cover'), { focusX: 50, focusY: 50 });
 	assert.deepEqual(firstFocus(PANORAMA, wide, 'contain'), { focusX: 50, focusY: 100 });
 	for (const fit of ['cover', 'contain'] as const) assert.deepEqual(firstFocus({ width: 2472, height: 1520 }, wide, fit), { focusX: 50, focusY: 50 });
+});
+
+void test('in a window that the wallpaper fills, a whole picture starts beside the text and not under a sidebar', () => {
+	const place = { frame: { width: 1920, height: 1040 }, note: { x: 430, y: 50, width: 1115, height: 990 } };
+	const at = (picture: Size, framing: Partial<Framing>): Box => placed(picture, place.frame, { fit: 'contain', ...framing });
+	const start = at(PORTRAIT, firstFocus(PORTRAIT, place, 'contain'));
+	assert.ok(near(start.x + start.width, 1545, 1.5), String(start.x + start.width));
+	// One that is wider than the note reaches as far to the right as it can without that.
+	const wide = { width: 1500, height: 1000 };
+	assert.deepEqual(firstFocus(wide, place, 'contain'), { focusX: 0, focusY: 50 });
+	// Of one that covers everything it is the same part as on a page.
+	assert.deepEqual(firstFocus(PORTRAIT, place, 'cover'), { focusX: 50, focusY: 25 });
+	assert.deepEqual(firstFocus(PANORAMA, place, 'contain'), { focusX: 50, focusY: 100 });
+});
+
+void test('a whole picture stays where it is on the note when the wallpaper begins to fill the window, and ceases to', () => {
+	const page = alone({ width: 1115, height: 990 });
+	const inWindow = { frame: { width: 1920, height: 1040 }, note: { x: 430, y: 50, width: 1115, height: 990 } };
+	const rest = { fit: 'contain', zoom: 100 } as const;
+	for (const picture of [PORTRAIT, PANORAMA, { width: 1500, height: 1000 }]) {
+		const start = firstFocus(picture, page, 'contain');
+		const there = carryFocus(picture, { ...rest, ...start }, page, inWindow);
+		assert.deepEqual(there, firstFocus(picture, inWindow, 'contain'));
+		assert.deepEqual(carryFocus(picture, { ...rest, ...there }, inWindow, page), start);
+	}
+	// Also after someone has moved it, there and back.
+	const moved = { focusX: 30, focusY: 50 };
+	const there = carryFocus(PORTRAIT, { ...rest, ...moved }, page, inWindow);
+	const box = placed(PORTRAIT, inWindow.frame, { ...rest, ...there });
+	assert.ok(near((box.x - 430) / (1115 - box.width), 0.3, 0.003));
+	assert.ok(near(carryFocus(PORTRAIT, { ...rest, ...there }, inWindow, page).focusX, 30, 0.3));
+	// From under a sidebar it comes back to the edge of the note.
+	assert.equal(carryFocus(PORTRAIT, { ...rest, focusX: 100, focusY: 50 }, inWindow, page).focusX, 100);
+	assert.equal(carryFocus(PORTRAIT, { ...rest, focusX: 0, focusY: 50 }, inWindow, page).focusX, 0);
+	assert.deepEqual(carryFocus(PORTRAIT, { fit: 'cover', zoom: 100, focusX: 40, focusY: 25 }, page, inWindow), { focusX: 40, focusY: 25 });
 });
 
 void test('another way of showing keeps what the user has moved, and remembers where the picture lay', () => {

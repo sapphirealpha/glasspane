@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import { canMove, dragFocus, fillingColor, firstFocus, framePicture, placePicture, sizeOf, type Box, type Focus, type Framing, type Size } from '../pages/framing';
+import { canMove, carryFocus, dragFocus, fillingColor, firstFocus, framePicture, placePicture, sizeOf, type Box, type Focus, type Framing, type Place } from '../pages/framing';
 import type { PageFit } from '../settings/model';
 import { rgbToHex } from '../style/color';
 
@@ -15,13 +15,14 @@ const LONG_STEP = 10;
 
 interface Subject {
 	image: HTMLImageElement;
-	page: Size;
+	place: Place;
 	framing: Framing;
 }
 
-/** Page and picture as they lie in the view, in its pixels. */
+/** Page, note and picture as they lie in the view, in its pixels. What is called the page here is all that the wallpaper fills. */
 interface Layout {
 	page: Box;
+	note: Box;
 	picture: Box;
 }
 
@@ -67,11 +68,12 @@ export class PictureFramer {
 		this.observer.observe(this.canvas);
 	}
 
-	show(image: HTMLImageElement, page: Size, framing: Framing): void {
-		this.subject = { image, page, framing };
+	show(image: HTMLImageElement, place: Place, framing: Framing): void {
+		this.subject = { image, place, framing };
 		const { fit, focusX, focusY } = framing;
-		const { width, height } = placePicture(sizeOf(image), page, framing);
-		const across = Math.abs(page.width - width) >= Math.abs(page.height - height);
+		const { frame } = place;
+		const { width, height } = placePicture(sizeOf(image), frame, framing);
+		const across = Math.abs(frame.width - width) >= Math.abs(frame.height - height);
 		this.canvas.setAttrs({
 			'aria-label': t(`pages.area.${fit}`),
 			'aria-description': this.hint(),
@@ -84,7 +86,12 @@ export class PictureFramer {
 
 	/** Where the picture that shows lies before anyone has moved it. */
 	start(fit: PageFit): Focus | null {
-		return this.subject && firstFocus(sizeOf(this.subject.image), this.subject.page, fit);
+		return this.subject && firstFocus(sizeOf(this.subject.image), this.subject.place, fit);
+	}
+
+	/** Where it has to lie once the wallpaper fills something else, to be at the same place on the note. */
+	carried(place: Place): Focus | null {
+		return this.subject && carryFocus(sizeOf(this.subject.image), this.subject.framing, this.subject.place, place);
 	}
 
 	/** What can be done here. */
@@ -95,8 +102,8 @@ export class PictureFramer {
 	/** The color that the filling takes from the picture. */
 	color(): string | null {
 		if (!this.subject) return null;
-		const { image, page, framing } = this.subject;
-		const color = fillingColor(image, page, framing);
+		const { image, place, framing } = this.subject;
+		const color = fillingColor(image, place.frame, framing);
 		return color && rgbToHex(color);
 	}
 
@@ -106,36 +113,36 @@ export class PictureFramer {
 	}
 
 	private canMove(): boolean {
-		return !this.subject || canMove(sizeOf(this.subject.image), this.subject.page, this.subject.framing);
+		return !this.subject || canMove(sizeOf(this.subject.image), this.subject.place.frame, this.subject.framing);
 	}
 
-	private layout({ image, page, framing }: Subject): Layout {
-		const box = placePicture(sizeOf(image), page, framing);
+	private layout({ image, place: { frame, note }, framing }: Subject): Layout {
+		const box = placePicture(sizeOf(image), frame, framing);
 		const { clientWidth, clientHeight } = this.canvas;
-		const scale = Math.min((clientWidth - PADDING * 2) / Math.max(box.width, page.width), (clientHeight - PADDING * 2) / Math.max(box.height, page.height));
+		const scale = Math.min((clientWidth - PADDING * 2) / Math.max(box.width, frame.width), (clientHeight - PADDING * 2) / Math.max(box.height, frame.height));
 		// What is not dragged stays in the middle.
-		const still = framing.fit === 'cover' ? box : { x: 0, y: 0, ...page };
+		const still = framing.fit === 'cover' ? box : { x: 0, y: 0, ...frame };
 		const placed = ({ x, y, width, height }: Box): Box => ({
 			x: clientWidth / 2 + (x - still.x - still.width / 2) * scale,
 			y: clientHeight / 2 + (y - still.y - still.height / 2) * scale,
 			width: width * scale,
 			height: height * scale,
 		});
-		return { page: placed({ x: 0, y: 0, ...page }), picture: placed(box) };
+		return { page: placed({ x: 0, y: 0, ...frame }), note: placed(note), picture: placed(box) };
 	}
 
 	private draw(): void {
 		const { subject, canvas } = this;
 		if (!subject || canvas.clientWidth <= PADDING * 2 || canvas.clientHeight <= PADDING * 2) return;
 		const density = canvas.ownerDocument.defaultView?.devicePixelRatio ?? 1;
-		const key = JSON.stringify([subject.image.src, subject.page, subject.framing, canvas.clientWidth, canvas.clientHeight, density]);
+		const key = JSON.stringify([subject.image.src, subject.place, subject.framing, canvas.clientWidth, canvas.clientHeight, density]);
 		if (key === this.drawn) return;
 		this.drawn = key;
 		canvas.width = Math.round(canvas.clientWidth * density);
 		canvas.height = Math.round(canvas.clientHeight * density);
 		const paint = canvas.getContext('2d');
 		if (!paint) return;
-		const { page, picture } = this.layout(subject);
+		const { page, note, picture } = this.layout(subject);
 		paint.scale(density, density);
 		paint.imageSmoothingQuality = 'high';
 		paint.globalAlpha = CUT_OFF;
@@ -147,6 +154,8 @@ export class PictureFramer {
 			const [x, y] = [picture.x + OUTLINE_INSET, picture.y + OUTLINE_INSET];
 			outline(paint, { x, y, width: picture.width - OUTLINE_INSET * 2, height: picture.height - OUTLINE_INSET * 2 }, 1.25, [5, 4]);
 		}
+		// In a window that the wallpaper fills, a picture can lie under a sidebar. So that this can be seen, the note has a line too.
+		if (note.width < page.width) outline(paint, note, 1);
 		outline(paint, page, 2);
 	}
 

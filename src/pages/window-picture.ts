@@ -1,20 +1,32 @@
-import { paintShadows, type BakeResult } from './bake';
-import { BarPane, RibbonPane, SidebarPane, TabBarPane, type FramePane } from './frame-panes';
+import { paintShadows, sheet, type BakeResult } from './bake';
+import { BarPane, RibbonPane, SidebarPane, TabBarPane, type FramePane, type Sides } from './frame-panes';
 import type { Size } from './framing';
 import { WINDOW_CLASS, type GlassPane, type PaneLook } from './glass-pane';
 import { GlassPicture, type Laid, type Wallpaper } from './glass-picture';
-import type { NotePane } from './note-pane';
+import { GroupPane } from './group-pane';
+import { moodOf, type Lead, type Mood } from './palette';
 import type { PictureStore } from './picture-store';
 
-/** Room that the buttons of the window leave around their capsule, px. They reach into the corner, where a click has to find them, and their icons have it to spare. */
-const BUTTONS_INSET = { top: 4, right: 6, bottom: 4, left: 6 } as const;
-const BUTTONS_SPILL = { top: 0, right: 0, bottom: 4, left: 4 } as const;
-/** The same for the status bar. styles.css gives it this much more padding. Other plugins ask how high it reaches, so the bar itself still ends at the edge of the window. */
-const STATUS_INSET = { top: 0, right: 8, bottom: 7, left: 0 } as const;
-const STATUS_SPILL = { top: 6, right: 0, bottom: 0, left: 12 } as const;
+/** Room that the buttons of the window leave around their capsule, px. They reach into the corner, where a click has to find them, and their icons have it to spare. They always lie on the bar of tabs, whose canvas has the rest of their shadow. */
+const BUTTONS_INSET: Sides = { top: 4, right: 6, bottom: 4, left: 6 };
+const BUTTONS_SPILL: Sides = { top: 0, right: 0, bottom: 4, left: 4 };
+/** The same for the status bar, which floats over whatever is there. styles.css gives it this much more padding. Other plugins ask how high it reaches, so the bar itself still ends at the edge of the window. */
+const STATUS_INSET: Sides = { top: 0, right: 8, bottom: 7, left: 0 };
+const STATUS_SPILL: Sides = { top: 6, right: 0, bottom: 0, left: 12 };
+
+/** The same room for a bar that stands at the left edge of the window. The app has the status bar there in languages that are written from right to left. */
+function turnedOver({ top, right, bottom, left }: Sides): Sides {
+	return { top, right: left, bottom, left: right };
+}
+
+function statusBar(host: HTMLElement): BarPane {
+	const isTurned = getComputedStyle(host).direction === 'rtl';
+	return new BarPane(host, isTurned ? turnedOver(STATUS_INSET) : STATUS_INSET, isTurned ? turnedOver(STATUS_SPILL) : STATUS_SPILL, true);
+}
 
 /** The wallpaper of a page behind the whole main window, with glass under everything that lies around the notes. */
 export class WindowPicture extends GlassPicture {
+	protected override readonly isLarge = true;
 	private readonly ground: HTMLElement;
 	/** The wallpaper without any glass. It shows wherever no pane is, and the panes get their piece of it from here. */
 	private readonly wall: HTMLCanvasElement;
@@ -23,34 +35,106 @@ export class WindowPicture extends GlassPicture {
 	/** What the wall shows, and how sharp. */
 	private wallKey = '';
 	private wallDensity = 0;
+	/** The last copy of it in fewer pixels, for drafts. */
+	private lesser: { key: string; sheet: HTMLCanvasElement } | null = null;
 	private shadeKey = '';
+	/** What the whole of it is like. */
+	private mood: Mood | null = null;
+	/** Whether the glass of the page was deep when there was last one. */
+	private isDeep: boolean | null = null;
 	private readonly parts = new Map<HTMLElement, FramePane>();
+
+	private readonly groups = new Map<HTMLElement, GroupPane>();
+	/** Sees a new tab, or another view in a tab, before it is painted. The events of the app come a few frames later, and the ground of the theme would flash up. */
+	private readonly growth: MutationObserver;
 
 	constructor(
 		frame: HTMLElement,
 		private readonly workspace: HTMLElement,
 		pictures: PictureStore,
 		onDrawn: (pane: GlassPane, result: BakeResult) => void,
+		/** Called right before the notes in the window lose whatever glass they had. */
+		private readonly onTakeOver: () => void,
+		/** Called when there is something new among the tabs. */
+		onGrowth: () => void,
 	) {
 		super(frame, pictures, onDrawn);
 		this.ground = frame.createDiv({ cls: 'gp-page-ground', attr: { 'aria-hidden': 'true' } });
 		this.wall = this.ground.createEl('canvas', { cls: 'gp-page-wall' });
 		this.shade = this.ground.createEl('canvas', { cls: 'gp-page-wall' });
+		this.growth = new MutationObserver(onGrowth);
+	}
+
+	private get isOn(): boolean {
+		return this.frame.classList.contains(WINDOW_CLASS);
 	}
 
 	/** The first of the notes is the one whose colours the window has. */
-	fill(look: PaneLook, notes: readonly NotePane[]): void {
+	fill(look: PaneLook, notes: readonly HTMLElement[]): void {
+		const groups = this.groupsOf(notes);
 		const parts = this.partsNow();
-		this.show(look, [...notes, ...parts]);
-		for (const part of parts) if (part instanceof SidebarPane) part.refresh();
+		this.show(look, [...groups.flatMap((group) => [group, group.header]), ...parts]);
+		this.growth.disconnect();
+		for (const { host } of groups) for (const element of [host, ...Array.from(host.children)]) this.growth.observe(element, { childList: true });
+		if (this.isOn) this.takeOver();
 	}
 
-	override remove(): void {
-		super.remove();
-		for (const part of this.parts.values()) part.remove();
+	/** Lets go of all notes but these, and of what has left a sidebar. Someone else can give them glass then. */
+	keepOnly(notes: ReadonlySet<HTMLElement>): void {
+		for (const group of this.groups.values()) group.hold(group.pages.filter((note) => notes.has(note)));
+		for (const part of this.parts.values()) if (part instanceof SidebarPane) part.refresh();
+	}
+
+	/** How the page was drawn that this note lies on. */
+	resultFor(note: HTMLElement): BakeResult | null {
+		return Array.from(this.groups.values()).find(({ pages }) => pages.includes(note))?.last ?? null;
+	}
+
+	private takeOver(): void {
+		this.onTakeOver();
+		for (const group of this.groups.values()) group.take();
+	}
+
+	/** Shows the ground, and has everything on it make room. Returns whether that was not so before. */
+	private turnOn(): boolean {
+		if (this.isOn) return false;
+		this.frame.classList.add(WINDOW_CLASS);
+		this.takeOver();
+		return true;
+	}
+
+	/** Takes the glass off the window, but keeps the drawings for the way back. */
+	rest(): void {
+		this.pause();
+		this.growth.disconnect();
+		for (const pane of [...this.groups.values(), ...this.parts.values()]) pane.undress();
+		for (const group of this.groups.values()) group.header.undress();
+		this.frame.classList.remove(WINDOW_CLASS);
+	}
+
+	remove(): void {
+		this.rest();
+		for (const pane of [...this.groups.values(), ...this.parts.values()]) pane.remove();
+		this.groups.clear();
 		this.parts.clear();
 		this.ground.remove();
-		this.frame.classList.remove(WINDOW_CLASS);
+	}
+
+	/** The groups of tabs that these notes are in, the group of the first note first. One that has lost its last note keeps its glass for the next. */
+	private groupsOf(notes: readonly HTMLElement[]): GroupPane[] {
+		const holding = new Map<HTMLElement, HTMLElement[]>();
+		for (const note of notes) {
+			const host = note.closest<HTMLElement>('.workspace-tab-container');
+			if (host) holding.set(host, [...(holding.get(host) ?? []), note]);
+		}
+		for (const [host, group] of this.groups) {
+			if (group.isUsable && !host.closest('.mod-stacked')) continue;
+			group.remove();
+			this.groups.delete(host);
+		}
+		for (const host of holding.keys()) if (!this.groups.has(host)) this.groups.set(host, new GroupPane(host, this.ground));
+		for (const [host, group] of this.groups) group.hold(holding.get(host) ?? []);
+		return [...new Set([...holding.keys(), ...this.groups.keys()])].flatMap((host) => this.groups.get(host) ?? []);
 	}
 
 	/** Sidebars and groups of tabs come and go. */
@@ -61,9 +145,9 @@ export class WindowPicture extends GlassPicture {
 			...all('.workspace-split.mod-sidedock', (host) => new SidebarPane(host, this.ground)),
 			...all('.workspace-split.mod-root .workspace-tab-header-container', (host) => new TabBarPane(host, this.ground)),
 			...all('.workspace-ribbon.mod-left, .workspace-ribbon.mod-primary', (host) => new RibbonPane(host, this.ground)),
-			...all('.status-bar', (host) => new BarPane(host, STATUS_INSET, STATUS_SPILL), this.frame),
+			...all('.status-bar', statusBar, this.frame),
 			// Only where they lie over the window. In a title bar of its own they have the ground of that.
-			...all('.is-hidden-frameless .titlebar-button-container.mod-right', (host) => new BarPane(host, BUTTONS_INSET, BUTTONS_SPILL), this.frame.ownerDocument),
+			...all('.is-hidden-frameless .titlebar-button-container.mod-right', (host) => new BarPane(host, BUTTONS_INSET, BUTTONS_SPILL, false), this.frame.ownerDocument),
 		]);
 		for (const [host, part] of this.parts) {
 			if (wanted.has(host) && part.isUsable) continue;
@@ -83,8 +167,30 @@ export class WindowPicture extends GlassPicture {
 
 	protected override async wallpaper(look: PaneLook, size: Size): Promise<Wallpaper | null> {
 		// As long as the picture lies where it is, there is no need to read its file again for one more word in the status bar.
-		if (this.wallKey === this.keyFor(look) && this.wall.width === size.width && this.wall.height === size.height) return { sheet: this.wall, isStandIn: false };
-		return super.wallpaper(look, size);
+		if (this.wallKey === '' || this.wallKey !== this.keyFor(look) || this.wall.width < size.width || this.wall.height < size.height) return super.wallpaper(look, size);
+		return { sheet: this.wall.width === size.width && this.wall.height === size.height ? this.wall : this.lessOf(size), isStandIn: false };
+	}
+
+	/** The wall in fewer pixels. */
+	private lessOf({ width, height }: Size): HTMLCanvasElement {
+		const key = JSON.stringify([this.wallKey, this.wallDensity, width, height]);
+		if (this.lesser?.key !== key) {
+			const copy = sheet(width, height);
+			copy.imageSmoothingQuality = 'high';
+			copy.drawImage(this.wall, 0, 0, width, height);
+			this.lesser = { key, sheet: copy.canvas };
+		}
+		return this.lesser.sheet;
+	}
+
+	protected override enter(look: PaneLook): void {
+		if (this.wallKey !== '' && this.wallKey === this.keyFor(look)) this.turnOn();
+	}
+
+	protected override leadFor(pane: GlassPane): Lead | null {
+		const page = this.panes.find(({ leads }) => leads);
+		this.isDeep = page?.last?.deep ?? this.isDeep;
+		return this.mood && { mood: this.mood, dark: pane.leads ? null : this.isDeep };
 	}
 
 	protected override surround({ glass }: PaneLook, all: readonly Laid[]): void {
@@ -97,18 +203,21 @@ export class WindowPicture extends GlassPicture {
 		paintShadows(this.shade, { width, height }, panels, finish);
 	}
 
-	protected override begin(look: PaneLook, { sheet, isStandIn }: Wallpaper, density: number): boolean {
-		const isFirst = !this.frame.classList.contains(WINDOW_CLASS);
-		this.frame.classList.add(WINDOW_CLASS);
+	protected override begin(look: PaneLook, { sheet: whole, isStandIn }: Wallpaper, density: number): boolean {
+		const isFirst = this.turnOn();
 		const key = isStandIn ? '' : this.keyFor(look);
 		// The sharp one stays while something else is dragged.
-		if (sheet === this.wall || (key !== '' && key === this.wallKey && this.wallDensity >= density)) return isFirst;
-		this.wall.width = sheet.width;
-		this.wall.height = sheet.height;
+		if (whole === this.wall || (key !== '' && key === this.wallKey && this.wallDensity >= density)) return isFirst;
+		this.wall.width = whole.width;
+		this.wall.height = whole.height;
 		// In main memory, because the panes read from it.
-		this.wall.getContext('2d', { willReadFrequently: true })?.drawImage(sheet, 0, 0);
+		const paint = this.wall.getContext('2d', { willReadFrequently: true });
+		paint?.drawImage(whole, 0, 0);
+		const { width, height } = this.wall;
+		this.mood = paint && moodOf(paint.getImageData(0, 0, width, height), [{ x: 0, y: 0, width, height }]);
 		this.wallKey = key;
 		this.wallDensity = density;
+		this.lesser = null;
 		return isFirst;
 	}
 }

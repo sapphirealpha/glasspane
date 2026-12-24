@@ -1,9 +1,10 @@
-import { MarkdownView, Notice, Plugin, normalizePath, type TFile } from 'obsidian';
+import { FileView, MarkdownView, Notice, Plugin, normalizePath } from 'obsidian';
 import { LookEngine } from './engine';
 import { t } from './i18n';
 import { CaretPlate } from './pages/caret';
 import { PageGlassLayer } from './pages/page-glass';
 import { followRename, ruleFor } from './pages/page-rules';
+import { subjectOf } from './pages/page-views';
 import { BootGuard } from './safety/boot-guard';
 import { isRisky } from './safety/risk';
 import { LookTrial } from './safety/trial';
@@ -87,8 +88,8 @@ export default class GlasspanePlugin extends Plugin {
 		);
 		this.register(lendIcon());
 		this.addRibbonIcon(ICON, t('command.pageGlass'), () => {
-			const note = this.currentNote();
-			if (note) this.editPageGlass('note', note.path);
+			const page = this.currentPage();
+			if (page) this.editPageGlass(page.kind, page.path);
 			else new Notice(t('pages.noNote'));
 		});
 		this.settingTab = new GlasspaneSettingTab(this.app, this);
@@ -185,7 +186,7 @@ export default class GlasspanePlugin extends Plugin {
 		this.commit();
 	}
 
-	/** The rule for exactly this note or folder. */
+	/** The rule for exactly this note or folder, or for every note, which is about no path. */
 	pageRule(kind: PageRuleKind, path: string): PageRule | null {
 		return this.data.pages.find((rule) => rule.kind === kind && rule.path === path) ?? null;
 	}
@@ -206,6 +207,19 @@ export default class GlasspanePlugin extends Plugin {
 		const rule: PageRule = { id: crypto.randomUUID(), kind, path, glass: ruleFor(pages, path)?.glass ?? defaultPageGlass() };
 		this.replacePages([...pages, rule]);
 		new PageGlassModal(this, rule, true).open();
+	}
+
+	/** Gives every note without a rule of its own this glass, or takes it from them. The rules of single notes and folders stay as they are. */
+	changeGlassForAll(glass: PageGlass | null): void {
+		const others = this.data.pages.filter(({ kind }) => kind !== 'vault');
+		if (!glass) {
+			this.replacePages(others);
+			return;
+		}
+		const own = this.pageRule('vault', '');
+		if (own) this.changePageGlass(own.id, glass);
+		else if (others.length >= MAX_PAGE_RULES) new Notice(t('pages.add.full', { max: MAX_PAGE_RULES }));
+		else this.replacePages([{ id: crypto.randomUUID(), kind: 'vault', path: '', glass: sanitizePageGlass(glass) }, ...others]);
 	}
 
 	changePageGlass(id: string, glass: PageGlass): void {
@@ -308,12 +322,19 @@ export default class GlasspanePlugin extends Plugin {
 		}
 	}
 
-	/** The note in use, if it can have glass. A pane beside it can be the active one, for example when a plugin opens its own there at the start. */
-	private currentNote(): TFile | null {
+	/**
+	 * What the dialog is about when it is called without a choice: the note in use, or the glass that something else shows
+	 * which can have none of its own, such as a graph. A pane beside that can be the active one, for example when a plugin
+	 * opens its own there at the start.
+	 */
+	private currentPage(): Pick<PageRule, 'kind' | 'path'> | null {
 		const { workspace } = this.app;
 		const view = workspace.getActiveViewOfType(MarkdownView) ?? workspace.getMostRecentLeaf()?.view;
-		const file = view instanceof MarkdownView ? view.file : null;
-		return file && ruleKindOf(file) === 'note' ? file : null;
+		const subject = view ? subjectOf(view) : null;
+		if (!view || subject === null) return null;
+		const file = view instanceof FileView ? view.file : null;
+		if (file && ruleKindOf(file) === 'note') return { kind: 'note', path: file.path };
+		return ruleFor(this.data.pages, subject);
 	}
 
 	private addCommands(): void {
@@ -324,11 +345,12 @@ export default class GlasspanePlugin extends Plugin {
 			name: t('command.pageGlass'),
 			icon: ICON,
 			checkCallback: (checking) => {
-				const note = this.currentNote();
-				if (!checking && note) this.editPageGlass('note', note.path);
-				return note !== null;
+				const page = this.currentPage();
+				if (!checking && page) this.editPageGlass(page.kind, page.path);
+				return page !== null;
 			},
 		});
+		this.addCommand({ id: 'page-glass-for-all', name: t('command.pageGlassForAll'), icon: ICON, callback: () => this.editPageGlass('vault', '') });
 		this.addCommand({ id: 'choose-look', name: t('command.choose'), callback: () => new LookPicker(this.app, this).open() });
 
 		this.registerCliHandler('glasspane:reset', t('cli.reset'), null, async () => {

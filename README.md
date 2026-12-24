@@ -2,7 +2,7 @@
 
 English | [繁體中文](README.zh-TW.md)
 
-Glasspane is an Obsidian desktop plugin that puts glass on the notes you pick. A home page, for example, can lie on a sheet of clear glass over a wallpaper of its own, with bent light along the edge and floating buttons, while every other note stays as it is. The plugin can also restyle the rest of the window: shape, colors, fonts, which parts are visible, and glass over the whole interface if you want it.
+Glasspane is an Obsidian desktop plugin that puts glass on the notes you pick. A home page, for example, can lie on a sheet of clear glass over a wallpaper of its own, with bent light along the edge and floating buttons, while every other note stays as it is. Or one glass is there for all notes, and those with settings of their own keep them. If you like, the wallpaper fills the whole window, and the sidebars turn to glass with it. The plugin can also restyle the rest of the window: shape, colors, fonts, which parts are visible, and glass over the whole interface if you want it.
 
 ## Requirements
 
@@ -11,26 +11,28 @@ Glasspane is an Obsidian desktop plugin that puts glass on the notes you pick. A
 
 ## Page glass
 
-Right-click a note or a folder and choose **Add page glass**, or run the command **Set glass for the current note**. Each page has its own settings:
+Click the icon of Glasspane in the ribbon to set the glass of the note that is open, or right-click a note or a folder and choose **Add page glass**. There is a command too, **Set glass for the current note**. Each page has its own settings:
 
 - **Wallpaper.** Five drawn by the plugin, each with a light and a dark version, or an image from your vault.
+- **One glass for all notes.** At the end of the dialog, **Use this for all notes** gives the glass of this page to every note that has no settings of its own, new ones too. Notes and folders that have their own keep them. It lies behind graphs, bases, canvases, PDFs and media files as well. You can also set it at the top of **Settings → Glasspane → Page glass**, or with the command **Set glass for all notes**.
+- **Sidebars too.** While the page is open, its wallpaper fills the whole window, and everything around the note lies on glass as well: a panel for each group of tabs in a sidebar, and capsules for the ribbon, the tabs, the name of the vault, the status bar and the buttons of the window. All of it takes its colors from the wallpaper, and what you click stays where it was. Open a note without this, and the window looks as your theme draws it again. It is off until you switch it on for a page. With one glass for all notes the wallpaper stands still while you go from note to note, and it stays around what has no glass, such as a drawing of Excalidraw. Of two pages with wallpapers of their own side by side, the one you used last has the window. In a pop-out window, which has no sidebars, only the page has glass, and so it is with stacked tabs, which slide over each other.
 - **A picture of any shape.** Your image fills the page, and you drag to choose the part that shows. Or all of it shows, and you drag it along the room that is left. That room is filled in: with the edges of the picture drawn out softly, with a blurred copy, or with a solid color, from the picture or of your choice. Beside a figure with a transparent background only a color of your choice is filled in. A slider enlarges the picture up to four times.
 - **Style.** Crystal, clear, balanced or frosted as a starting point, then sliders for veil, blur, edge refraction, edge highlight, shadow, depth, margin and corners. Crystal, which a new page starts with, has no blur at all: the wallpaper stays sharp, and the glass shows by its thickness.
 - **Depth.** How far the wallpaper seems to lie behind the glass. Through the glass it looks a little larger, the edge of the glass throws a shadow onto it, and shadows fall further.
 - **Text in the colors of the wallpaper.** On a bright wallpaper text is dark and the glass pale, on a dark one text is light and the glass deep, whatever the theme. A strong veil in a tint of your own counts too, because it is what lies behind the text then. Headings, links and ticked boxes take the color that catches the eye in the wallpaper, or your tint. Links have a thin line under them. Tables of a database, search results and other parts with a surface of their own have it in the color of the glass. Code blocks and diagrams keep the look of the theme where its colors would be lost on the glass. Switched off, text has the colors of the theme.
-- **Colors of your own.** The text can have a color that you choose, and so can headings and links. It is used as it is, and the glass and the wallpaper stay the same: where the color would be lost, only the outline around the letters gets stronger. If that is not enough, the dialog says so. The floating title bar has the color too if it reads there. One click goes back to automatic.
+- **Colors of your own.** The text can have a color that you choose, and so can headings and links. A color that would be lost on the wallpaper keeps its hue and gets lighter or darker until it reads well, and the dialog says so. The glass and the wallpaper stay the same. If you want your colors exactly as they are, switch off **Text in the colors of the wallpaper**: then only the outline around the letters gets stronger where they need help, and that can be a light one around dark letters. The floating title bar has your color too if it reads there. One click goes back to automatic.
 - **Text shadow.** A soft outline around the letters. Text then stays readable on glass without blur, where the veil would otherwise have to hide most of the wallpaper. The wallpaper itself is never changed: the outline is only as strong as each wallpaper calls for, and it is light around dark text and dark around light text, so on most of the picture it is hardly there. Where a wallpaper calls for a strong one, the title of the note and the first two levels of headings get a lighter one. Every style but frosted has it switched on.
 - **Tint.** Taken from the wallpaper, or a color you choose for the glass, the headings and the links. Yours gets darker or lighter as far as text needs it, so that the glass stays see-through.
 - **Floating title bar.** Title and buttons in glass capsules above the page. A capsule that lies over a part of the wallpaper where the text color of the page would not show uses another one for its title and icons, so its glass can stay clear.
 - **Callouts as cards.** Callouts become thin sheets of clear glass with round corners and a fine edge.
 
-A folder passes its glass on to all notes inside it. A note with settings of its own keeps those.
+A folder passes its glass on to all notes inside it. A note shows its own glass if it has one, otherwise that of the closest folder, and otherwise the one for all notes.
 
 A few things look different on every page with glass, because they would spoil a picture otherwise: tables have lines between their rows only, and the thumb of the scrollbar is a thin pill that keeps clear of the edge of the glass (on Windows and Linux; macOS draws its own scrollbars).
 
-The glass is not live. It is drawn once when a note opens, changes size or gets new settings, and stays a still picture while you scroll and type. That took about 0.15 seconds for a pane of a million device pixels on one laptop, and takes longer in step with the size of the pane and the scale of the screen. In a test on the same laptop, scrolling a page with glass took no more graphics time than scrolling it without, while live blur took about 40% more. The text shadow is the one part that is drawn while you scroll: it added about a fifth to the graphics time of scrolling a long note, twice that on the wallpapers that need its full strength, and the page still moved at the full 60 frames a second. The numbers are in [docs/architecture.md](docs/architecture.md).
+The glass is not live. It is drawn once when a note opens, changes size or gets new settings, and stays a still picture while you scroll and type. That took about 0.15 seconds for a pane of a million device pixels on one laptop, and takes longer in step with the size of the pane and the scale of the screen. A whole window of two million took about 0.3 seconds, but going to another note with the same glass draws only the title, the tabs and the status bar. While something is dragged, a rougher version follows the pointer. In a test on the same laptop, scrolling a page with glass took no more graphics time than scrolling it without, while live blur took about 40% more. The text shadow is the one part that is drawn while you scroll: it added about a fifth to the graphics time of scrolling a long note, twice that on the wallpapers that need its full strength, and the page still moved at the full 60 frames a second. The numbers are in [docs/architecture.md](docs/architecture.md).
 
-Page glass works for Markdown notes, in reading and editing mode. Notes in floating windows, such as those of the plugin Hover Editor, stay as they are, like the app's own preview of a link. The plugins it was tried with are listed in [docs/architecture.md](docs/architecture.md#compatibility-notes).
+Page glass works for Markdown notes, in reading and editing mode, and for bases and canvases. With the glass of a folder or of all notes, PDFs and media files have it too, and with that of all notes also the graph and empty tabs. Views of other plugins, such as the drawings of Excalidraw, keep the ground of the theme. Notes in floating windows, such as those of the plugin Hover Editor, stay as they are, like the app's own preview of a link. The plugins it was tried with are listed in [docs/architecture.md](docs/architecture.md#compatibility-notes).
 
 ## Window glass
 
@@ -53,7 +55,7 @@ Electron comes with the Obsidian installer, and updates inside the app do not re
 
 ## Features
 
-- **Page glass.** Glass, wallpaper and refraction for single notes and folders, as described above.
+- **Page glass.** Glass, wallpaper and refraction for single notes, for folders or for all notes, as described above.
 - **Ten regions.** For glass over the whole window, the ribbon, left sidebar, right sidebar, tab bar, editor, status bar, menus, command palette, dialogs and settings each have their own switch, opacity and tint. All except the tab bar, which sits on another region, also have their own blur.
 - **Window glass.** Edge highlight and shadow, saturation in wallpaper mode, and a choice of system materials in native mode: acrylic, mica or tabbed on Windows, five vibrancy materials on macOS. Only acrylic shows what is behind the window; mica and tabbed take a tint from the desktop wallpaper. Pop-out windows can be left out.
 - **Window wallpapers.** Eight built-in ones with light and dark versions, a gradient of three colors, or an image from your vault. Dimming and blur are adjustable.
@@ -76,7 +78,7 @@ Version 0.1.0 is not published yet. Until it is, build the files yourself as des
 
 ## First steps
 
-1. After you turn it on, nothing changes yet. Right-click a note, choose **Add page glass**, and adjust it in the dialog. The page shows every change at once.
+1. After you turn it on, nothing changes yet. Open a note, click the icon of Glasspane in the ribbon, and adjust the glass in the dialog. The page shows every change at once.
 2. For the rest of the window, run the command **Choose a look**, or open **Settings → Glasspane** to change things one at a time.
 3. When a change could make the interface hard to use, a notice asks whether to keep it. Without an answer, the previous look comes back after 15 seconds.
 4. Save the look once you like it. **Reset the look to the default** replaces the current look, but not the saved ones and not the page glass.
@@ -109,7 +111,7 @@ If a look goes wrong, these ways back are ordered from the mildest to the strong
 - On a page with a text shadow, finished tasks are not struck through: the line would carry the outline too and turn into a bar across the words. The tick and the fainter color remain.
 - A theme or CSS snippet with very specific rules can still override some settings.
 
-Planned for later: page glass for canvases and bases, switching looks by time, custom CSS, and picking an element on screen to style it.
+Planned for later: switching looks by time, custom CSS, and picking an element on screen to style it.
 
 Not planned: mobile, icon packs, custom JavaScript, and an online theme gallery.
 
