@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LANGUAGES } from '../src/i18n';
 import { isRisky } from '../src/safety/risk';
 import { REGION_IDS, VISIBILITY_TARGETS, defaultLook } from '../src/settings/model';
 import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS } from '../src/settings/presets';
@@ -8,6 +7,7 @@ import { sanitizeLook } from '../src/settings/sanitize';
 import { contrast, hexToRgb } from '../src/style/color';
 import { compileLook } from '../src/style/compile';
 import { USUAL_THEME, environment } from './support/environment';
+import { LANGUAGES } from './support/languages';
 
 const SCHEMES = ['light', 'dark'] as const;
 

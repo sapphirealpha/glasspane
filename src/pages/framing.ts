@@ -2,6 +2,7 @@ import type { PageFill, PageFit, PageGlass } from '../settings/model';
 import { hexToRgb, mix, rgbToHex, type Rgb } from '../style/color';
 import { sheet, soften } from './bake';
 import { smoothstep } from './lens';
+import { keepRecent } from './recent';
 
 /**
  * Lays a picture of the user's own on a page of another shape. Either it covers
@@ -499,12 +500,7 @@ function copyOf(image: HTMLImageElement, { width, height }: Size): HTMLCanvasEle
 		paint.drawImage(image, 0, 0, width, height);
 		copy = paint.canvas;
 	}
-	known.delete(key);
-	known.set(key, copy);
-	for (const oldest of known.keys()) {
-		if (known.size <= KEPT_COPIES) break;
-		known.delete(oldest);
-	}
+	keepRecent(known, key, copy, KEPT_COPIES);
 	return copy;
 }
 
@@ -549,10 +545,8 @@ export function fillingColor(image: HTMLImageElement, page: Size, framing: Frami
 	return (side && backgroundOf(image)?.colors[side]) ?? null;
 }
 
-/** Turns the picture over at this side, as large as it is. */
-function reflect(paint: CanvasRenderingContext2D, image: Picture, side: Side, box: Box, page: Size): void {
-	const { at } = edgeOf(side, box, page);
-	paint.save();
+/** Turns what is drawn from here on over at this line, which is where the picture ends on this side. */
+function turnAt(paint: CanvasRenderingContext2D, side: Side, at: number): void {
 	if (isUpright(side)) {
 		paint.translate(at * 2, 0);
 		paint.scale(-1, 1);
@@ -560,6 +554,12 @@ function reflect(paint: CanvasRenderingContext2D, image: Picture, side: Side, bo
 		paint.translate(0, at * 2);
 		paint.scale(1, -1);
 	}
+}
+
+/** Turns the picture over at this side, as large as it is. */
+function reflect(paint: CanvasRenderingContext2D, image: Picture, side: Side, box: Box, page: Size): void {
+	paint.save();
+	turnAt(paint, side, edgeOf(side, box, page).at);
 	paint.drawImage(image, box.x, box.y, box.width, box.height);
 	paint.restore();
 }
@@ -570,15 +570,9 @@ function turnOver(paint: CanvasRenderingContext2D, image: Picture, side: Side, b
 	const target = roomBeside(side, box, page);
 	const share = Math.min(isUpright(side) ? TURNED.beside : TURNED.above, room / length);
 	paint.save();
-	if (isUpright(side)) {
-		paint.translate(at * 2, 0);
-		paint.scale(-1, 1);
-		target.x = at * 2 - target.x - target.width;
-	} else {
-		paint.translate(0, at * 2);
-		paint.scale(1, -1);
-		target.y = at * 2 - target.y - target.height;
-	}
+	turnAt(paint, side, at);
+	if (isUpright(side)) target.x = at * 2 - target.x - target.width;
+	else target.y = at * 2 - target.y - target.height;
 	drawPart(paint, image, partAt(side, sizeOf(image), share), target);
 	paint.restore();
 }

@@ -1,5 +1,5 @@
 import type { Look } from './model';
-import { sanitizeLook, sanitizeName } from './sanitize';
+import { isRecord, sanitizeLook, sanitizeName } from './sanitize';
 
 /** Looks as files that people pass around. Import trusts nothing about the text it gets. */
 
@@ -33,10 +33,6 @@ export function importLook(text: string): ImportResult {
 
 function isTooLarge(text: string): boolean {
 	return text.length > MAX_BYTES || new TextEncoder().encode(text).length > MAX_BYTES;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** The image path is private and points to a file that exists in one vault only. */

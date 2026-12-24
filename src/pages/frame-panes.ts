@@ -1,11 +1,10 @@
 import type { PageGlass } from '../settings/model';
 import type { BakeResult, GlassPanel } from './bake';
 import type { Box } from './framing';
-import { GlassPane, OPTION_CLASSES, PAGE_CLASS, PART_CLASS, SIDE_CLASS, boxOf, capsuleOn, panelOn, placeOf, type PaneLayout, type PaneLook } from './glass-pane';
+import { GlassPane, OPTION_CLASSES, PAGE_CLASS, PART_CLASS, SIDE_CLASS, boxOf, capsuleOn, panelOn, placeOf, type Origin, type PaneLayout, type PaneLook } from './glass-pane';
 import { Wearers } from './wearers';
 
 type Shapes = Pick<PaneLayout, 'panels' | 'capsules'>;
-type Origin = Pick<Box, 'x' | 'y'>;
 
 /** Capsules in a bar are this high, px, unless the bar is too low for that and a line of wallpaper above and below. */
 const CAPSULE_HEIGHT = 32;
@@ -37,17 +36,9 @@ function rowOn(box: Box, glass: PageGlass): GlassPanel {
 
 /** A part of the window that is no note. */
 export abstract class FramePane extends GlassPane {
-	readonly canvas: HTMLCanvasElement;
-
 	/** `place` is what the canvas lies in: something behind the whole window, so that nothing is added to what belongs to the app. */
 	constructor(host: HTMLElement, place: HTMLElement) {
-		super(host);
-		this.canvas = place.createEl('canvas');
-		this.canvas.addEventListener('contextrestored', () => this.onLost?.());
-	}
-
-	get isUsable(): boolean {
-		return this.host.isConnected && this.canvas.isConnected;
+		super(host, place.createEl('canvas'));
 	}
 
 	prepare(): void {}

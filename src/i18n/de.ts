@@ -1,6 +1,6 @@
 import type { MessageKey } from './en';
 
-export const de: Record<MessageKey, string> = {
+export const de = (): Record<MessageKey, string> => ({
 	'trial.message': 'Diesen Look behalten? Sonst kehrt in {seconds} Sek. der vorherige zurück.',
 	'trial.keep': 'Behalten',
 	'trial.revert': 'Rückgängig',
@@ -456,4 +456,4 @@ export const de: Record<MessageKey, string> = {
 
 	'picker.placeholder': 'Look zum Anwenden auswählen',
 	'picker.empty': 'Kein passender Look gefunden.',
-};
+});

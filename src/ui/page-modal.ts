@@ -101,6 +101,7 @@ export class PageGlassModal extends Modal {
 	/** One per row: shows the current values without building the row again, which would lose the focus. */
 	private readonly syncs: (() => void)[] = [];
 	private stopWatching: (() => void) | null = null;
+	private leave: (() => void) | null = null;
 	private renamed: EventRef | null = null;
 	private framer: PictureFramer | null = null;
 	private found: Findings | null = null;
@@ -156,11 +157,11 @@ export class PageGlassModal extends Modal {
 		this.sync();
 		this.stopWatching = this.plugin.pages.onDrawn(() => this.sync());
 		this.renamed = this.app.vault.on('rename', () => this.sync());
-		// Left open, it would go on writing the settings of a plugin that is no longer there.
-		this.plugin.register(() => this.close());
+		this.leave = this.plugin.keepOpen(this);
 	}
 
 	override onClose(): void {
+		this.leave?.();
 		this.stopWatching?.();
 		if (this.renamed) this.app.vault.offref(this.renamed);
 		this.framer?.remove();

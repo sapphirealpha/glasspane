@@ -34,11 +34,17 @@ const MAX_RESTING = 3;
 /** Views that paint themselves are brought up to date before the next frame, or after this time if none comes. */
 const TUNE_AT_LAST_MS = 100;
 
+/** The glass of a note that has a wallpaper to itself. */
+interface OwnGlass {
+	pane: NotePane;
+	picture: GlassPicture;
+	/** How the page was drawn last. */
+	result: BakeResult | null;
+}
+
 /** Puts glass behind every open note that has a rule, in every window, and takes it away again. */
 export class PageGlassLayer extends Component {
-	private readonly panes = new Map<HTMLElement, NotePane>();
-	/** The wallpapers of notes that have one to themselves. */
-	private readonly own = new Map<HTMLElement, GlassPicture>();
+	private readonly own = new Map<HTMLElement, OwnGlass>();
 	/** The one that fills the main window, and the note that it belongs to. */
 	private window: WindowPicture | null = null;
 	private leader: HTMLElement | null = null;
@@ -51,8 +57,6 @@ export class PageGlassLayer extends Component {
 	private restingWindow: WindowPicture | null = null;
 	private restTimer: number | null = null;
 	private readonly pictures = new PictureStore();
-	/** How every page with a wallpaper to itself was drawn last. */
-	private readonly results = new Map<HTMLElement, BakeResult>();
 	private readonly listeners = new Set<() => void>();
 	private drawnViews: DrawnViews | null = null;
 	private cancelTuning: (() => void) | null = null;
@@ -104,11 +108,7 @@ export class PageGlassLayer extends Component {
 		this.leader = null;
 		this.windowRule = null;
 		this.inWindow = [];
-		for (const picture of this.own.values()) picture.pause();
-		for (const pane of this.panes.values()) pane.remove();
-		this.own.clear();
-		this.panes.clear();
-		this.results.clear();
+		for (const host of [...this.own.keys()]) this.release(host, false);
 	}
 
 	private rest(host: HTMLElement, pane: NotePane): void {
@@ -139,10 +139,8 @@ export class PageGlassLayer extends Component {
 		this.restingWindow = null;
 	}
 
-	/** The pane of a note, which can be one that was there a moment ago. */
+	/** A pane for a note, which can be one that was there a moment ago. */
 	private paneOf(host: HTMLElement): NotePane {
-		const known = this.panes.get(host);
-		if (known) return known;
 		const rested = this.resting.get(host);
 		this.resting.delete(host);
 		if (rested?.resume()) return rested;
@@ -199,15 +197,9 @@ export class PageGlassLayer extends Component {
 		const inWindow = new Set(Array.from(wanted).flatMap(([host, { glass }]) => (leading && isSameGlass(glass, leading.glass) && this.isBesideSidebars(host) ? [host] : [])));
 		// One that will fill the window has nothing to draw while it is in the background.
 		for (const [host, { glass }] of wanted) if (glass.sidebars && !inWindow.has(host) && this.isBesideSidebars(host) && !host.isShown()) wanted.delete(host);
-		for (const [host, pane] of this.panes) {
-			if (wanted.has(host) && pane.isUsable) continue;
-			this.own.get(host)?.pause();
-			this.own.delete(host);
-			this.panes.delete(host);
-			this.results.delete(host);
+		for (const [host, { pane }] of this.own) {
 			// What was in a tab that is closed never comes back.
-			if (pane.isUsable && pane.last && host.isConnected) this.rest(host, pane);
-			else pane.remove();
+			if (!(wanted.has(host) && pane.isUsable)) this.release(host, host.isConnected);
 		}
 		this.windowRule = leading?.id ?? null;
 		if (!leading && this.window) {
@@ -219,31 +211,31 @@ export class PageGlassLayer extends Component {
 		this.window?.keepOnly(inWindow);
 		for (const [host, rule] of wanted) {
 			if (inWindow.has(host)) continue;
-			const pane = this.paneOf(host);
-			this.panes.set(host, pane);
-			const picture = this.own.get(host) ?? new GlassPicture(host, this.pictures, this.drawn);
-			this.own.set(host, picture);
-			picture.show(this.lookOf(rule.glass, tone), [pane, pane.header]);
+			const own = this.own.get(host) ?? { pane: this.paneOf(host), picture: new GlassPicture(host, this.pictures, this.drawn), result: null };
+			this.own.set(host, own);
+			own.picture.show(this.lookOf(rule.glass, tone), [own.pane, own.pane.header]);
 		}
 		this.inWindow = [...inWindow].sort((a, b) => Number(b === this.leader) - Number(a === this.leader));
 		if (!leading) return;
 		const { containerEl } = this.app.workspace;
 		this.window ??= this.restingWindow ?? new WindowPicture(this.windowFrame, containerEl, this.pictures, this.drawn, () => this.giveUp(this.inWindow), () => this.sync());
 		this.restingWindow = null;
-		this.window.fill(this.lookOf(leading.glass, tone), this.inWindow, this.inWindow.some((host) => this.panes.has(host)));
+		this.window.fill(this.lookOf(leading.glass, tone), this.inWindow, this.inWindow.some((host) => this.own.has(host)));
 	}
 
 	/** Notes that lie on the glass of the window need none of their own any longer. They keep it until that is there. */
 	private giveUp(hosts: readonly HTMLElement[]): void {
-		for (const host of hosts) {
-			const pane = this.panes.get(host);
-			this.own.get(host)?.pause();
-			this.own.delete(host);
-			this.panes.delete(host);
-			this.results.delete(host);
-			if (pane?.isUsable && pane.last) this.rest(host, pane);
-			else pane?.remove();
-		}
+		for (const host of hosts) this.release(host, true);
+	}
+
+	/** Takes away the glass that a note has to itself. Where it `canRest`, its drawing is kept for the way back. */
+	private release(host: HTMLElement, canRest: boolean): void {
+		const own = this.own.get(host);
+		if (!own) return;
+		own.picture.pause();
+		this.own.delete(host);
+		if (canRest && own.pane.isUsable && own.pane.last) this.rest(host, own.pane);
+		else own.pane.remove();
 	}
 
 	/** The page whose wallpaper fills the main window, if there is one on the screen that asks for it. */
@@ -296,7 +288,7 @@ export class PageGlassLayer extends Component {
 	}
 
 	private resultOf(host: HTMLElement): BakeResult | null {
-		return this.results.get(host) ?? this.window?.resultFor(host) ?? null;
+		return this.own.get(host)?.result ?? this.window?.resultFor(host) ?? null;
 	}
 
 	private lastUsed(ruleId: string): HTMLElement | undefined {
@@ -358,7 +350,8 @@ export class PageGlassLayer extends Component {
 		this.tuneViews();
 		// What lies around the notes has no say in what the dialog shows.
 		if (!pane.leads) return;
-		if (this.panes.get(pane.host) === pane) this.results.set(pane.host, result);
+		const own = this.own.get(pane.host);
+		if (own?.pane === pane) own.result = result;
 		for (const listener of this.listeners) listener();
 	};
 }

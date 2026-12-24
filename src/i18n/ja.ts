@@ -1,6 +1,6 @@
 import type { MessageKey } from './en';
 
-export const ja: Record<MessageKey, string> = {
+export const ja = (): Record<MessageKey, string> => ({
 	'trial.message': 'このデザインのまま使いますか？{seconds}秒後に自動で元に戻ります。',
 	'trial.keep': 'このまま使う',
 	'trial.revert': '元に戻す',
@@ -456,4 +456,4 @@ export const ja: Record<MessageKey, string> = {
 
 	'picker.placeholder': '適用するデザインを選択',
 	'picker.empty': 'この名前のデザインはありません。',
-};
+});

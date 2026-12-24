@@ -72,19 +72,19 @@ export default class GlasspanePlugin extends Plugin {
 	/** Look from before the first risky change made while the look was off or paused. */
 	private unseenSince: Look | null = null;
 	private paused = false;
-	/** The rule that an open dialog has made. It is not saved as long as it says nothing but what the page shares with others. */
-	private fresh: string | null = null;
+	/** The rules that open dialogs have made. One is not saved as long as it says nothing but what its page shares with others. */
+	private readonly fresh = new Set<string>();
 	private saveTimer: number | null = null;
 	private isSaveDue = false;
 	/** True until the start is over, which looks after everything that happens to the file meanwhile. */
 	private isReading = true;
 	private isOutdated = false;
-	/** The defaults are in use because the settings could not be read yet. They are not worth keeping. */
-	private isStandIn = false;
 	private failedSaves = 0;
 	private saveNotice: Notice | null = null;
 	private healthTimer: number | null = null;
 	private isGone = false;
+	/** The dialogs that are open. */
+	private readonly dialogs = new Set<{ close(): void }>();
 	private settingTab: GlasspaneSettingTab | null = null;
 
 	override async onload(): Promise<void> {
@@ -116,6 +116,10 @@ export default class GlasspanePlugin extends Plugin {
 		this.settingTab = new GlasspaneSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
 		this.addCommands();
+		// Left open, a dialog would go on writing the settings of a plugin that is no longer there.
+		this.register(() => {
+			for (const dialog of [...this.dialogs]) dialog.close();
+		});
 		// Only now can settings that come later be taken over: there is an engine for them.
 		this.isReading = false;
 		if (this.file.isHeld) void this.awaitSettings();
@@ -154,17 +158,21 @@ export default class GlasspanePlugin extends Plugin {
 	private async awaitSettings(): Promise<void> {
 		const notice = new Notice(t('notice.held'), 0);
 		this.register(() => notice.hide());
-		this.isStandIn = true;
-		await this.readAgain();
+		await this.readAgain(true);
 		notice.hide();
 	}
 
-	/** Takes over what is in the file, however long that is held by the program that has put it there. Nothing is saved meanwhile, or it would be written over something that nobody has read. */
-	private async readAgain(): Promise<void> {
+	/**
+	 * Takes over what is in the file, however long that is held by the program that has put it there. Nothing is saved
+	 * meanwhile, or it would be written over something that nobody has read. `standIn` says that the defaults are in use
+	 * because the settings could not be read yet, so they are not worth keeping.
+	 */
+	private async readAgain(standIn = false): Promise<void> {
 		this.isOutdated = true;
 		// Whoever is reading already looks after this change as well.
 		if (this.isReading) return;
 		this.isReading = true;
+		let hadNone = standIn;
 		try {
 			while (this.isOutdated && !this.isGone) {
 				this.isOutdated = false;
@@ -172,15 +180,16 @@ export default class GlasspanePlugin extends Plugin {
 				if (this.file.isHeld) {
 					this.isOutdated = true;
 					await sleep(TRY_AGAIN_MS);
-				} else if (settings && !this.isGone) this.takeOver(settings);
+				} else if (settings && !this.isGone) {
+					this.takeOver(settings);
+					hadNone = false;
+				}
 			}
 		} finally {
 			this.isReading = false;
 		}
 		if (this.isGone) return;
 		const { damaged } = this.file;
-		const hadNone = this.isStandIn;
-		this.isStandIn = false;
 		// The file can hold what another device has set up, so a copy of it stays.
 		if (damaged) await this.backUpDamagedData(damaged, hadNone);
 		// What is in memory would be gone after a restart, unless that is only the defaults that stood in for the settings.
@@ -192,17 +201,17 @@ export default class GlasspanePlugin extends Plugin {
 	private takeOver(settings: Settings): void {
 		this.trial.revert();
 		const { pages } = this.data;
-		const open = pages.find(({ id }) => id === this.fresh);
+		const open = pages.filter(({ id }) => this.fresh.has(id));
 		this.data = sanitizeData(settings);
-		this.isStandIn = false;
 		// What was waiting to be saved has given way to the file.
 		this.isSaveDue = false;
 		this.stopSaving();
 		this.forgetFailures();
 		// Whoever is just giving a page its glass goes on with that.
-		if (open && !this.pageRule(open.kind, open.path)) {
-			const glass = (saysNothingNew(pages, open) && sharedRule(this.data.pages, open)?.glass) || open.glass;
-			const rule = { ...open, glass };
+		for (const made of open) {
+			if (this.pageRule(made.kind, made.path)) continue;
+			const glass = (saysNothingNew(pages, made) && sharedRule(this.data.pages, made)?.glass) || made.glass;
+			const rule = { ...made, glass };
 			this.data = { ...this.data, pages: [...this.data.pages, rule] };
 			// Written back without anything new in it, the file would go back and forth between two computers.
 			if (!saysNothingNew(this.data.pages, rule)) this.requestSave();
@@ -217,12 +226,13 @@ export default class GlasspanePlugin extends Plugin {
 			this.switchLook(value === true);
 			return;
 		}
-		const next = sanitizeData(withPath(this.data, path, value));
-		if (path.startsWith('look.')) this.changeLook(next.look);
-		else {
-			this.data = next;
-			this.commit();
+		// A value of the look goes into the look alone, which is checked there. The saved looks and the pages need not be gone through for every step of a slider.
+		if (path.startsWith('look.')) {
+			this.changeLook(withPath(this.data.look, path.slice('look.'.length), value));
+			return;
 		}
+		this.data = sanitizeData(withPath(this.data, path, value));
+		this.commit();
 	}
 
 	changeDevice(path: string, value: unknown): void {
@@ -286,7 +296,7 @@ export default class GlasspanePlugin extends Plugin {
 		// Starts with what the page shows now, which can come from its folder or from the glass of all notes.
 		const shared = ruleFor(pages, path);
 		const rule: PageRule = { id: crypto.randomUUID(), kind, path, glass: shared?.glass ?? defaultPageGlass() };
-		this.fresh = rule.id;
+		this.fresh.add(rule.id);
 		this.replacePages([...pages, rule]);
 		new PageGlassModal(this, rule, true).open();
 	}
@@ -309,9 +319,15 @@ export default class GlasspanePlugin extends Plugin {
 		this.replacePages(this.data.pages.map((rule) => (rule.id === id ? { ...rule, glass: next } : rule)));
 	}
 
+	/** A dialog says that it is open. It calls what it gets back when it closes, so that nothing of it is kept after that. */
+	keepOpen(dialog: { close(): void }): () => void {
+		this.dialogs.add(dialog);
+		return () => this.dialogs.delete(dialog);
+	}
+
 	/** The dialog that has made this rule is closed. */
 	settle(id: string): void {
-		if (id === this.fresh) this.fresh = null;
+		this.fresh.delete(id);
 	}
 
 	removePageRule(id: string): void {
@@ -416,7 +432,7 @@ export default class GlasspanePlugin extends Plugin {
 		if (this.isSaveDue) return;
 		// An unconfirmed look never reaches the disk: a crash during a trial comes back safe.
 		const look = this.trial.confirmed ?? this.data.look;
-		const pages = this.data.pages.filter((rule) => rule.id !== this.fresh || !saysNothingNew(this.data.pages, rule));
+		const pages = this.data.pages.filter((rule) => !this.fresh.has(rule.id) || !saysNothingNew(this.data.pages, rule));
 		if (await this.file.save({ ...this.data, look, pages })) {
 			this.forgetFailures();
 			return;

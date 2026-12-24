@@ -6,7 +6,7 @@ import { exportLook } from '../settings/transfer';
 import type { SettingsContext } from './context';
 import { ConfirmModal, ImportModal, NameModal } from './modals';
 import { fingerprint, namedLooks, nameOf, uniqueName } from './named-looks';
-import { buttonRow } from './rows';
+import { buttonRow, iconButton } from './rows';
 
 /** Long enough for the download to have started. */
 const REVOKE_DELAY_MS = 10_000;
@@ -158,45 +158,30 @@ function fillSavedRow(context: SettingsContext, setting: Setting, entry: SavedLo
 		context.changeSaved(plugin.data.saved.map((saved) => (saved.id === id ? change(saved) : saved)));
 
 	const cleanup = addApplyButton(context, setting, entry.look);
-	setting.addExtraButton((button) => {
-		button
-			.setIcon('pencil')
-			.setTooltip(t('looks.rename'))
-			.onClick(() => {
-				new NameModal(app, {
-					title: t('looks.rename'),
-					action: t('looks.rename'),
-					initial: name,
-					taken: namedLooks(plugin.data.saved.filter((saved) => saved.id !== id)).map((other) => other.name),
-					onSubmit: (next) => replace((saved) => ({ ...saved, name: next })),
-				}).open();
-			});
+	iconButton(setting, 'pencil', t('looks.rename'), () => {
+		new NameModal(app, {
+			title: t('looks.rename'),
+			action: t('looks.rename'),
+			initial: name,
+			taken: namedLooks(plugin.data.saved.filter((saved) => saved.id !== id)).map((other) => other.name),
+			onSubmit: (next) => replace((saved) => ({ ...saved, name: next })),
+		}).open();
 	});
-	setting.addExtraButton((button) => {
-		button
-			.setIcon('save')
-			.setTooltip(t('looks.overwrite'))
-			.onClick(() => {
-				new ConfirmModal(app, {
-					title: t('looks.overwrite.title'),
-					message: t('looks.overwrite.message', { name }),
-					action: t('looks.overwrite.button'),
-					onConfirm: () => replace((saved) => ({ ...saved, look: context.look })),
-				}).open();
-			});
+	iconButton(setting, 'save', t('looks.overwrite'), () => {
+		new ConfirmModal(app, {
+			title: t('looks.overwrite.title'),
+			message: t('looks.overwrite.message', { name }),
+			action: t('looks.overwrite.button'),
+			onConfirm: () => replace((saved) => ({ ...saved, look: context.look })),
+		}).open();
 	});
-	setting.addExtraButton((button) => {
-		button
-			.setIcon('trash-2')
-			.setTooltip(t('looks.delete'))
-			.onClick(() => {
-				new ConfirmModal(app, {
-					title: t('looks.delete.title'),
-					message: t('looks.delete.message', { name }),
-					action: t('looks.delete'),
-					onConfirm: () => context.changeSaved(plugin.data.saved.filter((saved) => saved.id !== id)),
-				}).open();
-			});
+	iconButton(setting, 'trash-2', t('looks.delete'), () => {
+		new ConfirmModal(app, {
+			title: t('looks.delete.title'),
+			message: t('looks.delete.message', { name }),
+			action: t('looks.delete'),
+			onConfirm: () => context.changeSaved(plugin.data.saved.filter((saved) => saved.id !== id)),
+		}).open();
 	});
 	return cleanup;
 }

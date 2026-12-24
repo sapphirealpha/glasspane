@@ -6,7 +6,7 @@ import { buttonRow, liveNote } from './rows';
 /** Messages above the pages. Each one appears only while it applies. */
 export function statusRows(context: SettingsContext): SettingDefinitionRender[] {
 	const { plugin } = context;
-	const active = (): boolean => plugin.data.enabled && !plugin.isPaused;
+	const active = (): boolean => plugin.isShowing;
 	return [
 		buttonRow({
 			name: t('paused.name'),

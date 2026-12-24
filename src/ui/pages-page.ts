@@ -4,6 +4,7 @@ import { MAX_PAGE_RULES, type PageRule } from '../settings/model';
 import type { SettingsContext } from './context';
 import { ruleKindOf } from './page-menu';
 import { VaultPicker } from './page-modal';
+import { iconButton } from './rows';
 
 export function pagesPage(context: SettingsContext): SettingDefinitionPage {
 	const { pages } = context.plugin.data;
@@ -31,12 +32,7 @@ function forAllRow({ plugin }: SettingsContext): SettingDefinitionRender {
 				button.setButtonText(t(own ? 'pages.edit' : 'pages.all.add')).onClick(() => plugin.editPageGlass('vault', ''));
 			});
 			if (!own) return;
-			setting.addExtraButton((button) => {
-				button
-					.setIcon('trash-2')
-					.setTooltip(t('pages.remove'))
-					.onClick(() => plugin.removePageRule(own.id));
-			});
+			iconButton(setting, 'trash-2', t('pages.remove'), () => plugin.removePageRule(own.id));
 		},
 	};
 }
@@ -81,12 +77,7 @@ function ruleRow({ app, plugin }: SettingsContext, { id, kind, path, glass }: Pa
 			setting.addButton((button) => {
 				button.setButtonText(t('pages.edit')).onClick(() => plugin.editPageGlass(kind, path));
 			});
-			setting.addExtraButton((button) => {
-				button
-					.setIcon('trash-2')
-					.setTooltip(t('pages.remove'))
-					.onClick(() => plugin.removePageRule(id));
-			});
+			iconButton(setting, 'trash-2', t('pages.remove'), () => plugin.removePageRule(id));
 		},
 	};
 }

@@ -5,7 +5,6 @@ import { HeaderPane, PagePane, layoutVars, optionsOf } from './page-pane';
 
 /** The glass behind one open note that has a wallpaper to itself. Its canvas lies in the note, under the content, and moves with it. */
 export class NotePane extends PagePane {
-	readonly canvas: HTMLCanvasElement;
 	readonly header: HeaderPane;
 	private readonly doc: Document;
 	private readonly backdrop: HTMLElement;
@@ -13,12 +12,11 @@ export class NotePane extends PagePane {
 	private isAway = false;
 
 	constructor(host: HTMLElement) {
-		super(host);
+		const backdrop = host.createDiv({ cls: 'gp-page-backdrop', attr: { 'aria-hidden': 'true' } });
+		super(host, backdrop.createEl('canvas'));
 		this.doc = host.ownerDocument;
-		this.backdrop = host.createDiv({ cls: 'gp-page-backdrop', attr: { 'aria-hidden': 'true' } });
-		this.canvas = this.backdrop.createEl('canvas');
-		this.canvas.addEventListener('contextrestored', () => this.onLost?.());
-		this.header = new HeaderPane(this, this.backdrop.createEl('canvas', { cls: 'gp-page-strip' }));
+		this.backdrop = backdrop;
+		this.header = new HeaderPane(this, backdrop.createEl('canvas', { cls: 'gp-page-strip' }));
 		host.classList.add(PAGE_CLASS);
 	}
 
@@ -26,12 +24,8 @@ export class NotePane extends PagePane {
 		return this.host;
 	}
 
-	override get pages(): readonly HTMLElement[] {
-		return [this.host];
-	}
-
 	/** False once the note was dragged to another window, which needs a new pane. */
-	get isUsable(): boolean {
+	override get isUsable(): boolean {
 		return this.host.ownerDocument === this.doc && this.backdrop.parentElement === this.host;
 	}
 

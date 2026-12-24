@@ -1,6 +1,6 @@
 import { REGION_IDS, VISIBILITY_TARGETS, type Look, type SchemePair } from '../settings/model';
 import { contrast, hexToRgb, type Rgb } from '../style/color';
-import type { ThemeColors } from '../style/compile';
+import { shownColors, type ThemeColors } from '../style/compile';
 
 /** Below this ratio text is close to invisible. */
 const UNREADABLE = 2;
@@ -24,11 +24,10 @@ export function isRisky(before: Look, after: Look, { themes, nativeAvailable }: 
 
 /** Named one by one, so that a surface that was already unreadable does not hide a new one. */
 function unreadableSurfaces(look: Look, scheme: keyof SchemePair<unknown>, theme: ThemeColors): string[] {
-	const colors = look.colors[scheme];
-	const text = colors.text ? hexToRgb(colors.text) : theme.text;
+	const { text, background, surface } = shownColors(look, { dark: scheme === 'dark', theme });
 	const surfaces: [string, Rgb][] = [
-		['background', colors.background ? hexToRgb(colors.background) : theme.background],
-		['surface', colors.surface ? hexToRgb(colors.surface) : theme.surface],
+		['background', background],
+		['surface', surface],
 	];
 	if (look.glass.mode !== 'off') {
 		for (const id of REGION_IDS) {

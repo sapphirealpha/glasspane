@@ -22,6 +22,17 @@ export type RegionId = (typeof REGION_IDS)[number];
 export const FLOATING_REGIONS = ['menus', 'palette', 'dialogs'] as const satisfies readonly RegionId[];
 export type FloatingRegionId = (typeof FLOATING_REGIONS)[number];
 
+export function isFloating(id: RegionId): id is FloatingRegionId {
+	return (FLOATING_REGIONS as readonly RegionId[]).includes(id);
+}
+
+/** Regions that hold text to be read. They lie on the background colour, the others on the surface colour. */
+const ON_BACKGROUND: readonly RegionId[] = ['editor', 'palette', 'dialogs', 'settings'];
+
+export function isOnBackground(id: RegionId): boolean {
+	return ON_BACKGROUND.includes(id);
+}
+
 export const GLASS_MODES = ['off', 'wallpaper', 'native'] as const;
 export type GlassMode = (typeof GLASS_MODES)[number];
 

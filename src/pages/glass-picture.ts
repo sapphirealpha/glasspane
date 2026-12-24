@@ -19,6 +19,8 @@ const MAX_PIXELS = 9_000_000;
 const STILL_MS = 1;
 /** So few pixels are drawn so quickly that a draft of them would be of no use. */
 const LITTLE = 300_000;
+/** So many looks are remembered: the one in use, and those that it can come back to in a moment. */
+const KEPT_LOOKS = 3;
 
 /** A wallpaper in canvas pixels. */
 export interface Wallpaper {
@@ -32,6 +34,20 @@ export interface Laid {
 	layout: PaneLayout;
 	/** Panels of the other panes whose shadow reaches into this one. */
 	beside: readonly GlassPanel[];
+	/** Where it lies and what glass it has, as text. Every drawing asks for that several times, and a layout does not change once it is measured. */
+	shape: string;
+}
+
+/** A look as text, for the same reason. Nothing changes a look once it is made. */
+const lookTexts = new WeakMap<PaneLook, string>();
+
+function textOf(look: PaneLook): string {
+	let text = lookTexts.get(look);
+	if (text === undefined) {
+		text = JSON.stringify(look);
+		lookTexts.set(look, text);
+	}
+	return text;
 }
 
 /**
@@ -42,6 +58,8 @@ export class GlassPicture {
 	/** Drawing all of it takes long enough to be felt. */
 	protected readonly isLarge: boolean = false;
 	private look: PaneLook | null = null;
+	/** The looks that were asked for last. */
+	private readonly recent: PaneLook[] = [];
 	private isPaused = true;
 	protected panes: readonly GlassPane[] = [];
 	private readonly doc: Document;
@@ -87,11 +105,26 @@ export class GlassPicture {
 		return this.doc.defaultView ?? window;
 	}
 
+	/**
+	 * The same settings are the same look. Panes and windows remember by the object what they have found out about a
+	 * look, and every call comes with a new one. So one that comes back is the one that it was, also when another has
+	 * been asked for in between and was never drawn, as happens with a quick step to another page and back.
+	 */
+	private known(look: PaneLook): PaneLook {
+		const said = textOf(look);
+		const at = this.recent.findIndex((one) => textOf(one) === said);
+		const [same = look] = at < 0 ? [] : this.recent.splice(at, 1);
+		this.recent.push(same);
+		if (this.recent.length > KEPT_LOOKS) this.recent.shift();
+		return same;
+	}
+
 	/** Cheap when nothing changed. */
-	show(look: PaneLook, panes: readonly GlassPane[]): void {
+	show(asked: PaneLook, panes: readonly GlassPane[]): void {
 		const isBack = this.isPaused;
 		this.isPaused = false;
-		const isSameLook = JSON.stringify(look) === JSON.stringify(this.look);
+		const look = this.known(asked);
+		const isSameLook = look === this.look;
 		const isSame = !isBack && isSameLook && panes.length === this.panes.length && panes.every((pane, index) => pane === this.panes[index]);
 		for (const pane of panes) {
 			// A pause takes everything off the panes.
@@ -239,7 +272,7 @@ export class GlassPicture {
 			now.sort((one, other) => Number(other.pane === first) - Number(one.pane === first));
 			for (const laid of now) {
 				// What only gets sharper can wait for its turn.
-				if (!isMended && !isRough && laid.pane.drawnDensity > 0 && laid.pane.drawnKey === this.keyOf(laid, look)) later.push(laid);
+				if (!isMended && !isRough && laid.pane.drawnKey === this.keyOf(laid, look)) later.push(laid);
 				else if (isMended || this.isStale(laid, look, density)) this.drawPane(laid, look, wallpaper, density, isRough);
 			}
 			if (isRough && this.slowDrafts < 2) this.slowDrafts = performance.now() - started > SLOW_DRAFT_MS ? this.slowDrafts + 1 : 0;
@@ -288,7 +321,8 @@ export class GlassPicture {
 		const finish = { shadow: glass.shadow / 100, depth: glass.depth / 100 };
 		return seen.map(({ pane, layout }) => {
 			const others = seen.filter((other) => other.pane !== pane && other.pane.under !== pane && !other.pane.floats);
-			return { pane, layout, beside: others.flatMap((other) => other.layout.panels.flatMap((panel) => near(panel, layout.open ?? layout.area, shadowBox(panel, finish)) ?? [])) };
+			const beside = others.flatMap((other) => other.layout.panels.flatMap((panel) => near(panel, layout.open ?? layout.area, shadowBox(panel, finish)) ?? []));
+			return { pane, layout, beside, shape: JSON.stringify([layout.area, layout.panels, beside]) };
 		});
 	}
 
@@ -305,9 +339,9 @@ export class GlassPicture {
 	/** Called when a pane has been drawn. */
 	protected learn(_pane: GlassPane, _look: PaneLook, _result: BakeResult): void {}
 
-	private keyOf({ pane, layout: { area, panels }, beside }: Laid, look: PaneLook): string {
+	private keyOf({ pane, shape }: Laid, look: PaneLook): string {
 		const under = pane.under?.last?.dress;
-		return JSON.stringify([look, area, panels, beside, under ? [under.needs.text, under.page.color, under.page.natural, under.page.strength] : this.leadFor(pane, look)]);
+		return textOf(look) + shape + JSON.stringify(under ? [under.needs.text, under.page.color, under.page.natural, under.page.strength] : this.leadFor(pane, look));
 	}
 
 	private isStale(laid: Laid, look: PaneLook, density: number): boolean {
@@ -322,6 +356,8 @@ export class GlassPicture {
 		const picture = isStandIn ? look.fallback : look.picture;
 		const subject = moodSubject(picture, look.glass);
 		const chosen = sidesSubject(look.glass);
+		// Only while nothing but sizes change. A look that somebody has tried and taken back must not leave its shade behind.
+		const settled = pane.settled?.look === look ? pane.settled : null;
 		const result = bakeGlass(pane.canvas, {
 			picture: cut(whole, piece),
 			density,
@@ -331,16 +367,14 @@ export class GlassPicture {
 			isLoose: pane.floats,
 			under: pane.under?.last?.dress ?? null,
 			rough: draft,
-			...(draft ? recalled(pane.known, subject, chosen) : {}),
-			// Only while nothing but sizes change. A look that somebody has tried and taken back must not leave its shade behind.
-			wasFitted: pane.settled?.look === look ? (pane.known?.sides?.fitted ?? null) : null,
-			dress: draft && pane.settled?.look === look ? pane.settled.dress : null,
+			...(draft ? recalled(pane.settled, subject, chosen) : {}),
+			wasFitted: settled?.sides?.fitted ?? null,
+			dress: draft ? (settled?.dress ?? null) : null,
 			seen: pane.viewsOf(JSON.stringify([picture, whole.width, whole.height, piece, look.glass.blur, look.tone.background])),
 			finish: finishOf(look),
 		});
 		if (!draft) {
-			pane.known = { subject, chosen, mood: result.mood, sides: result.sides };
-			pane.settled = { look, dress: result.dress };
+			pane.settled = { look, dress: result.dress, subject, chosen, mood: result.mood, sides: result.sides };
 		}
 		this.learn(pane, look, result);
 		// A draft is stretched in any case.

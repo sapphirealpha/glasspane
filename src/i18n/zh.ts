@@ -1,6 +1,6 @@
 import type { MessageKey } from './en';
 
-export const zh: Record<MessageKey, string> = {
+export const zh = (): Record<MessageKey, string> => ({
 	'trial.message': '要保留当前外观吗？{seconds} 秒后将自动还原。',
 	'trial.keep': '保留',
 	'trial.revert': '还原',
@@ -456,4 +456,4 @@ export const zh: Record<MessageKey, string> = {
 
 	'picker.placeholder': '选择要应用的外观',
 	'picker.empty': '未找到匹配的外观。',
-};
+});

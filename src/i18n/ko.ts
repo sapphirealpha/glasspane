@@ -1,6 +1,6 @@
 import type { MessageKey } from './en';
 
-export const ko: Record<MessageKey, string> = {
+export const ko = (): Record<MessageKey, string> => ({
 	'trial.message': '이 스킨을 유지할까요? {seconds}초 후 이전 상태로 돌아갑니다.',
 	'trial.keep': '유지',
 	'trial.revert': '되돌리기',
@@ -456,4 +456,4 @@ export const ko: Record<MessageKey, string> = {
 
 	'picker.placeholder': '적용할 스킨 선택',
 	'picker.empty': '이 이름의 스킨이 없습니다.',
-};
+});

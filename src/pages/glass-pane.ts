@@ -3,6 +3,7 @@ import { BLACK, WHITE, hexToRgb, mix, rgbToHex, type Rgb } from '../style/color'
 import type { BakeJob, BakeResult, Behind, CapsuleInk, Dress, GlassFinish, GlassPanel } from './bake';
 import type { Box } from './framing';
 import type { PictureSource } from './picture-store';
+import { keepRecent } from './recent';
 
 /** What the page around the glass looks like. */
 export interface PageTone {
@@ -127,12 +128,14 @@ export function capsuleOn(box: Box, glass: PageGlass): GlassPanel {
 	return { ...box, radius: Math.min(box.width, box.height) / 2, bezel: bezel * 0.5, thickness: thickness * 0.5, zoom: 1 + (zoom - 1) * 0.5, capsule: true };
 }
 
+/** The corner from which places are counted. */
+export type Origin = Pick<Box, 'x' | 'y'>;
+
 /** Who has dressed an element last. The app moves buttons and notes from one part of the window to another. */
 const dressers = new WeakMap<HTMLElement, GlassPane>();
 
 /** One part of the window with glass behind it: a canvas, and a few classes and colours for what lies on the glass. What is drawn there, and when, is up to a `GlassPicture`. */
 export abstract class GlassPane {
-	abstract readonly canvas: HTMLCanvasElement;
 	/** What the canvas shows, apart from its density. */
 	drawnKey = '';
 	drawnDensity = 0;
@@ -140,10 +143,8 @@ export abstract class GlassPane {
 	last: BakeResult | null = null;
 	/** The colours of that are on. */
 	isWorn = false;
-	/** What the last finished drawing has found out. */
-	known: Known | null = null;
-	/** All of it, and the look that it is about. */
-	settled: { look: PaneLook; dress: Dress } | null = null;
+	/** What the last finished drawing has found out, all of it, and the look that it is about. */
+	settled: (Known & { look: PaneLook; dress: Dress }) | null = null;
 	/** Called when the canvas has lost its content. */
 	onLost: (() => void) | null = null;
 	/** It lies over the others and hides nothing but what its glass covers. They need not be drawn again when it gets wider. */
@@ -153,10 +154,6 @@ export abstract class GlassPane {
 	/** It is a page. What lies around the first one goes along with it. */
 	readonly leads: boolean = false;
 
-	/** The notes that lie on it. */
-	get pages(): readonly HTMLElement[] {
-		return [];
-	}
 	/** The classes that go with the last drawing. */
 	protected drawn: readonly string[] = [];
 	/** What stands on each capsule. */
@@ -169,10 +166,17 @@ export abstract class GlassPane {
 	private readonly views = new Map<string, Map<string, Behind>>();
 	private releaseTimer: number | null = null;
 
-	constructor(readonly host: HTMLElement) {}
+	constructor(
+		readonly host: HTMLElement,
+		readonly canvas: HTMLCanvasElement,
+	) {
+		canvas.addEventListener('contextrestored', () => this.onLost?.());
+	}
 
 	/** False once it can no longer be drawn, for example because its host was moved to another window. */
-	abstract get isUsable(): boolean;
+	get isUsable(): boolean {
+		return this.host.isConnected && this.canvas.isConnected;
+	}
 
 	/** What the layout needs, also before the first drawing. */
 	abstract prepare(glass: PageGlass): void;
@@ -181,7 +185,7 @@ export abstract class GlassPane {
 	abstract watched(): Element[];
 
 	/** The glass follows the real layout, so themes may give everything any size they like. Null for a pane that cannot be seen. */
-	abstract measure(glass: PageGlass, origin: Pick<Box, 'x' | 'y'>): PaneLayout | null;
+	abstract measure(glass: PageGlass, origin: Origin): PaneLayout | null;
 
 	/** Gives the pane the colours that go with the drawing. They come and go together with it: text that suits the glass may not show at all on the plain background of the theme. */
 	wear(result: BakeResult, look: PaneLook, layout: PaneLayout): void {
@@ -212,9 +216,7 @@ export abstract class GlassPane {
 	/** What drawings of this piece of picture have seen behind the glass. A draft and the sharp version have one each. */
 	viewsOf(piece: string): Map<string, Behind> {
 		const known = this.views.get(piece) ?? new Map<string, Behind>();
-		this.views.delete(piece);
-		this.views.set(piece, known);
-		for (const oldest of [...this.views.keys()].slice(0, -KEPT_VIEWS)) this.views.delete(oldest);
+		keepRecent(this.views, piece, known, KEPT_VIEWS);
 		return known;
 	}
 
@@ -297,7 +299,7 @@ export function placeOf({ x, y, width, height }: Box): Record<(typeof PLACE_VARS
 }
 
 /** The box of an element, or null for one that cannot be seen. That is also how other plugins and themes hide the header of a note: they pull it up beyond the page, or fold it down to nothing around parts that keep their size. */
-export function boxOf(element: Element | null, origin: Pick<Box, 'x' | 'y'>): Box | null {
+export function boxOf(element: Element | null, origin: Origin): Box | null {
 	const box = element?.getBoundingClientRect();
 	if (!box || box.width < 1 || box.height < 1 || box.bottom <= origin.y) return null;
 	return { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height };

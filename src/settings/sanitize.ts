@@ -46,8 +46,12 @@ import {
 
 type Dict = Record<string, unknown>;
 
+export function isRecord(value: unknown): value is Dict {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function dict(value: unknown): Dict {
-	return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Dict) : {};
+	return isRecord(value) ? value : {};
 }
 
 function bool(value: unknown, fallback: boolean): boolean {
@@ -86,14 +90,19 @@ export function sanitizeFont(value: unknown): string {
 	return text.length <= 80 && /^[\p{L}\p{M}\p{N} ._&+-]*$/u.test(text) ? text : '';
 }
 
+/** A path of a sensible length, without control characters and without a part that is empty or leads up or nowhere. */
+function isPlainPath(text: string): boolean {
+	if (text.length === 0 || text.length > 500) return false;
+	if (Array.from(text).some((char) => char < ' ' || char === '\u007f')) return false;
+	return !text.split('/').some((part) => part === '..' || part === '.' || part === '');
+}
+
 /** A vault-relative path without traversal, drive letters, schemes or control characters. */
 export function sanitizeVaultPath(value: unknown): string {
 	if (typeof value !== 'string') return '';
 	const text = value.trim().replace(/\\/g, '/');
-	if (text.length === 0 || text.length > 500) return '';
-	const hasControl = Array.from(text).some((char) => char < ' ' || char === '\u007f');
-	if (hasControl || /^[a-z][a-z0-9+.-]*:/i.test(text) || text.startsWith('/')) return '';
-	return text.split('/').some((part) => part === '..' || part === '.' || part === '') ? '' : text;
+	// No drive letters and no schemes. A path from the root has an empty first part.
+	return isPlainPath(text) && !/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : '';
 }
 
 /**
@@ -101,9 +110,7 @@ export function sanitizeVaultPath(value: unknown): string {
  * paths of the vault, so unusual names stay exactly as they are.
  */
 function rulePath(value: unknown): string {
-	if (typeof value !== 'string' || value.length === 0 || value.length > 500) return '';
-	if (Array.from(value).some((char) => char < ' ' || char === '\u007f')) return '';
-	return value.split('/').some((part) => part === '..' || part === '.' || part === '') ? '' : value;
+	return typeof value === 'string' && isPlainPath(value) ? value : '';
 }
 
 export function sanitizeName(value: unknown): string {

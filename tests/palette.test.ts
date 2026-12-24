@@ -116,6 +116,21 @@ void test('a grey wallpaper gives neutral colours, and a tint gives its own', ()
 	}
 });
 
+void test('a part of a window can ask for the brightness alone, and gets the very same one', () => {
+	const veil = { tint: hexToRgb('#7a3cff'), strength: 0.4 };
+	for (const parts of [[['#0b1030', 60], ['#f4f1e4', 5], ['#c2185b', 35]], [['#ffffff', 100]], [['#203040', 1]]] as const) {
+		for (const tint of [null, veil]) {
+			const pixels = parts.flatMap(([color, count]) => Array.from({ length: count }, () => hexToRgb(color)));
+			const picture = { data: Uint8ClampedArray.from(pixels.flatMap(({ r, g, b }) => [r, g, b, 255])), width: pixels.length, height: 1 };
+			const boxes = [{ x: 0, y: 0, width: pixels.length, height: 1 }];
+			const [whole, bright] = [moodOf(picture, boxes, tint), moodOf(picture, boxes, tint, false)];
+			assert.ok(Object.is(bright.brightness, whole.brightness), JSON.stringify(parts));
+			// The hues are left out, as those of a grey picture.
+			assert.deepEqual([bright.overall, bright.striking], [{ h: 0, c: 0 }, { h: 0, c: 0 }]);
+		}
+	}
+});
+
 void test('nothing behind the page is no reason to fail', () => {
 	const none = moodOf({ data: new Uint8ClampedArray(4), width: 1, height: 1 }, []);
 	assert.deepEqual(none, { brightness: 0, overall: { h: 0, c: 0 }, striking: { h: 0, c: 0 } });

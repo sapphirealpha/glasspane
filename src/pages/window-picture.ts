@@ -81,7 +81,7 @@ export class WindowPicture extends GlassPicture {
 		this.show(look, [...groups.flatMap((group) => [group, group.header]), ...parts]);
 		this.growth.disconnect();
 		for (const { host } of groups) for (const element of [host, ...Array.from(host.children)]) this.growth.observe(element, { childList: true });
-		this.isAwaited = this.isOn && canWait && this.wallKey !== this.keyFor(look);
+		this.isAwaited = this.isOn && canWait && !this.shows(look);
 		if (this.isOn && !this.isAwaited) this.takeOver();
 	}
 
@@ -171,9 +171,14 @@ export class WindowPicture extends GlassPicture {
 		return JSON.stringify([picture, this.frame.clientWidth, this.frame.clientHeight]);
 	}
 
+	/** Whether the wall shows the picture of this look, as large as the window is now. One that stands in for a picture never counts. */
+	private shows(look: PaneLook): boolean {
+		return this.wallKey === this.keyFor(look);
+	}
+
 	protected override async wallpaper(look: PaneLook, size: Size): Promise<Wallpaper | null> {
 		// As long as the picture lies where it is, there is no need to read its file again for one more word in the status bar.
-		if (this.wallKey === '' || this.wallKey !== this.keyFor(look) || this.wall.width < size.width || this.wall.height < size.height) return super.wallpaper(look, size);
+		if (!this.shows(look) || this.wall.width < size.width || this.wall.height < size.height) return super.wallpaper(look, size);
 		return { sheet: this.wall.width === size.width && this.wall.height === size.height ? this.wall : this.lessOf(size), isStandIn: false };
 	}
 
@@ -190,7 +195,7 @@ export class WindowPicture extends GlassPicture {
 	}
 
 	protected override enter(look: PaneLook): void {
-		if (this.wallKey !== '' && this.wallKey === this.keyFor(look)) this.turnOn();
+		if (this.shows(look)) this.turnOn();
 	}
 
 	protected override leadFor(pane: GlassPane, look: PaneLook): Lead | null {

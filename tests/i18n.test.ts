@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LANGUAGES, messagesFor } from '../src/i18n';
+import { messagesFor } from '../src/i18n';
 import { en, type MessageKey } from '../src/i18n/en';
+import { LANGUAGES } from './support/languages';
 
 const KEYS = Object.keys(en) as MessageKey[];
 const holes = (text: string): string[] => (text.match(/\{\w+\}/g) ?? []).sort();

@@ -1,6 +1,6 @@
 import type { MessageKey } from './en';
 
-export const fr: Record<MessageKey, string> = {
+export const fr = (): Record<MessageKey, string> => ({
 	'trial.message': 'Conserver cet habillage ? Retour au précédent dans {seconds} s.',
 	'trial.keep': 'Conserver',
 	'trial.revert': 'Revenir en arrière',
@@ -456,4 +456,4 @@ export const fr: Record<MessageKey, string> = {
 
 	'picker.placeholder': 'Choisir un habillage à appliquer',
 	'picker.empty': 'Aucun habillage ne porte ce nom.',
-};
+});

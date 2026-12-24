@@ -1,9 +1,8 @@
 import type { PageGlass } from '../settings/model';
 import type { BakeResult, GlassPanel } from './bake';
 import type { Box } from './framing';
-import { GlassPane, OPTION_CLASSES, boxOf, capsuleOn, panelOn, type PaneLayout, type PaneLook } from './glass-pane';
+import { GlassPane, OPTION_CLASSES, boxOf, capsuleOn, panelOn, type Origin, type PaneLayout, type PaneLook } from './glass-pane';
 
-type Origin = Pick<Box, 'x' | 'y'>;
 
 /** How far the dark line around a panel reaches, px. */
 const EDGE = 2;
@@ -84,13 +83,12 @@ function parts(note: HTMLElement, ...selectors: string[]): HTMLElement[] {
 export class HeaderPane extends GlassPane {
 	constructor(
 		override readonly under: PagePane,
-		readonly canvas: HTMLCanvasElement,
+		canvas: HTMLCanvasElement,
 	) {
-		super(under.host);
-		canvas.addEventListener('contextrestored', () => this.onLost?.());
+		super(under.host, canvas);
 	}
 
-	get isUsable(): boolean {
+	override get isUsable(): boolean {
 		return this.under.isUsable;
 	}
 

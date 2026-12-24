@@ -1,4 +1,5 @@
 import { BLACK, WHITE, contrast, contrastAgainst, contrastWith, linear, luminance, mix, oklchToRgb, rgbToHex, rgbToOklch, type Rgb } from '../style/color';
+import type { Box, Size } from './framing';
 import { LIGHT, bendTable, edgeAt, glint, smoothstep, type LensShape } from './lens';
 import { accentChroma, inksFor, moodOf, moodWithin, takesLightText, type Lead, type Mood } from './palette';
 
@@ -461,17 +462,22 @@ export interface Behind {
  * gets lighter with every channel of the picture, so whatever colour of a step a
  * sample has, one of the two ends reads no better.
  */
-export function coloursBehind({ data, width, height }: Pick<ImageData, 'data' | 'width' | 'height'>, boxes: readonly Pick<LensShape, 'x' | 'y' | 'width' | 'height'>[], cell: number): Behind {
+export function coloursBehind({ data, width, height }: Pick<ImageData, 'data' | 'width' | 'height'>, boxes: readonly Box[], cell: number): Behind {
 	const colors: Rgb[] = [];
 	const steps: number[] = [];
 	const times = new Uint32Array(32 ** 3);
-	let [red, green, blue, count] = [0, 0, 0, 0];
+	// The sums for the average have places in an array, which are written to as they are. As variables that `add`
+	// shares with the rest, each would be a new number in memory with every sample, and so would an array for the steps.
+	const sums = new Float64Array(3);
+	let count = 0;
 	const add = (r: number, g: number, b: number): void => {
-		red += r;
-		green += g;
-		blue += b;
+		sums[0] = (sums[0] ?? 0) + r;
+		sums[1] = (sums[1] ?? 0) + g;
+		sums[2] = (sums[2] ?? 0) + b;
 		count += 1;
-		const [stepR, stepG, stepB] = [(r + 0.5) >> 3, (g + 0.5) >> 3, (b + 0.5) >> 3];
+		const stepR = (r + 0.5) >> 3;
+		const stepG = (g + 0.5) >> 3;
+		const stepB = (b + 0.5) >> 3;
 		const step = (stepR << 10) | (stepG << 5) | stepB;
 		const before = times[step] ?? 0;
 		times[step] = before + 1;
@@ -535,7 +541,7 @@ export function coloursBehind({ data, width, height }: Pick<ImageData, 'data' | 
 			}
 		}
 	}
-	return { colors, shares: steps.map((step) => (times[step] ?? 0) / count), average: count === 0 ? BLACK : { r: red / count, g: green / count, b: blue / count } };
+	return { colors, shares: steps.map((step) => (times[step] ?? 0) / count), average: count === 0 ? BLACK : { r: (sums[0] ?? 0) / count, g: (sums[1] ?? 0) / count, b: (sums[2] ?? 0) / count } };
 }
 
 /**
@@ -570,6 +576,13 @@ function weakest(from: number, passes: (strength: number) => boolean): number {
 	let percent = from * 100;
 	while (percent < 100 && !passes(percent / 100)) percent = Math.min(100, Math.floor(percent + 1));
 	return percent / 100;
+}
+
+/** The weakest shadow of the text that passes, or the strongest there is. None on glass without one. */
+function weakestHalo(shadowed: boolean, passes: (halo: number) => boolean): number {
+	let step = shadowed ? SOFTEST_HALO : 0;
+	while (shadowed && step < STRONGEST_HALO && !passes(step / HALO_STEPS)) step += 1;
+	return step / HALO_STEPS;
 }
 
 /**
@@ -663,9 +676,7 @@ function settle(behind: Behind, needs: VeilNeeds, color: Rgb, natural: Rgb): Pag
 	/** The shadow comes first and the veil second, for a given share of the relief. */
 	const solve = (share: number): Pick<Veil, 'halo' | 'strength'> & { stands: boolean } => {
 		const reads = (strength: number, halo: number): boolean => carried(text, strength, haloCover(needs.halo?.text, halo), reading, share);
-		let step = shadowed ? SOFTEST_HALO : 0;
-		while (shadowed && step < STRONGEST_HALO && !reads(least, step / HALO_STEPS)) step += 1;
-		const halo = step / HALO_STEPS;
+		const halo = weakestHalo(shadowed, (trial) => reads(least, trial));
 		if (glass) return { halo, strength: least, stands: true };
 		const strength = weakest(least, (trial) => reads(trial, halo));
 		// The search ends at the solid veil whether text reads there or not.
@@ -701,9 +712,7 @@ function settle(behind: Behind, needs: VeilNeeds, color: Rgb, natural: Rgb): Pag
 		const against = contrastAgainst(accent);
 		const shadowFor = (layers: LayerCover | undefined, goal: number): number => {
 			const wants = Math.min(goal, ownTarget(contrast(accent, shade), goal)) - 1e-9;
-			let step = shadowed ? SOFTEST_HALO : 0;
-			while (shadowed && step < STRONGEST_HALO && !carried(against, strength, haloCover(layers, step / HALO_STEPS), wants, relief, shade)) step += 1;
-			return step / HALO_STEPS;
+			return weakestHalo(shadowed, (trial) => carried(against, strength, haloCover(layers, trial), wants, relief, shade));
 		};
 		const linkHalo = shadowFor(needs.halo?.text, small);
 		return {
@@ -718,9 +727,8 @@ function settle(behind: Behind, needs: VeilNeeds, color: Rgb, natural: Rgb): Pag
 	const target = Math.min(big, most) - 1e-9;
 	const besideHeading = (share: number): number => haloCover(needs.halo?.heading, halo * share);
 	const heading = accented(besideHeading(inked(firm, besideHeading(HEADING_HALO), target) ? HEADING_HALO : 1), target);
-	let large = shadowed ? SOFTEST_HALO : 0;
-	while (shadowed && large < STRONGEST_HALO && !inked(heading, haloCover(needs.halo?.heading, large / HALO_STEPS), target)) large += 1;
-	return { color, strength, halo, large: Math.min(halo, large / HALO_STEPS), plate: plate / HALO_STEPS, relief, natural, heading, link, accentShade, linkHalo: halo, legible };
+	const large = weakestHalo(shadowed, (trial) => inked(heading, haloCover(needs.halo?.heading, trial), target));
+	return { color, strength, halo, large: Math.min(halo, large), plate: plate / HALO_STEPS, relief, natural, heading, link, accentShade, linkHalo: halo, legible };
 }
 
 /** What a colour of the user's own has to reach, when it can have `most` at best and the guard asks for `asked`. Large text needs 3, so it asks for that wherever it can have it. The strict guard gets what it asks for, if that is possible. */
@@ -832,12 +840,12 @@ export function capsuleInOwn(behind: Behind, usual: CapsuleVeil, needs: VeilNeed
  * wallpaper is judged by all of it, and the glass can be made smaller without a change of colours. The glass alone would
  * not tell where it ends, because more is left free below it where the status bar lies.
  */
-export function withMargin({ x, y, width }: Pick<LensShape, 'x' | 'y' | 'width'>, end: number): Pick<LensShape, 'x' | 'y' | 'width' | 'height'> {
+export function withMargin({ x, y, width }: Pick<LensShape, 'x' | 'y' | 'width'>, end: number): Box {
 	return { x: 0, y: y - x, width: width + x * 2, height: end - y + x };
 }
 
 /** Where these panels lie in a picture that has `perX` and `perY` pixels to one of CSS. */
-function boxesOf(panels: readonly Pick<LensShape, 'x' | 'y' | 'width' | 'height'>[], perX: number, perY = perX): Pick<LensShape, 'x' | 'y' | 'width' | 'height'>[] {
+function boxesOf(panels: readonly Box[], perX: number, perY = perX): Box[] {
 	return panels.map(({ x, y, width, height }) => ({ x: x * perX, y: y * perY, width: width * perX, height: height * perY }));
 }
 
@@ -1056,18 +1064,23 @@ interface EdgeProfile {
 	glow: Float32Array;
 }
 
+function edgeTable(read: (share: number, index: number) => number): Float32Array {
+	return Float32Array.from({ length: BEND_STEPS + 1 }, (_, index) => read(index / BEND_STEPS, index));
+}
+
+/** What every edge has in common, whatever its panel and its veil, so it is worked out once. */
+const BENDS = bendTable(BEND_STEPS);
+const SETTLE = edgeTable((share) => smoothstep(0.08, 1, share));
+const GLOW = edgeTable((share) => (1 - share) ** 8 * 0.2);
+
 /** `veiled` is the share of the edge after which the veil is whole. */
 function edgeProfile(veil: number, travel: number, veiled: number): EdgeProfile {
-	const position = (index: number): number => index / BEND_STEPS;
-	const table = (read: (position: number, index: number) => number): Float32Array =>
-		Float32Array.from({ length: BEND_STEPS + 1 }, (_, index) => read(position(index), index));
-	const bends = bendTable(BEND_STEPS);
 	return {
-		shift: table((_, index) => (bends[index] ?? 0) * travel),
-		settle: table((share) => smoothstep(0.08, 1, share)),
+		shift: edgeTable((_, index) => (BENDS[index] ?? 0) * travel),
+		settle: SETTLE,
 		// The veil thins out towards the edge, which is what makes the edge look like clear glass.
-		cover: table((share) => veil * (0.72 + 0.28 * smoothstep(0.08, veiled, share))),
-		glow: table((share) => (1 - share) ** 8 * 0.2),
+		cover: edgeTable((share) => veil * (0.72 + 0.28 * smoothstep(0.08, veiled, share))),
+		glow: GLOW,
 	};
 }
 
@@ -1088,7 +1101,7 @@ export function bakeGlass(target: HTMLCanvasElement, job: BakeJob): BakeResult {
 	const blurred = sharp < 1 ? soft.getImageData(0, 0, soft.canvas.width, soft.canvas.height) : null;
 	// Without blur the middle of a panel shows the picture as it is.
 	const through = blurred ?? light;
-	const dress = job.dress?.inks.length === capsules.length ? job.dress : dressFor(job, light, through);
+	const dress = job.dress?.inks.length === capsules.length ? job.dress : dressFor(job, light, through, pages, capsules);
 	const { finish, needs, page, deep, mood, sides, inks } = dress;
 	const veilOf = (panel: GlassPanel): Veil => inks[capsules.indexOf(panel)] ?? page;
 	const relief = sheet(Math.ceil(width * RELIEF_SCALE), Math.ceil(height * RELIEF_SCALE));
@@ -1104,7 +1117,7 @@ export function bakeGlass(target: HTMLCanvasElement, job: BakeJob): BakeResult {
 	const shaded = finish.shadow > 0 ? result.getImageData(0, 0, width, height) : light;
 	for (const panel of panels) paintBody(result, soft.canvas, relief.canvas, panel, density, veilOf(panel), rough);
 	const lying = relief.getImageData(0, 0, relief.canvas.width, relief.canvas.height);
-	const edge = { light, blurred, shaded, lying, density, vivid, highlight: finish.highlight, dark: finish.dark, sharp, rough };
+	const edge = { light: pixelsOf(light), blurred: blurred && pixelsOf(blurred), shaded: pixelsOf(shaded), lying: pixelsOf(lying), density, vivid, highlight: finish.highlight, dark: finish.dark, sharp, rough };
 	for (const panel of panels) paintEdge(result, panel, veilOf(panel), edge);
 	if (job.isLoose) cutOut(result, panels, density, finish);
 
@@ -1138,7 +1151,7 @@ function inkOf({ turned, ink, natural, halo }: CapsuleVeil): CapsuleInk {
 }
 
 /** Looks at the picture behind the panels, as it is (`light`) and as it shows through the glass, and works out all the colours. */
-function dressFor(job: BakeJob, light: ImageData, through: ImageData): Dress {
+function dressFor(job: BakeJob, light: ImageData, through: ImageData, pages: readonly GlassPanel[], capsules: readonly GlassPanel[]): Dress {
 	const { density, panels, rough, lead } = job;
 	const { width, height } = light;
 	const [perX, perY] = [(through.width / width) * density, (through.height / height) * density];
@@ -1150,7 +1163,6 @@ function dressFor(job: BakeJob, light: ImageData, through: ImageData): Dress {
 		job.seen?.set(key, found);
 		return found;
 	};
-	const [pages, capsules] = [panels.filter(({ capsule }) => !capsule), panels.filter(({ capsule }) => capsule)];
 	const inksOn = ({ needs, usual }: Pick<Dress, 'needs' | 'usual'>): Pick<Dress, 'inks' | 'plain'> => {
 		const behindEach = capsules.map((capsule) => behind([capsule]));
 		const plain = capsuleVeils(behindEach, usual.needs, usual.page);
@@ -1165,7 +1177,8 @@ function dressFor(job: BakeJob, light: ImageData, through: ImageData): Dress {
 	// a tint do veil and blur have a say. A colour of the user's own for the text asks for it too, whoever has the say in
 	// the glass: headings and links take theirs from it.
 	const { adapt, tint, veil } = job.finish;
-	const own = adapt || job.finish.own?.text ? (job.mood ?? moodOf(light, boxesOf(main.map((panel) => withMargin(panel, height / density)), density), tint && { tint, strength: veil })) : null;
+	// Around a page the hues are those of the whole wallpaper, and only the brightness of this piece is asked for.
+	const own = adapt || job.finish.own?.text ? (job.mood ?? moodOf(light, boxesOf(main.map((panel) => withMargin(panel, height / density)), density), tint && { tint, strength: veil }, !lead)) : null;
 	const mood = own && lead ? moodWithin(own, lead) : own;
 	const { finish, needs, page, usual, deep, sides } = dressPage(behind(main), { ...job.finish, dark: (adapt ? lead?.dark : null) ?? job.finish.dark }, mood, job.sides, job);
 	return { finish, needs, page, usual, deep, mood: own, sides, ...inksOn({ needs, usual }) };
@@ -1178,7 +1191,7 @@ function wideShadow({ height }: Pick<LensShape, 'height'>, depth: number): { rig
 }
 
 /** Where the shadow of a panel can be seen, or null for glass without one. What is left of it beyond that is less than two steps of a channel in a hundred. */
-export function shadowBox(panel: Pick<LensShape, 'x' | 'y' | 'width' | 'height'>, { shadow, depth }: Pick<GlassFinish, 'shadow' | 'depth'>): Pick<LensShape, 'x' | 'y' | 'width' | 'height'> | null {
+export function shadowBox(panel: Box, { shadow, depth }: Pick<GlassFinish, 'shadow' | 'depth'>): Box | null {
 	if (shadow === 0) return null;
 	const { right, down, blur } = wideShadow(panel, depth);
 	const soft = blur * SEEN_BLUR;
@@ -1186,7 +1199,7 @@ export function shadowBox(panel: Pick<LensShape, 'x' | 'y' | 'width' | 'height'>
 }
 
 /** Draws nothing but the shadows of panels, for wallpaper that lies between two parts of a window. They are so soft that a sheet of few pixels will do. */
-export function paintShadows(target: HTMLCanvasElement, { width, height }: Pick<LensShape, 'width' | 'height'>, panels: readonly GlassPanel[], finish: Pick<GlassFinish, 'shadow' | 'depth'>): void {
+export function paintShadows(target: HTMLCanvasElement, { width, height }: Size, panels: readonly GlassPanel[], finish: Pick<GlassFinish, 'shadow' | 'depth'>): void {
 	target.width = Math.max(1, Math.round(width * SHADOW_SCALE));
 	target.height = Math.max(1, Math.round(height * SHADOW_SCALE));
 	const paint = target.getContext('2d');
@@ -1333,15 +1346,22 @@ function paintBody(paint: CanvasRenderingContext2D, through: HTMLCanvasElement, 
 	paint.restore();
 }
 
+/** The pixels of a sheet as plain values. An `ImageData` is asked for each of them by a call into the browser, which the edge would make several times for every pixel. */
+type Pixels = Pick<ImageData, 'data' | 'width' | 'height'>;
+
+function pixelsOf({ data, width, height }: ImageData): Pixels {
+	return { data, width, height };
+}
+
 interface EdgePaint {
 	/** The wallpaper alone, which the edge bends. */
-	light: ImageData;
+	light: Pixels;
 	/** The wallpaper as the middle shows it, blurred and at its own scale. Null where the middle is sharp. */
-	blurred: ImageData | null;
+	blurred: Pixels | null;
 	/** The wallpaper with the shadows, which shows right beside the edge. */
-	shaded: ImageData;
+	shaded: Pixels;
 	/** Shadows and reflections that lie on the glass, at `RELIEF_SCALE`. */
-	lying: ImageData;
+	lying: Pixels;
 	density: number;
 	vivid: number;
 	highlight: number;
@@ -1364,6 +1384,8 @@ function paintEdge(paint: CanvasRenderingContext2D, panel: GlassPanel, veil: Vei
 	const softHere = new Float32Array(3);
 	const outerLine = highlight * (dark ? 0.26 : 0.22);
 	const lightSpan = Math.abs(LIGHT.x) + Math.abs(LIGHT.y);
+	// A straight side faces the light the same way all along, so only the corners have to ask for every pixel.
+	const [facingLeft, facingRight, facingUp, facingDown] = [glint(-1, 0), glint(1, 0), glint(0, -1), glint(0, 1)];
 	// The middle of the panel, where a pixel stands for the same spot of the picture inside and outside.
 	const centerX = (panel.x + panel.width / 2) * density - 0.5;
 	const centerY = (panel.y + panel.height / 2) * density - 0.5;
@@ -1389,7 +1411,7 @@ function paintEdge(paint: CanvasRenderingContext2D, panel: GlassPanel, veil: Vei
 				const shift = profile.shift[step] ?? 0;
 				const settle = profile.settle[step] ?? 1;
 				const cover = profile.cover[step] ?? veil.strength;
-				const facing = glint(nx, ny);
+				const facing = nx === 0 ? (ny < 0 ? facingUp : facingDown) : ny === 0 ? (nx < 0 ? facingLeft : facingRight) : glint(nx, ny);
 				// A straight edge faces the light the same way all along, but glass does not shine the same all along it:
 				// the light gathers at the corner that faces it, fades along the edge and comes back at the far corner.
 				const along = (((x + 0.5) / density - panel.x) / panel.width - 0.5) * 2 * LIGHT.x + (((y + 0.5) / density - panel.y) / panel.height - 0.5) * 2 * LIGHT.y;
@@ -1402,20 +1424,20 @@ function paintEdge(paint: CanvasRenderingContext2D, panel: GlassPanel, veil: Vei
 				if (shift > FRINGE_FROM && !rough) {
 					for (let channel = 0; channel < 3; channel++) {
 						const travel = shift * (DISPERSION[channel] ?? 1);
-						bentHere[channel] = sample(light, fromX - nx * travel, fromY - ny * travel, channel);
+						sampleAll(light, fromX - nx * travel, fromY - ny * travel, bentHere, channel, channel + 1);
 					}
 				} else {
-					sampleAll(light, fromX - nx * shift, fromY - ny * shift, bentHere, 3);
+					sampleAll(light, fromX - nx * shift, fromY - ny * shift, bentHere, 0, 3);
 				}
 				const grey = 0.2126 * (bentHere[0] ?? 0) + 0.7152 * (bentHere[1] ?? 0) + 0.0722 * (bentHere[2] ?? 0);
 				// As vivid as the middle, which gets this from its filter.
 				for (let channel = 0; channel < 3; channel++) bentHere[channel] = Math.min(255, Math.max(0, grey + ((bentHere[channel] ?? 0) - grey) * vivid));
 				if (blurred) {
 					// Frosted glass bends what it has blurred. The sharp picture would show as scratches where the bend folds it over.
-					sampleAll(blurred, (fromX - nx * shift + 0.5) * (blurred.width / width) - 0.5, (fromY - ny * shift + 0.5) * (blurred.height / height) - 0.5, softHere, 3);
+					sampleAll(blurred, (fromX - nx * shift + 0.5) * (blurred.width / width) - 0.5, (fromY - ny * shift + 0.5) * (blurred.height / height) - 0.5, softHere, 0, 3);
 					for (let channel = 0; channel < 3; channel++) bentHere[channel] = (softHere[channel] ?? 0) + ((bentHere[channel] ?? 0) - (softHere[channel] ?? 0)) * sharp;
 				}
-				sampleAll(lying, (x + 0.5) * RELIEF_SCALE - 0.5, (y + 0.5) * RELIEF_SCALE - 0.5, lyingHere, 4);
+				sampleAll(lying, (x + 0.5) * RELIEF_SCALE - 0.5, (y + 0.5) * RELIEF_SCALE - 0.5, lyingHere, 0, 4);
 				const lies = (lyingHere[3] ?? 0) / 255;
 				// A sharp middle is the same picture as the edge, so the edge has to run into it without a second image.
 				// Its own pixels take over only at the very end, which hides any difference in how the two were scaled.
@@ -1455,23 +1477,8 @@ function edgeBands(panel: GlassPanel, bezel: number, density: number, width: num
 	return bands.filter(([x0, y0, x1, y1]) => x1 > x0 && y1 > y0);
 }
 
-/** Bilinear lookup of one channel. */
-function sample({ data, width, height }: ImageData, x: number, y: number, channel: number): number {
-	const px = Math.min(width - 1.001, Math.max(0, x));
-	const py = Math.min(height - 1.001, Math.max(0, y));
-	const x0 = Math.floor(px);
-	const y0 = Math.floor(py);
-	const fx = px - x0;
-	const fy = py - y0;
-	const at = (y0 * width + x0) * 4 + channel;
-	const below = at + width * 4;
-	const upper = (data[at] ?? 0) * (1 - fx) + (data[at + 4] ?? 0) * fx;
-	const lower = (data[below] ?? 0) * (1 - fx) + (data[below + 4] ?? 0) * fx;
-	return upper * (1 - fy) + lower * fy;
-}
-
-/** The same for the first `channels` channels at once. */
-function sampleAll({ data, width, height }: ImageData, x: number, y: number, into: Float32Array, channels: number): void {
+/** Bilinear lookup of the channels from `first` up to, but not including, `end`. */
+function sampleAll({ data, width, height }: Pixels, x: number, y: number, into: Float32Array, first: number, end: number): void {
 	const px = Math.min(width - 1.001, Math.max(0, x));
 	const py = Math.min(height - 1.001, Math.max(0, y));
 	const x0 = Math.floor(px);
@@ -1480,7 +1487,7 @@ function sampleAll({ data, width, height }: ImageData, x: number, y: number, int
 	const fy = py - y0;
 	const at = (y0 * width + x0) * 4;
 	const below = at + width * 4;
-	for (let channel = 0; channel < channels; channel++) {
+	for (let channel = first; channel < end; channel++) {
 		const upper = (data[at + channel] ?? 0) * (1 - fx) + (data[at + 4 + channel] ?? 0) * fx;
 		const lower = (data[below + channel] ?? 0) * (1 - fx) + (data[below + 4 + channel] ?? 0) * fx;
 		into[channel] = upper * (1 - fy) + lower * fy;

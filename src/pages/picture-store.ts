@@ -1,6 +1,7 @@
 import type { PageGlass, PageScene } from '../settings/model';
 import { sheet } from './bake';
 import { framePicture, type Framing } from './framing';
+import { keepRecent } from './recent';
 import { SCENES } from './scenes';
 
 export type PictureSource = { scene: PageScene; dark: boolean } | { url: string; framing: Framing };
@@ -94,11 +95,6 @@ export class PictureStore {
 	private keep<T>(entries: Map<string, T>, key: string, value: T, limit: number): void {
 		if (this.releaseTimer !== null) window.clearTimeout(this.releaseTimer);
 		this.releaseTimer = window.setTimeout(() => this.clear(), RELEASE_AFTER_MS);
-		entries.delete(key);
-		entries.set(key, value);
-		for (const oldest of entries.keys()) {
-			if (entries.size <= limit) break;
-			entries.delete(oldest);
-		}
+		keepRecent(entries, key, value, limit);
 	}
 }

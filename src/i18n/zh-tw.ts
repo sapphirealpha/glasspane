@@ -1,6 +1,6 @@
 import type { MessageKey } from './en';
 
-export const zhTw: Record<MessageKey, string> = {
+export const zhTw = (): Record<MessageKey, string> => ({
 	'trial.message': '要保留這個外觀嗎？{seconds} 秒後會自動還原。',
 	'trial.keep': '保留',
 	'trial.revert': '還原',
@@ -456,4 +456,4 @@ export const zhTw: Record<MessageKey, string> = {
 
 	'picker.placeholder': '選擇要套用的外觀',
 	'picker.empty': '沒有符合的外觀。',
-};
+});

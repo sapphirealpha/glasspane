@@ -1,6 +1,6 @@
 import { Notice, type SettingDefinitionPage } from 'obsidian';
 import { t } from '../i18n';
-import { FLOATING_REGIONS, LIMITS, REGION_IDS, type Look, type RegionId } from '../settings/model';
+import { FLOATING_REGIONS, LIMITS, REGION_IDS, isFloating, isOnBackground, type Look, type RegionId } from '../settings/model';
 import type { SettingsContext } from './context';
 import { liveNote, note, optionalColorRow, percent, pixels, slider } from './rows';
 import { lightEffectsRow } from './status-rows';
@@ -9,9 +9,6 @@ import { themeColor } from './theme-color';
 /** Everything that opens on top of the workspace or in a window of its own. */
 const PANELS: readonly RegionId[] = [...FLOATING_REGIONS, 'settings'];
 const DOCKED = REGION_IDS.filter((id) => !PANELS.includes(id));
-
-/** Regions that lie on the background colour. The others lie on the surface colour. */
-const ON_BACKGROUND: readonly RegionId[] = ['editor', 'palette', 'dialogs', 'settings'];
 
 export function regionsPage(context: SettingsContext): SettingDefinitionPage {
 	return {
@@ -29,10 +26,9 @@ export function regionsPage(context: SettingsContext): SettingDefinitionPage {
 function regionPage(context: SettingsContext, id: RegionId): SettingDefinitionPage {
 	const key = `look.regions.${id}`;
 	const enabled = (): boolean => context.look.regions[id].enabled;
-	const hasOwnBlur = (): boolean =>
-		id !== 'tabs' && (context.mode !== 'native' || (FLOATING_REGIONS as readonly RegionId[]).includes(id));
+	const hasOwnBlur = (): boolean => id !== 'tabs' && (context.mode !== 'native' || isFloating(id));
 	const raisedTo = (): number | undefined => context.status.compiled?.raised[id];
-	const role = ON_BACKGROUND.includes(id) ? 'background' : 'surface';
+	const role = isOnBackground(id) ? 'background' : 'surface';
 	return {
 		type: 'page',
 		name: t(`region.${id}`),

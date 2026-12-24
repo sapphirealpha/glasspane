@@ -5,6 +5,8 @@
  * whoever saves here is told whether that has worked.
  */
 
+import { isRecord } from '../settings/sanitize';
+
 /** How long a start waits. Most programs are done with the file by then. */
 const WAITS_MS: readonly number[] = [100, 200, 400, 800];
 
@@ -20,14 +22,10 @@ export interface SettingsAccess {
 	wait(ms: number): Promise<void>;
 }
 
-function isSettings(value: unknown): value is Settings {
-	return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function settingsIn(text: string): Settings | null {
 	try {
 		const value: unknown = JSON.parse(text);
-		return isSettings(value) ? value : null;
+		return isRecord(value) ? value : null;
 	} catch {
 		return null;
 	}
@@ -56,10 +54,10 @@ export class SettingsFile {
 			this.held = true;
 			const settings = await this.access.load();
 			// Undefined while it cannot be opened.
-			const text = isSettings(settings) ? null : await this.access.read().catch(() => undefined);
+			const text = isRecord(settings) ? null : await this.access.read().catch(() => undefined);
 			if (text === null) {
 				this.held = false;
-				return isSettings(settings) ? settings : null;
+				return isRecord(settings) ? settings : null;
 			}
 			const wait = waits[tries];
 			if (wait === undefined) {

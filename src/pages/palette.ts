@@ -1,5 +1,5 @@
 import { linear, luminance, mix, oklabOf, oklchToRgb, rgbToOklch, type Rgb } from '../style/color';
-import type { LensShape } from './lens';
+import type { Box } from './framing';
 
 /** What a wallpaper is like, as far as the colour of the text on it is concerned. */
 export interface Mood {
@@ -64,11 +64,15 @@ const VIVID = 0.06;
  * Looks at the part of the picture behind these boxes, which are in its own
  * pixels. A veil in a colour of the user's own counts for the brightness, since
  * text sees the picture through it. The hues are those of the picture alone.
+ * A part of a window has the hues of the whole wallpaper (`moodWithin`), so it
+ * asks for the brightness alone, which is a quarter of the work: `withHues` is
+ * false then, and the hues that come back are those of a grey picture.
  */
 export function moodOf(
 	{ data, width, height }: Pick<ImageData, 'data' | 'width' | 'height'>,
-	boxes: readonly Pick<LensShape, 'x' | 'y' | 'width' | 'height'>[],
+	boxes: readonly Box[],
 	veil: { tint: Rgb; strength: number } | null = null,
+	withHues = true,
 ): Mood {
 	const light = Float64Array.from({ length: 256 }, (_, value) => linear(value));
 	const area = boxes.reduce((sum, box) => sum + box.width * box.height, 0);
@@ -82,13 +86,14 @@ export function moodOf(
 			for (let x = left; x < right; x += step) {
 				const at = (y * width + x) * 4;
 				const [red, green, blue] = [light[data[at] ?? 0] ?? 0, light[data[at + 1] ?? 0] ?? 0, light[data[at + 2] ?? 0] ?? 0];
-				const [, a, b] = oklabOf(red, green, blue);
 				let glow = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 				if (veil) glow = luminance(mix(veil.tint, { r: data[at] ?? 0, g: data[at + 1] ?? 0, b: data[at + 2] ?? 0 }, veil.strength));
 				brightness += Math.log((glow + 0.05) / EVEN);
+				count += 1;
+				if (!withHues) continue;
+				const [, a, b] = oklabOf(red, green, blue);
 				sumA += a;
 				sumB += b;
-				count += 1;
 				const chroma = Math.hypot(a, b);
 				if (chroma < GREY) continue;
 				const bin = counted[Math.floor(((Math.atan2(b, a) / (2 * Math.PI) + 1) % 1) * HUES)];

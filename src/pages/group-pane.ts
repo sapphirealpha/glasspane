@@ -1,7 +1,7 @@
 import type { PageGlass } from '../settings/model';
 import type { BakeResult } from './bake';
 import type { Box } from './framing';
-import { LAYOUT_VARS, PAGE_CLASS, SHARED_CLASS, placeOf, type PaneLayout, type PaneLook } from './glass-pane';
+import { LAYOUT_VARS, PAGE_CLASS, SHARED_CLASS, placeOf, type Origin, type PaneLayout, type PaneLook } from './glass-pane';
 import { HeaderPane, PagePane, layoutVars, optionsOf } from './page-pane';
 import { Wearers } from './wearers';
 
@@ -11,7 +11,6 @@ import { Wearers } from './wearers';
  * front, and the wallpaper stands still. Its canvas lies behind the window.
  */
 export class GroupPane extends PagePane {
-	readonly canvas: HTMLCanvasElement;
 	readonly header: HeaderPane;
 	private notes: readonly HTMLElement[] = [];
 	private readonly wearers = new Wearers();
@@ -22,9 +21,7 @@ export class GroupPane extends PagePane {
 
 	/** `host` is the box that holds the tabs of the group. */
 	constructor(host: HTMLElement, ground: HTMLElement) {
-		super(host);
-		this.canvas = ground.createEl('canvas');
-		this.canvas.addEventListener('contextrestored', () => this.onLost?.());
+		super(host, ground.createEl('canvas'));
 		this.header = new HeaderPane(this, ground.createEl('canvas'));
 	}
 
@@ -32,12 +29,9 @@ export class GroupPane extends PagePane {
 		return this.notes.find((note) => note.isShown()) ?? null;
 	}
 
-	override get pages(): readonly HTMLElement[] {
+	/** The notes that lie on it. */
+	get pages(): readonly HTMLElement[] {
 		return this.notes;
-	}
-
-	get isUsable(): boolean {
-		return this.host.isConnected && this.canvas.isConnected;
 	}
 
 	/** The notes that lie on it. New ones get its colours with `take`, and the others lose them at once. */
@@ -62,7 +56,7 @@ export class GroupPane extends PagePane {
 		canvas.setCssProps(placeOf(area));
 	}
 
-	override measure(glass: PageGlass, origin: Pick<Box, 'x' | 'y'>): PaneLayout | null {
+	override measure(glass: PageGlass, origin: Origin): PaneLayout | null {
 		const layout = super.measure(glass, origin);
 		const { x, y, width, height } = this.host.getBoundingClientRect();
 		const box = [x, y, width, height].join();

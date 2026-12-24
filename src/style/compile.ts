@@ -1,7 +1,8 @@
 import {
-	FLOATING_REGIONS,
 	REGION_IDS,
 	VISIBILITY_TARGETS,
+	isFloating,
+	isOnBackground,
 	type BuiltinWallpaper,
 	type FloatingRegionId,
 	type GlassMode,
@@ -83,10 +84,6 @@ export const BUILTIN_EXTREMES: Record<BuiltinWallpaper, { light: readonly [strin
 
 export function kebab(name: string): string {
 	return name.replace(/[A-Z]/g, (char) => `-${char.toLowerCase()}`);
-}
-
-function isFloating(id: RegionId): id is FloatingRegionId {
-	return (FLOATING_REGIONS as readonly RegionId[]).includes(id);
 }
 
 function round(value: number): number {
@@ -231,7 +228,7 @@ export function compileLook(look: Look, env: CompileEnv): CompiledLook {
 			const region = regions[id];
 			const name = kebab(id);
 			const tint = region.tint[env.dark ? 'dark' : 'light'];
-			const reading = id === 'editor' || id === 'palette' || id === 'dialogs' || id === 'settings';
+			const reading = isOnBackground(id);
 			const base = tint ? hexToRgb(tint) : reading ? background : surface;
 			if (isFloating(id)) frostSpecs[id] = { blur: region.blur, color: rgbToHex(base) };
 			if (!region.enabled) continue;
