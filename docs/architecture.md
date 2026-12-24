@@ -186,7 +186,7 @@ Another program can hold `data.json`, for example a sync while the computer star
 
 - One that cannot be opened, or that is only half there, is tried again for a second and a half. If it still cannot be opened then, the defaults are in use, a notice says so, and the plugin goes on trying. Nothing is written until the file has been read. Then the settings in it take over, even if something has been changed meanwhile.
 - A damaged one is copied to `data-unreadable-<time>.json` before the defaults take its place.
-- The same goes for a file that a sync puts in place while the app runs, because the sync can still hold it when the app says that it has changed. What is in memory stays in use until then.
+- The same goes for a file that a sync puts in place while the app runs, because the sync can still hold it when the app says that it has changed. What is in memory stays in use until then. If the file turns out to be damaged or empty, it is written anew from memory, with a copy of what was in it, or the settings would be gone at the next start. What the plugin takes over from a file it never writes back as it is: two computers would send it to each other without end.
 
 The app is just as quiet when it cannot write. So a save looks whether the settings have arrived, tries again if they have not, and says so after the third time.
 

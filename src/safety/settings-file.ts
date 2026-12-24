@@ -44,7 +44,7 @@ export class SettingsFile {
 		return this.held;
 	}
 
-	/** What was in the file when it was opened last, if that was not settings. */
+	/** What was in the file when it was opened last, if that was not settings. Empty when it had nothing in it. */
 	get damaged(): string | null {
 		return this.spoiled;
 	}
@@ -66,7 +66,7 @@ export class SettingsFile {
 				// Free again in this very moment is as good as held: the next one who asks gets the settings.
 				if (text === undefined || settingsIn(text)) return null;
 				this.held = false;
-				if (text.trim()) this.spoiled = text;
+				this.spoiled = text.trim() ? text : '';
 				return null;
 			}
 			// Half a file can be one that is still being written.

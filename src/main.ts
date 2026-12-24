@@ -76,8 +76,11 @@ export default class GlasspanePlugin extends Plugin {
 	private fresh: string | null = null;
 	private saveTimer: number | null = null;
 	private isSaveDue = false;
-	private isReading = false;
+	/** True until the start is over, which looks after everything that happens to the file meanwhile. */
+	private isReading = true;
 	private isOutdated = false;
+	/** The defaults are in use because the settings could not be read yet. They are not worth keeping. */
+	private isStandIn = false;
 	private failedSaves = 0;
 	private saveNotice: Notice | null = null;
 	private healthTimer: number | null = null;
@@ -113,7 +116,10 @@ export default class GlasspanePlugin extends Plugin {
 		this.settingTab = new GlasspaneSettingTab(this.app, this);
 		this.addSettingTab(this.settingTab);
 		this.addCommands();
+		// Only now can settings that come later be taken over: there is an engine for them.
+		this.isReading = false;
 		if (this.file.isHeld) void this.awaitSettings();
+		else if (this.isOutdated) void this.readAgain();
 		// Closing the window normally right after a start is not a failed start.
 		this.registerDomEvent(window, 'beforeunload', () => {
 			this.finishStart();
@@ -142,22 +148,21 @@ export default class GlasspanePlugin extends Plugin {
 
 	override async onExternalSettingsChange(): Promise<void> {
 		await this.readAgain();
-		// What is in memory is intact, and the next save repairs the file.
-		if (this.file.damaged) console.warn('Glasspane: ignored a settings file that is damaged');
 	}
 
-	/** The settings come back as soon as their file can be opened. Until then the defaults are in use. */
+	/** The settings come back as soon as their file can be opened. Until then the defaults stand in for them. */
 	private async awaitSettings(): Promise<void> {
 		const notice = new Notice(t('notice.held'), 0);
 		this.register(() => notice.hide());
+		this.isStandIn = true;
 		await this.readAgain();
 		notice.hide();
-		if (this.file.damaged && !this.isGone) await this.backUpDamagedData(this.file.damaged);
 	}
 
 	/** Takes over what is in the file, however long that is held by the program that has put it there. Nothing is saved meanwhile, or it would be written over something that nobody has read. */
 	private async readAgain(): Promise<void> {
 		this.isOutdated = true;
+		// Whoever is reading already looks after this change as well.
 		if (this.isReading) return;
 		this.isReading = true;
 		try {
@@ -172,7 +177,16 @@ export default class GlasspanePlugin extends Plugin {
 		} finally {
 			this.isReading = false;
 		}
-		if (this.isSaveDue && !this.isGone) this.requestSave();
+		if (this.isGone) return;
+		const { damaged } = this.file;
+		const hadNone = this.isStandIn;
+		this.isStandIn = false;
+		// The file can hold what another device has set up, so a copy of it stays.
+		if (damaged) await this.backUpDamagedData(damaged, hadNone);
+		// What is in memory would be gone after a restart, unless that is only the defaults that stood in for the settings.
+		const isLeft = damaged !== null && !hadNone;
+		if (isLeft) console.warn('Glasspane: a settings file that is damaged is written anew');
+		if (!this.isGone && (isLeft || this.isSaveDue)) this.requestSave();
 	}
 
 	private takeOver(settings: Settings): void {
@@ -180,12 +194,18 @@ export default class GlasspanePlugin extends Plugin {
 		const { pages } = this.data;
 		const open = pages.find(({ id }) => id === this.fresh);
 		this.data = sanitizeData(settings);
+		this.isStandIn = false;
+		// What was waiting to be saved has given way to the file.
 		this.isSaveDue = false;
+		this.stopSaving();
+		this.forgetFailures();
 		// Whoever is just giving a page its glass goes on with that.
 		if (open && !this.pageRule(open.kind, open.path)) {
 			const glass = (saysNothingNew(pages, open) && sharedRule(this.data.pages, open)?.glass) || open.glass;
-			this.data = { ...this.data, pages: [...this.data.pages, { ...open, glass }] };
-			this.requestSave();
+			const rule = { ...open, glass };
+			this.data = { ...this.data, pages: [...this.data.pages, rule] };
+			// Written back without anything new in it, the file would go back and forth between two computers.
+			if (!saysNothingNew(this.data.pages, rule)) this.requestSave();
 		}
 		this.engine.requestRefresh();
 		this.settingTab?.update();
@@ -398,15 +418,19 @@ export default class GlasspanePlugin extends Plugin {
 		const look = this.trial.confirmed ?? this.data.look;
 		const pages = this.data.pages.filter((rule) => rule.id !== this.fresh || !saysNothingNew(this.data.pages, rule));
 		if (await this.file.save({ ...this.data, look, pages })) {
-			this.failedSaves = 0;
-			this.saveNotice?.hide();
-			this.saveNotice = null;
+			this.forgetFailures();
 			return;
 		}
 		// Everything is still in memory, so there is another chance.
 		this.saveTimer ??= window.setTimeout(() => void this.save(), TRY_AGAIN_MS);
 		this.failedSaves++;
 		if (this.failedSaves >= FAILED_SAVES_BEFORE_NOTICE && !this.isGone) this.saveNotice ??= new Notice(t('notice.saveFailed'), 0);
+	}
+
+	private forgetFailures(): void {
+		this.failedSaves = 0;
+		this.saveNotice?.hide();
+		this.saveNotice = null;
 	}
 
 	/**
@@ -464,13 +488,13 @@ export default class GlasspanePlugin extends Plugin {
 		return (await adapter.exists(source)) ? adapter.read(source) : null;
 	}
 
-	/** The defaults are about to take the place of a damaged file, which may still hold saved looks. */
-	private async backUpDamagedData(text: string): Promise<void> {
+	/** Something is about to take the place of a damaged file, which may still hold saved looks. `tell` says that it is the defaults. */
+	private async backUpDamagedData(text: string, tell = true): Promise<void> {
 		if (!this.manifest.dir) return;
 		try {
 			const target = normalizePath(`${this.manifest.dir}/data-unreadable-${Date.now()}.json`);
 			await this.app.vault.adapter.write(target, text);
-			new Notice(t('notice.unreadable', { path: target }), 0);
+			if (tell) new Notice(t('notice.unreadable', { path: target }), 0);
 		} catch (error) {
 			console.error('Glasspane: the damaged settings file could not be backed up', error);
 		}

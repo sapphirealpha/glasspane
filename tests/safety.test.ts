@@ -191,7 +191,7 @@ void test('a settings file that cannot be opened, or is only half there, is not 
 });
 
 void test('a damaged settings file is handed over, and one that is not there is no reason to wait', async () => {
-	for (const [text, damaged, waits] of [['{"schema":1,"pa', '{"schema":1,"pa', 4], ['[1,2]', '[1,2]', 4], ['', null, 4], [null, null, 0]] as const) {
+	for (const [text, damaged, waits] of [['{"schema":1,"pa', '{"schema":1,"pa', 4], ['[1,2]', '[1,2]', 4], ['', '', 4], [' \n', '', 4], [null, null, 0]] as const) {
 		const { file, waited } = settingsFile(text);
 		assert.equal(await file.open(), null);
 		assert.deepEqual([file.isHeld, file.damaged, waited.length], [false, damaged, waits], JSON.stringify(text));
