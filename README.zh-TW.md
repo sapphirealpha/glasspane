@@ -81,9 +81,7 @@ Electron 是跟著 Obsidian 安裝程式來的，在應用程式裡更新不會�
 
 ## 安裝
 
-0.1.0 版還沒有發布。在那之前，請照[開發](#開發)一節自行建置檔案。
-
-1. 從 GitHub 的 release 下載 `main.js`、`manifest.json` 和 `styles.css`。
+1. 從[最新的 release](https://github.com/sapphirealpha/glasspane/releases/latest) 下載 `main.js`、`manifest.json` 和 `styles.css`。
 2. 放進 `<儲存庫>/.obsidian/plugins/glasspane`。如果這個儲存庫改用別的設定資料夾，請把 `.obsidian` 換成那個資料夾的名稱。
 3. 重新啟動 Obsidian，到**設定 → 第三方外掛程式**啟用 Glasspane。
 

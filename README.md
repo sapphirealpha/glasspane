@@ -81,9 +81,7 @@ Electron comes with the Obsidian installer, and updates inside the app do not re
 
 ## Install
 
-Version 0.1.0 is not published yet. Until it is, build the files yourself as described under [Development](#development).
-
-1. Download `main.js`, `manifest.json` and `styles.css` from the GitHub release.
+1. Download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/sapphirealpha/glasspane/releases/latest).
 2. Put them in `<vault>/.obsidian/plugins/glasspane`. If you chose another configuration folder for the vault, use that one in place of `.obsidian`.
 3. Restart Obsidian, open **Settings → Community plugins** and turn on Glasspane.
 
