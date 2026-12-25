@@ -641,19 +641,30 @@ body.glasspane .gp-page-own-text:not(.gp-page-own-accent) > .view-content :is(.s
 /* A marker in a colour of its own, from HTML or from a plugin, is a ground for letters. They are
    black on it, as they always are in the editor, because these colours are pale, and they go without
    the shadow, which would smear it. A mere hint of a colour is no ground: there everything stays as
-   it is beside it. Links and tags have rules of more weight for their shadow, and an id that nothing
-   has makes up for that. */
+   it is beside it. The marker says that it is one in a variable, for what stands on it. */
 body.glasspane .gp-page > .view-content mark:is([class], [style*='background']:not([style*='rgba('])) {
+	--gp-page-ground: 1;
+
 	color: #000;
 }
 
-body.glasspane .gp-page > .view-content :is(mark[class], :is(mark, span, font)[style*='background']:not([style*='rgba('])),
-body.glasspane .gp-page > .view-content mark:is([class], [style*='background']:not([style*='rgba('])) :is(.internal-link, .external-link, .footnote-link, .tag, #gp-same-weight) {
+body.glasspane .gp-page > .view-content :is(mark[class], :is(mark, span, font)[style*='background']:not([style*='rgba('])) {
 	text-shadow: none;
 }
 
-body.glasspane .gp-page > .view-content mark:is([class], [style*='background']:not([style*='rgba('])) :is(.internal-link, .external-link, .footnote-link, .tag, #gp-same-weight) {
-	color: inherit;
+/* Links and tags on such a ground. They have rules of more weight for their shadow, and an id that
+   nothing has makes up for that. Whether they stand on a ground, they ask what they stand in, which
+   has the variable from the marker, and no rule here looks at an attribute of anything around them.
+   One that did, as `mark[style] .tag` does, would have the app go through all of a note for links
+   and tags whenever anything in it gets another inline style or class. The app gives a group of
+   tabs another style in every frame while its edge is dragged, and a note that is read one whenever
+   more of it is laid out. Two classes that nothing has give the rule the weight that it had with
+   the attributes in it. */
+@container style(--gp-page-ground: 1) {
+	body.glasspane .gp-page > .view-content mark:is(mark, .gp-same-weight.gp-same-weight) :is(.internal-link, .external-link, .footnote-link, .tag, #gp-same-weight) {
+		color: inherit;
+		text-shadow: none;
+	}
 }
 
 body.glasspane .gp-page-adapted > .view-content font[color] {
@@ -664,13 +675,23 @@ body.glasspane .gp-page-adapted > .view-content font[color] {
    light enough for deep glass. On a ground of its own a word stays as it was chosen for that. Pale
    glass shows through half-clear pens, though, and there the words need to be dark as well. Those of
    Highlightr end in A6 and those of Editing Toolbar in 8C. A selector cannot tell that from a solid
-   colour that ends in the same two digits. */
-body.glasspane .gp-page-adapted:not(.gp-page-light-text) > .view-content font[color]:not([style*='background']:not([style*='rgba(']), :is(mark, span, font)[style*='background']:not([style*='rgba('], [style$='A6;' i], [style$='8C' i]) font) {
-	color: oklch(from attr(color type(<color>), currentcolor) min(l, 0.45) c h);
+   colour that ends in the same two digits. What is such a ground says so in a variable, and the
+   words ask what they stand in, for the same reason as the links above. Their rules named a word on
+   a ground, two elements, when they had the attribute in them. The word is named once more here to
+   give them that weight back. */
+body.glasspane .gp-page-adapted:not(.gp-page-light-text) > .view-content :is(mark, span, font)[style*='background']:not([style*='rgba('], [style$='A6;' i], [style$='8C' i]),
+body.glasspane .gp-page-adapted.gp-page-light-text > .view-content :is(mark[class], :is(mark, span, font)[style*='background']:not([style*='rgba('])) {
+	--gp-page-solid: 1;
 }
 
-body.glasspane .gp-page-adapted.gp-page-light-text > .view-content font[color]:not([style*='background']:not([style*='rgba(']), mark[class] font, :is(mark, span, font)[style*='background']:not([style*='rgba(']) font) {
-	color: oklch(from attr(color type(<color>), currentcolor) max(l, 0.78) c h);
+@container not style(--gp-page-solid: 1) {
+	body.glasspane .gp-page-adapted:not(.gp-page-light-text) > .view-content font[color]:is(font, font font):not([style*='background']:not([style*='rgba('])) {
+		color: oklch(from attr(color type(<color>), currentcolor) min(l, 0.45) c h);
+	}
+
+	body.glasspane .gp-page-adapted.gp-page-light-text > .view-content font[color]:is(font, font font):not([style*='background']:not([style*='rgba('])) {
+		color: oklch(from attr(color type(<color>), currentcolor) max(l, 0.78) c h);
+	}
 }
 
 /* The ground can also lie inside the word. */
@@ -1172,14 +1193,31 @@ body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(.cm-iconize-
 	box-shadow: none;
 }
 
-/* The same for an icon beside words that somebody has given a colour. */
-body.glasspane .gp-page-ready > .view-content :is(.cm-iconize-icon, .iconize-icon-in-link)[style*='color'] > svg {
-	color: oklch(from currentcolor var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
+/* The same for an icon beside words that somebody has given a colour. The element that has the colour says so
+   in a variable, and the icon in it asks what it stands in, like the links on a marker further up. A rule that
+   looked at the style attribute and ended at the icon would make the app search every part of the window for
+   icons whenever that part gets another inline style, and a sidebar gets one in every frame while its edge is
+   dragged. An icon in anything else is not asked about at all, and keeps whatever colour it has. A class that
+   nothing has gives each rule the weight that it had with the attribute in it. */
+body.glasspane .gp-page-ready > .view-content :is(.cm-iconize-icon, .iconize-icon-in-link)[style*='color'] {
+	--gp-page-fitted: 1;
+}
+
+@container style(--gp-page-fitted: 1) {
+	body.glasspane .gp-page-ready > .view-content :is(.cm-iconize-icon, .iconize-icon-in-link) > svg:is(svg, .gp-same-weight) {
+		color: oklch(from currentcolor var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
+	}
 }
 
 /* On the plate of a struck link that is the wrong way to go, and the icon keeps its colour. */
-body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(del, s) a > .iconize-icon-in-link[style*='color'] > svg {
-	color: inherit;
+body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(del, s) a > .iconize-icon-in-link[style*='color'] {
+	--gp-page-fitted: 0;
+}
+
+@container style(--gp-page-fitted: 0) {
+	body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(del, s) a > .iconize-icon-in-link > svg:is(svg, .gp-same-weight) {
+		color: inherit;
+	}
 }
 
 /* A card is a second, thinner sheet of clear glass on the first: hardly any fill, so that the

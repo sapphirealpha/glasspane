@@ -19,11 +19,33 @@ export interface VariableUse {
 }
 
 /** The test runner starts every test in the project root. */
-export const RULES: readonly Rule[] = parseRules(readFileSync('styles.css', 'utf8'));
+const PLAIN = readFileSync('styles.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
-function parseRules(css: string): Rule[] {
-	const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
-	// Only innermost blocks match, so rules inside @media are found like any other.
+export const RULES: readonly Rule[] = parseRules(PLAIN);
+
+/**
+ * What the stylesheet asks an element about with `@container`, as written, and the rules that stand under each
+ * question. Those are in `RULES` like any other, where nothing says that they hold only if the answer is yes.
+ */
+export const ASKED: readonly { question: string; rules: readonly Rule[] }[] = Array.from(PLAIN.matchAll(/@container\s+([^{]+?)\s*\{((?:[^{}]+\{[^{}]*\})*)\s*\}/g), ([, question = '', inside = '']) => ({ question, rules: parseRules(inside) }));
+
+/** What stands before the block of every rule that begins with an @: its name and what it is about. */
+export function blocksAround(plain: string): string[] {
+	// What stands in quotes ends nothing, as in `[style$='A6;' i]`.
+	return Array.from(plain.matchAll(/@[\w-]+(?:'[^'\n]*'|"[^"\n]*"|[^{};'"])*(?=\{)/g), ([around]) => around.trim());
+}
+
+export const AROUND: readonly string[] = blocksAround(PLAIN);
+
+export function parseRules(written: string): Rule[] {
+	// A brace in quotes opens nothing and closes nothing.
+	const plain = written.replace(/'[^'\n]*'|"[^"\n]*"/g, (text) => text.replace(/[{}]/g, '_'));
+	// Only innermost blocks match, so rules inside @media are found like any other. What holds them has to begin with
+	// an @, though. A selector that stands inside the rule of another one means something else than it says by itself,
+	// and every test here that reads selectors would be wrong about it.
+	for (const [, around = ''] of plain.replace(/[^{}]+\{[^{}]*\}/g, '').matchAll(/([^{}]+)\{/g)) {
+		if (!around.trim().startsWith('@')) throw new Error(`A rule inside the rule "${around.trim()}" cannot be read`);
+	}
 	return Array.from(plain.matchAll(/([^{}]+)\{([^{}]*)\}/g), ([, prelude = '', declarations = '']) => ({
 		selectors: splitSelectors(prelude),
 		declarations,
@@ -33,10 +55,14 @@ function parseRules(css: string): Rule[] {
 function splitSelectors(prelude: string): string[] {
 	const parts = [''];
 	let depth = 0;
+	let quote = '';
 	for (const char of prelude.trim().replace(/\s+/g, ' ')) {
-		if (char === '(') depth += 1;
-		if (char === ')') depth -= 1;
-		if (char === ',' && depth === 0) parts.push('');
+		// A bracket in a quoted value, as in [style*='rgba('], opens nothing.
+		if (quote !== '') quote = char === quote ? '' : quote;
+		else if (char === "'" || char === '"') quote = char;
+		else if (char === '(') depth += 1;
+		else if (char === ')') depth -= 1;
+		if (char === ',' && depth === 0 && quote === '') parts.push('');
 		else parts[parts.length - 1] += char;
 	}
 	return parts.map((part) => part.trim());

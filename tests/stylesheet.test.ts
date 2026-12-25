@@ -7,7 +7,7 @@ import { ADAPTED_CLASS, AWAY_CLASS, CAPSULE_CLASS, CROSSED_CLASS, DEEP_CLASS, FI
 import { contrast, hexToRgb, luminance, mix, type Rgb } from '../src/style/color';
 import { BUILTIN_EXTREMES, compileLook, kebab, type CompiledLook } from '../src/style/compile';
 import { FAINT_THEME, change, environment, lookVariants, withOpacity, glassLook } from './support/environment';
-import { RULES, bodyCondition, variablesDefined, variablesRead, wallpaperStops, type Rule } from './support/stylesheet';
+import { AROUND, ASKED, RULES, blocksAround, bodyCondition, parseRules, variablesDefined, variablesRead, wallpaperStops, type Rule } from './support/stylesheet';
 
 /** compile.ts and styles.css only meet through names, so nothing but these tests notices when they drift apart. */
 
@@ -108,6 +108,143 @@ void test('a filter on something of the app that shows a picture does not take t
 		if (selectors.every((selector) => /\.gp-page-(ground|backdrop|wall|strip)/.test(selector))) continue;
 		assert.match(declarations, /pointer-events\s*:\s*none/, selectors.join(', '));
 	}
+});
+
+/**
+ * Where the selector goes on after the attribute that ends at `from`: null if that element is what the rule styles, or
+ * the text that follows if the rule goes on to something inside or beside it.
+ */
+function afterAttribute(written: string, from: number): string | null {
+	const selector = unquoted(written);
+	let at = from;
+	while (at < selector.length) {
+		const char = selector[at] ?? '';
+		if (char === '(' || char === '[') {
+			// The rest of this element: skip what is in brackets.
+			let depth = 0;
+			do {
+				depth += selector[at] === '(' || selector[at] === '[' ? 1 : selector[at] === ')' || selector[at] === ']' ? -1 : 0;
+				at += 1;
+			} while (depth > 0 && at < selector.length);
+		} else if (char === ',') {
+			// One of several in brackets has ended. What counts is what follows the brackets.
+			let depth = 1;
+			while (depth > 0 && at < selector.length) {
+				at += 1;
+				depth += selector[at] === '(' ? 1 : selector[at] === ')' ? -1 : 0;
+			}
+			if (at >= selector.length) return null;
+		} else if (/[\s>+~]/.test(char)) {
+			const rest = selector.slice(at).trimStart();
+			return rest === '' || rest.startsWith(')') || rest.startsWith(',') ? afterAttribute(selector, selector.length - rest.length) : rest;
+		} else at += 1;
+	}
+	return null;
+}
+
+/** A selector without what is in quotes, where a bracket opens nothing. Every character stays where it was. */
+function unquoted(selector: string): string {
+	return selector.replace(/'[^']*'|"[^"]*"/g, (text) => `${text[0]}${'_'.repeat(text.length - 2)}${text[0]}`);
+}
+
+/** Where the tests for the style attribute end in a selector, in capitals or with spaces around its name as well. */
+function styleTests(selector: string): number[] {
+	return Array.from(unquoted(selector).matchAll(/\[\s*style\b[^\]]*\]/gi), (found) => found.index + found[0].length);
+}
+
+void test('no rule looks at the inline style of anything but what it styles', () => {
+	// The app gives a sidebar another inline style in every frame while its edge is dragged, a group of tabs while a line
+	// between two notes is, and a note that is read whenever more of it is laid out. For a rule like `[style] svg`, the
+	// browser then goes through all that lies in the element for icons, and works out the style of each again: several
+	// milliseconds in every frame. A rule that ends at the element with the attribute costs nothing there. What has to
+	// reach further says so in a variable on that element, and is asked for with `@container style()`.
+	const reaching = RULES.flatMap(({ selectors }) => selectors).flatMap((selector) =>
+		styleTests(selector).flatMap((end) => {
+			const rest = afterAttribute(selector, end);
+			return rest === null ? [] : [`${selector}  (goes on with: ${rest.slice(0, 30)})`];
+		}),
+	);
+	assert.deepEqual(reaching, []);
+	assert.ok(RULES.some(({ selectors }) => selectors.some((selector) => styleTests(selector).length > 0)), 'no rule looks at a style attribute any more, and this test with it');
+	// The test can tell. `nth` is which of the attributes in the selector is asked about.
+	const after = (selector: string, nth = 0): string | null => {
+		const end = styleTests(selector)[nth];
+		assert.ok(end !== undefined, selector);
+		return afterAttribute(selector, end);
+	};
+	// The rules that were there before.
+	assert.equal(after("a mark:is([class], [style*='background']:not([style*='rgba('])) .tag"), '.tag');
+	assert.equal(after("a mark:is([class], [style*='background']:not([style*='rgba('])) .tag", 1), '.tag');
+	assert.equal(after("x :is(.cm-iconize-icon, .iconize-icon-in-link)[style*='color'] > svg"), '> svg');
+	assert.equal(after("x font[color]:not([style*='b'], :is(mark, span)[style*='background'] font)", 1), 'font)');
+	// And those that end where they look.
+	assert.equal(after("x font[color]:not([style*='b'], :is(mark, span)[style*='background'] font)"), null);
+	assert.equal(after('x mark:not([class], [style])'), null);
+	assert.equal(after("x :is(mark[class], :is(mark, span, font)[style*='background']:not([style*='rgba(']))", 1), null);
+	assert.equal(after("x mark[style*='rgba(']"), null);
+	assert.equal(after("x a[style] , x b"), null, 'another selector after a comma is not what follows');
+	// However the attribute is written, and whatever stands in quotes behind it.
+	assert.equal(after("x span[STYLE*='color'] > svg"), '> svg');
+	assert.equal(after('x span[ style ] svg'), 'svg');
+	assert.equal(after('x span[style]:not([title="("]) > svg'), '> svg');
+	assert.equal(after('x span[style]:not([title="("])'), null);
+	// A rule inside another one would get past all of this, so there is none.
+	assert.throws(() => parseRules("a[style*='color'] { > svg { color: red; } }"), /cannot be read/);
+	assert.equal(parseRules('@container style(--gp-x: 1) { a > svg { color: red; } } @media (width > 1px) { b { color: red; } }').length, 2);
+	assert.equal(parseRules(`a::before { content: "{"; } b[title='}'] { color: red; }`).length, 2, 'a brace in quotes is no block');
+	// Nor is the attribute named around a block, as in `@scope (a[style]) { svg { … } }`. That reaches from the element
+	// to what lies in it like any selector, and the browser goes through all of it for that just the same.
+	assert.deepEqual(AROUND.filter((around) => styleTests(around).length > 0), []);
+	assert.ok(AROUND.length > 0);
+	const named = (css: string): number[] => blocksAround(css).map((around) => styleTests(around).length);
+	assert.deepEqual(named("@scope (a[style*='color']) to (b) { svg { color: red; } } @media (width > 1px) { b { color: red; } }"), [1, 0]);
+	assert.deepEqual(named("@scope (a[style$='A6;' i]) { svg { color: red; } }"), [1], 'a semicolon in quotes ends nothing');
+});
+
+void test('what stands in something asks it with the words that it answers with', () => {
+	// What has to reach further than the element with the attribute: the element says what it is in a variable, and what
+	// stands in it asks for that with `@container style()`. Nothing else here knows of the questions. One that asked for
+	// another name or another value would never be answered, and one without its `not` would be answered the wrong way
+	// round, and in each case words on a marker or icons would have the wrong colour without any other test failing.
+	assert.deepEqual(ASKED.map(({ question }) => `@container ${question}`), AROUND.filter((around) => around.startsWith('@container')), 'a question whose block holds anything but plain rules cannot be read');
+	const answers = new Set(RULES.flatMap(({ declarations }) => Array.from(declarations.matchAll(/(--gp-[\w-]+)\s*:\s*([^;]+?)\s*(?:;|$)/g), ([, name = '', value = '']) => `${name}: ${value}`)));
+	for (const { question } of ASKED) {
+		const asked = /style\((--gp-[\w-]+: [^)]+)\)$/.exec(question)?.[1];
+		assert.ok(asked && answers.has(asked), `nothing says what "${question}" asks for`);
+	}
+	// Each question stands before its own rules and before no others, word for word. Under the question of another, a
+	// rule would go by the wrong answer, and one that had got out from under its question would hold everywhere. The
+	// words count as well: each rule has the weight that it had when it looked at the attribute itself.
+	const page = 'body.glasspane .gp-page > .view-content';
+	const adapted = 'body.glasspane .gp-page-adapted';
+	const word = "> .view-content font[color]:is(font, font font):not([style*='background']:not([style*='rgba(']))";
+	const under = Object.fromEntries(ASKED.map(({ question, rules }) => [question, rules.map(({ selectors, declarations }) => `${selectors.join(', ')} { ${declarations.trim().replace(/\s+/g, ' ')} }`)]));
+	assert.deepEqual(under, {
+		'style(--gp-page-ground: 1)': [`${page} mark:is(mark, .gp-same-weight.gp-same-weight) :is(.internal-link, .external-link, .footnote-link, .tag, #gp-same-weight) { color: inherit; text-shadow: none; }`],
+		'not style(--gp-page-solid: 1)': [
+			`${adapted}:not(.gp-page-light-text) ${word} { color: oklch(from attr(color type(<color>), currentcolor) min(l, 0.45) c h); }`,
+			`${adapted}.gp-page-light-text ${word} { color: oklch(from attr(color type(<color>), currentcolor) max(l, 0.78) c h); }`,
+		],
+		'style(--gp-page-fitted: 1)': ['body.glasspane .gp-page-ready > .view-content :is(.cm-iconize-icon, .iconize-icon-in-link) > svg:is(svg, .gp-same-weight) { color: oklch(from currentcolor var(--gp-page-shade) min(c, var(--gp-page-vivid)) h); }'],
+		'style(--gp-page-fitted: 0)': ['body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(del, s) a > .iconize-icon-in-link > svg:is(svg, .gp-same-weight) { color: inherit; }'],
+	});
+	// And who answers, word for word as well. It is what has the attribute that the answer is about, on itself. An answer
+	// from anything else is given for all that stands in it: every icon among red words would take the colour that is meant
+	// for an icon with a colour of its own.
+	const given = RULES.flatMap(({ selectors, declarations }) => {
+		const said = /--gp-page-(?:ground|solid|fitted): \d/.exec(declarations)?.[0];
+		return said === undefined ? [] : [[said, ...selectors]];
+	});
+	assert.deepEqual(given, [
+		['--gp-page-ground: 1', `${page} mark:is([class], [style*='background']:not([style*='rgba(']))`],
+		[
+			'--gp-page-solid: 1',
+			`${adapted}:not(.gp-page-light-text) > .view-content :is(mark, span, font)[style*='background']:not([style*='rgba('], [style$='A6;' i], [style$='8C' i])`,
+			`${adapted}.gp-page-light-text > .view-content :is(mark[class], :is(mark, span, font)[style*='background']:not([style*='rgba(']))`,
+		],
+		['--gp-page-fitted: 1', "body.glasspane .gp-page-ready > .view-content :is(.cm-iconize-icon, .iconize-icon-in-link)[style*='color']"],
+		['--gp-page-fitted: 0', "body.glasspane .gp-page-halo.gp-page-own-accent > .view-content :is(del, s) a > .iconize-icon-in-link[style*='color']"],
+	]);
 });
 
 void test('frost filters are referenced by the names they are created with', () => {
