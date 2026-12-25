@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { shadowBox } from '../src/pages/bake';
+import { shadowBox, type GlassPanel } from '../src/pages/bake';
 import { groupsOf } from '../src/pages/frame-panes';
 import type { Box } from '../src/pages/framing';
-import { capsuleOn, panelOn } from '../src/pages/glass-pane';
+import { capsuleOn, panelOn, type GlassPane, type PaneLayout } from '../src/pages/glass-pane';
 import { near, shownArea } from '../src/pages/glass-picture';
 import { leaderOf } from '../src/pages/page-rules';
+import { castsOf } from '../src/pages/window-picture';
 import { moodWithin, takesLightText, type Mood } from '../src/pages/palette';
 import { defaultPageGlass } from '../src/settings/model';
 import { sanitizePageGlass } from '../src/settings/sanitize';
@@ -109,4 +110,30 @@ void test('the wallpaper fills the window only where that was asked for', () => 
 	assert.equal(sanitizePageGlass({}).sidebars, false, 'a file from before');
 	assert.equal(sanitizePageGlass({ sidebars: 'yes' }).sidebars, false);
 	assert.equal(sanitizePageGlass({ sidebars: true }).sidebars, true);
+});
+
+void test('every pane throws its shadows onto the sheet behind the window, and capsules above a page say where their strip and their note lie', () => {
+	const glass = defaultPageGlass();
+	const note = { x: 344, y: 40, width: 900, height: 792 };
+	const strip = { ...note, height: 64 };
+	const panel = panelOn({ x: 362, y: 106, width: 864, height: 708 }, glass, 30);
+	const title = capsuleOn({ x: 500, y: 50, width: 300, height: 32 }, glass);
+	const side = panelOn({ x: 52, y: 8, width: 284, height: 816 }, glass, 24);
+	const status = capsuleOn({ x: 1300, y: 800, width: 220, height: 26 }, glass);
+	const pane = (more: Partial<GlassPane> = {}): GlassPane => ({ floats: false, under: null, ...more }) as GlassPane;
+	const laid = (which: GlassPane, area: Box, panels: GlassPanel[]): { pane: GlassPane; layout: PaneLayout } => ({ pane: which, layout: { area, panels, capsules: [] } });
+	const page = pane();
+	const header = pane({ under: page });
+	const all = [laid(page, note, [panel]), laid(header, strip, [title]), laid(pane({ floats: true }), { x: 1290, y: 790, width: 246, height: 42 }, [status]), laid(pane(), { x: 44, y: 0, width: 300, height: 832 }, [side])];
+	// In the order of the panes. The status bar floats, and has its shadow on its own canvas.
+	assert.deepEqual(castsOf(all), [
+		{ panels: [panel], strip: null },
+		{ panels: [title], strip: { within: strip, note } },
+		{ panels: [side], strip: null },
+	]);
+	// A strip without capsules throws nothing. One whose page is not on the screen is like any other pane.
+	assert.deepEqual(castsOf([laid(page, note, [panel]), laid(header, strip, [])]), [{ panels: [panel], strip: null }]);
+	assert.deepEqual(castsOf([laid(header, strip, [title])]), [{ panels: [title], strip: null }]);
+	// The panels are handed on as they are: the sheet knows the capsules of a strip from the others by that.
+	assert.equal(castsOf(all)[1]?.panels, all[1]?.layout.panels);
 });

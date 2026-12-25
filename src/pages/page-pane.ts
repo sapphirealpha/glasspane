@@ -107,6 +107,10 @@ export class HeaderPane extends GlassPane {
 
 	/** The note has the colours of the page already. */
 	protected override color(_result: BakeResult, _look: PaneLook, { area }: PaneLayout): void {
+		this.hang(area);
+	}
+
+	protected override hang(area: Box): void {
 		this.under.place(this.canvas, area);
 	}
 

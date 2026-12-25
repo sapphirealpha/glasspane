@@ -66,8 +66,12 @@ export class GroupPane extends PagePane {
 
 	protected override color(result: BakeResult, look: PaneLook, layout: PaneLayout): void {
 		super.color(result, look, layout);
-		this.place(this.canvas, layout.area);
+		this.hang(layout.area);
 		this.take();
+	}
+
+	protected override hang(area: Box): void {
+		this.place(this.canvas, area);
 	}
 
 	protected override bleach(): void {

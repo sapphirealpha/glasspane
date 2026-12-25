@@ -1,7 +1,7 @@
-import { paintShadows, sheet, type BakeResult } from './bake';
+import { frosted, paintShadows, sheet, type BakeResult, type Cast } from './bake';
 import { BarPane, RibbonPane, SidebarPane, TabBarPane, type FramePane, type Sides } from './frame-panes';
 import type { Size } from './framing';
-import type { Rgb } from '../style/color';
+import { rgbToHex, type Rgb } from '../style/color';
 import { AWAY_CLASS, WINDOW_CLASS, type GlassPane, type PaneLook } from './glass-pane';
 import { GlassPicture, type Laid, type Wallpaper } from './glass-picture';
 import { GroupPane } from './group-pane';
@@ -14,6 +14,21 @@ const BUTTONS_SPILL: Sides = { top: 0, right: 0, bottom: 4, left: 4 };
 /** The same for the status bar, which floats over whatever is there. styles.css gives it this much more padding. Other plugins ask how high it reaches, so the bar itself still ends at the edge of the window. */
 const STATUS_INSET: Sides = { top: 0, right: 8, bottom: 7, left: 0 };
 const STATUS_SPILL: Sides = { top: 6, right: 0, bottom: 0, left: 12 };
+/** How long the copy of the wall for glass that is fitted to another place is kept after it was last used. */
+const THROUGH_KEPT_MS = 5000;
+
+/**
+ * What throws a shadow onto the sheet behind the panes: the panels of every pane, in their order. Glass that floats
+ * has its shadow on its own canvas. The capsules above a page come with where their strip lies and where the note
+ * does, because their shadows are not the same everywhere in it (`paintShadows`).
+ */
+export function castsOf(all: readonly Pick<Laid, 'pane' | 'layout'>[]): Cast[] {
+	return all.flatMap(({ pane, layout }) => {
+		if (pane.floats || layout.panels.length === 0) return [];
+		const note = pane.under && all.find((other) => other.pane === pane.under)?.layout.area;
+		return [{ panels: layout.panels, strip: note ? { within: layout.area, note } : null }];
+	});
+}
 
 /** The same room for a bar that stands at the left edge of the window. The app has the status bar there in languages that are written from right to left. */
 function turnedOver({ top, right, bottom, left }: Sides): Sides {
@@ -31,13 +46,16 @@ export class WindowPicture extends GlassPicture {
 	private readonly ground: HTMLElement;
 	/** The wallpaper without any glass. It shows wherever no pane is, and the panes get their piece of it from here. */
 	private readonly wall: HTMLCanvasElement;
-	/** The shadows of all the glass, where themes leave room between the parts of the window. */
+	/** The shadows of the glass that does not float (`paintShadows`). The sheet shows where themes leave room between the parts of the window, and around the panels of glass that is fitted to its place. */
 	private readonly shade: HTMLCanvasElement;
 	/** What the wall shows, and how sharp. */
 	private wallKey = '';
 	private wallDensity = 0;
 	/** The last copy of it in fewer pixels, for drafts. */
 	private lesser: { key: string; sheet: HTMLCanvasElement } | null = null;
+	/** What the flat part of the glass shows of it, for glass that is fitted to another place. Kept for a moment after it was last asked for: one drag is often followed by the next. */
+	private through: { key: string; sheet: HTMLCanvasElement } | null = null;
+	private throughTimer: number | null = null;
 	private shadeKey = '';
 	/** What the whole of it is like. */
 	private mood: Mood | null = null;
@@ -112,6 +130,7 @@ export class WindowPicture extends GlassPicture {
 	/** Takes the glass off the window, but keeps the drawings for the way back. */
 	rest(): void {
 		this.pause();
+		this.dropThrough();
 		this.growth.disconnect();
 		for (const pane of [...this.groups.values(), ...this.parts.values()]) pane.undress();
 		for (const group of this.groups.values()) group.header.undress();
@@ -194,6 +213,53 @@ export class WindowPicture extends GlassPicture {
 		return this.lesser.sheet;
 	}
 
+	protected override wallBehind(look: PaneLook): string | null {
+		return this.shows(look) ? this.wallKey : null;
+	}
+
+	protected override wallThrough(look: PaneLook): HTMLCanvasElement | null {
+		if (!this.shows(look)) return null;
+		const { blur } = look.glass;
+		const key = JSON.stringify([this.wallKey, this.wallDensity, blur, look.tone.background]);
+		if (this.through?.key !== key) {
+			this.dropThrough();
+			// Clear glass shows the wall itself.
+			const seen = blur === 0 ? this.wall : this.frostedWall(look);
+			// Not in main memory like the wall. A canvas that draws from such a sheet has all of it sent over to the graphics
+			// card, once for every panel in every frame, which takes longer than the drawing that this is to spare.
+			const copy = createEl('canvas', { attr: { width: String(seen.width), height: String(seen.height) } });
+			const paint = copy.getContext('2d');
+			if (!paint) return null;
+			paint.drawImage(seen, 0, 0);
+			copy.addEventListener('contextlost', () => this.dropThrough());
+			this.through = { key, sheet: copy };
+		}
+		if (this.throughTimer !== null) window.clearTimeout(this.throughTimer);
+		this.throughTimer = window.setTimeout(() => this.dropThrough(), THROUGH_KEPT_MS);
+		return this.through.sheet;
+	}
+
+	private dropThrough(): void {
+		if (this.throughTimer !== null) window.clearTimeout(this.throughTimer);
+		this.throughTimer = null;
+		// Frees the pixels now instead of whenever the element is collected.
+		if (this.through) [this.through.sheet.width, this.through.sheet.height] = [0, 0];
+		this.through = null;
+	}
+
+	/** The wall as frosted glass shows it. */
+	private frostedWall({ glass, tone }: PaneLook): HTMLCanvasElement {
+		// No more than a pixel to one of CSS. What the blur leaves of the picture needs no more, and blurring takes its time.
+		const density = Math.min(1, this.wallDensity);
+		const flat = sheet((this.wall.width / this.wallDensity) * density, (this.wall.height / this.wallDensity) * density);
+		const { width, height } = flat.canvas;
+		flat.fillStyle = rgbToHex(tone.background);
+		flat.fillRect(0, 0, width, height);
+		flat.imageSmoothingQuality = 'high';
+		flat.drawImage(this.wall, 0, 0, width, height);
+		return frosted(flat.canvas, density, glass.blur);
+	}
+
 	protected override enter(look: PaneLook): void {
 		if (this.shows(look)) this.turnOn();
 	}
@@ -223,12 +289,12 @@ export class WindowPicture extends GlassPicture {
 
 	protected override surround({ glass }: PaneLook, all: readonly Laid[]): void {
 		const { clientWidth: width, clientHeight: height } = this.frame;
-		const panels = all.flatMap(({ pane, layout }) => (pane.floats ? [] : layout.panels));
+		const casts = castsOf(all);
 		const finish = { shadow: glass.shadow / 100, depth: glass.depth / 100 };
-		const key = JSON.stringify([width, height, panels, finish]);
+		const key = JSON.stringify([width, height, casts, finish]);
 		if (key === this.shadeKey) return;
 		this.shadeKey = key;
-		paintShadows(this.shade, { width, height }, panels, finish);
+		paintShadows(this.shade, { width, height }, casts, finish);
 	}
 
 	protected override begin(look: PaneLook, { sheet: whole, isStandIn }: Wallpaper, density: number): boolean {
@@ -249,6 +315,7 @@ export class WindowPicture extends GlassPicture {
 		this.wallKey = key;
 		this.wallDensity = density;
 		this.lesser = null;
+		this.dropThrough();
 		return isFirst;
 	}
 }

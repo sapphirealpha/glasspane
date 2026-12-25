@@ -65,8 +65,7 @@ export abstract class FramePane extends GlassPane {
 		this.host.classList.toggle(OPTION_CLASSES.textShadow, look.glass.textShadow);
 	}
 
-	/** Puts the canvas where it belongs, seen from the corner of what it lies in. */
-	protected hang(area: Box): void {
+	protected override hang(area: Box): void {
 		this.canvas.setCssProps(placeOf(area));
 	}
 

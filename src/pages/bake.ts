@@ -180,7 +180,7 @@ const DISPERSION = [0.982, 1, 1.018] as const;
 /** Below this shift, px, the fringe is thinner than a pixel. */
 const FRINGE_FROM = 6;
 /** How far the thin dark line reaches outside the glass, px. */
-const OUTER_REACH = 2;
+export const OUTER_REACH = 2;
 /** From this blur on, px, the middle is so soft that the bent edge may fade into it. Below, the edge has to meet it line for line, the more the sharper it is. Not in canvas pixels: a draft has to take the same path as the picture that follows it. */
 const SOFT_FROM = 4;
 /** Strongest reflection on the face of the glass, as a share of white. */
@@ -207,6 +207,8 @@ const RELIEF_SCALE = 0.5;
 const SEEN_BLUR = 0.8;
 /** Pixels per CSS pixel where shadows are drawn by themselves. */
 const SHADOW_SCALE = 0.35;
+/** How far inside a note a pixel of that sheet lies that shows nowhere beside the note, in its own pixels (`paintInNote`). */
+const WELL_WITHIN = 1.5;
 /** Strength of the shadow of the text, in twentieths of one set of layers. Below the first it would not show as a shadow at all. */
 const HALO_STEPS = 20;
 const SOFTEST_HALO = 4;
@@ -284,6 +286,11 @@ export function soften(source: HTMLCanvasElement, blur: number, vivid: number): 
 	if (radius > 0 || vivid !== 1) result.filter = `blur(${radius}px) saturate(${vivid})`;
 	result.drawImage(canvas, -margin, -margin);
 	return result;
+}
+
+/** A picture as the flat part of frosted glass shows it. */
+export function frosted(picture: HTMLCanvasElement, density: number, blur: number): HTMLCanvasElement {
+	return soften(picture, blur * density, vividFor(blur)).canvas;
 }
 
 /** The picture's own colour, brought to the brightness of the theme's background. */
@@ -1043,7 +1050,8 @@ function closestOn(way: (share: number) => Rgb, passes: (color: Rgb) => boolean)
 	return way(works / TINT_STEPS);
 }
 
-function trace(path: CanvasPath, shape: LensShape, inset: number, density: number): void {
+/** The outline of a shape, drawn in by `inset` px, or out where that is less than nothing. */
+export function trace(path: CanvasPath, shape: LensShape, inset: number, density: number): void {
 	const width = Math.max(0, shape.width - inset * 2);
 	const height = Math.max(0, shape.height - inset * 2);
 	const radius = Math.max(0, Math.min(shape.radius - inset, width / 2, height / 2));
@@ -1198,19 +1206,82 @@ export function shadowBox(panel: Box, { shadow, depth }: Pick<GlassFinish, 'shad
 	return { x: panel.x + right - soft, y: panel.y + down - soft, width: panel.width + soft * 2, height: panel.height + soft * 2 };
 }
 
-/** Draws nothing but the shadows of panels, for wallpaper that lies between two parts of a window. They are so soft that a sheet of few pixels will do. */
-export function paintShadows(target: HTMLCanvasElement, { width, height }: Size, panels: readonly GlassPanel[], finish: Pick<GlassFinish, 'shadow' | 'depth'>): void {
+/** Panels that throw their shadows together. Capsules above a page come with the strip that they lie in and the note that this is the top of. */
+export interface Cast {
+	panels: readonly GlassPanel[];
+	strip: { within: Box; note: Box } | null;
+}
+
+/**
+ * Draws nothing but the shadows of panels, for wallpaper that lies between two parts of a window. They are so soft that a
+ * sheet of few pixels will do.
+ *
+ * At rest the sheet shows only where no pane is, because the picture of a pane has no holes. Glass that is fitted to
+ * another place has a clear canvas around its panels (`refit.ts`), and there the sheet shows as well. So within a note
+ * it has to say what the pictures say. The strip above a page lets the shadows of its own capsules fade on their way
+ * down, and the page below it has none of them. Every other shadow is whole in both.
+ */
+export function paintShadows(target: HTMLCanvasElement, { width, height }: Size, casts: readonly Cast[], finish: Pick<GlassFinish, 'shadow' | 'depth'>): void {
 	target.width = Math.max(1, Math.round(width * SHADOW_SCALE));
 	target.height = Math.max(1, Math.round(height * SHADOW_SCALE));
 	const paint = target.getContext('2d');
 	if (!paint || finish.shadow === 0) return;
-	for (const panel of panels) paintShadow(paint, panel, SHADOW_SCALE, finish);
+	for (const { panels } of casts) for (const panel of panels) paintShadow(paint, panel, SHADOW_SCALE, finish);
+	for (const cast of casts) if (cast.strip) paintInNote(paint, cast.panels, cast.strip, casts, finish);
 	// The panels themselves are drawn elsewhere, and are on their way there for a moment when something moves.
 	paint.globalCompositeOperation = 'destination-out';
-	for (const panel of panels) {
-		outline(paint, panel, 0, SHADOW_SCALE);
-		paint.fill();
+	for (const { panels } of casts) {
+		for (const panel of panels) {
+			outline(paint, panel, 0, SHADOW_SCALE);
+			paint.fill();
+		}
 	}
+}
+
+/**
+ * Paints the shadows within a note again, this time without what its own capsules throw below their strip, and with
+ * what they throw within it fading out as in the picture of the strip (`paintFadingShadows`).
+ *
+ * Only pixels that lie in the note with all that they show are touched. The sheet is drawn larger than it is, so a pixel
+ * shows half a pixel further out than it lies. And it is not stretched by quite what it was painted for: its width is
+ * rounded to whole pixels, and the window need not be a whole number of CSS pixels wide either, so at the far end of
+ * the window a pixel of the sheet can show two thirds of its width from where its number says. One and a half pixels
+ * are left for both (`WELL_WITHIN`). What shows beside a note at rest, where a theme leaves room, is then made of the
+ * pixels beside these, and those keep every value that they always had. A shadow that is drawn within an outline comes
+ * out a little different from the same one drawn whole, so drawing the whole sheet in parts would not have done that.
+ */
+function paintInNote(paint: CanvasRenderingContext2D, capsules: readonly GlassPanel[], { within, note }: NonNullable<Cast['strip']>, casts: readonly Cast[], finish: Pick<GlassFinish, 'shadow' | 'depth'>): void {
+	const [left, top] = [Math.ceil(note.x * SHADOW_SCALE + WELL_WITHIN), Math.ceil(note.y * SHADOW_SCALE + WELL_WITHIN)];
+	const [right, bottom] = [Math.floor((note.x + note.width) * SHADOW_SCALE - WELL_WITHIN), Math.floor((note.y + note.height) * SHADOW_SCALE - WELL_WITHIN)];
+	const end = Math.min(bottom, (within.y + within.height) * SHADOW_SCALE);
+	if (capsules.length === 0 || right <= left || end <= top) return;
+	const { width, height } = paint.canvas;
+	paint.save();
+	paint.beginPath();
+	paint.rect(left, top, right - left, bottom - top);
+	paint.clip();
+	paint.clearRect(0, 0, width, height);
+	// Those that fade first, while nothing else is there that would fade with them. In whole rows of pixels: of a row that
+	// the outline covers in part, that part of the shadows would be left as it is.
+	paint.save();
+	paint.beginPath();
+	paint.rect(left, top, right - left, Math.ceil(end) - top);
+	paint.clip();
+	for (const capsule of capsules) paintShadow(paint, capsule, SHADOW_SCALE, finish);
+	fadeOut(paint, Math.min(end - 1, Math.max(...capsules.map((capsule) => (capsule.y + capsule.height) * SHADOW_SCALE))), end);
+	paint.restore();
+	for (const { panels } of casts) if (panels !== capsules) for (const panel of panels) paintShadow(paint, panel, SHADOW_SCALE, finish);
+	paint.restore();
+}
+
+/** Lets all that is on a sheet fade out between two heights, and leaves nothing of it below. */
+function fadeOut(paint: CanvasRenderingContext2D, from: number, until: number): void {
+	const fade = paint.createLinearGradient(0, from, 0, until);
+	fade.addColorStop(0, '#000');
+	fade.addColorStop(1, 'transparent');
+	paint.globalCompositeOperation = 'destination-in';
+	paint.fillStyle = fade;
+	paint.fillRect(0, 0, paint.canvas.width, paint.canvas.height);
 }
 
 /** Leaves nothing of a drawing but the panels, on a clear ground that has their shadows. */
@@ -1231,13 +1302,7 @@ function paintFadingShadows(paint: CanvasRenderingContext2D, capsules: readonly 
 	const { width, height } = paint.canvas;
 	const layer = sheet(width, height);
 	for (const capsule of capsules) paintShadow(layer, capsule, density, finish);
-	const from = Math.min(height - 1, Math.max(...capsules.map((capsule) => (capsule.y + capsule.height) * density)));
-	const fade = layer.createLinearGradient(0, from, 0, height);
-	fade.addColorStop(0, '#000');
-	fade.addColorStop(1, 'transparent');
-	layer.globalCompositeOperation = 'destination-in';
-	layer.fillStyle = fade;
-	layer.fillRect(0, 0, width, height);
+	fadeOut(layer, Math.min(height - 1, Math.max(...capsules.map((capsule) => (capsule.y + capsule.height) * density))), height);
 	paint.drawImage(layer.canvas, 0, 0);
 }
 
@@ -1253,7 +1318,7 @@ function paintShadowAround(paint: CanvasRenderingContext2D, panel: GlassPanel, d
 }
 
 /** Leaves a black shape where the panel goes, which the body covers. */
-function paintShadow(paint: CanvasRenderingContext2D, panel: GlassPanel, density: number, { shadow, depth }: Pick<GlassFinish, 'shadow' | 'depth'>): void {
+export function paintShadow(paint: CanvasRenderingContext2D, panel: GlassPanel, density: number, { shadow, depth }: Pick<GlassFinish, 'shadow' | 'depth'>): void {
 	const { right, down, blur } = wideShadow(panel, depth);
 	paint.save();
 	paint.shadowColor = `rgb(0 0 0 / ${shadow * 30}%)`;
@@ -1309,17 +1374,21 @@ function paintRelief(paint: CanvasRenderingContext2D, panel: GlassPanel, density
 	paint.fill(around, 'evenodd');
 	paint.translate(far, 0);
 	paint.shadowColor = 'transparent';
-	if (sheen > 0) {
-		const [left, top] = [panel.x * density, panel.y * density];
-		const length = Math.hypot(panel.width, panel.height) * SHEEN_REACH * density;
-		const reflection = paint.createLinearGradient(left, top, left - LIGHT.x * length, top - LIGHT.y * length);
-		reflection.addColorStop(0, `rgb(255 255 255 / ${sheen * 100}%)`);
-		reflection.addColorStop(0.45, `rgb(255 255 255 / ${sheen * 30}%)`);
-		reflection.addColorStop(1, 'rgb(255 255 255 / 0%)');
-		paint.fillStyle = reflection;
-		paint.fillRect(0, 0, width, height);
-	}
+	if (sheen > 0) paintSheen(paint, panel, density, sheen);
 	paint.restore();
+}
+
+/** The reflection on the face of a panel, strongest at the corner that the light comes from. It covers all that the canvas is clipped to. */
+export function paintSheen(paint: CanvasRenderingContext2D, panel: GlassPanel, density: number, sheen: number): void {
+	const { width, height } = paint.canvas;
+	const [left, top] = [panel.x * density, panel.y * density];
+	const length = Math.hypot(panel.width, panel.height) * SHEEN_REACH * density;
+	const reflection = paint.createLinearGradient(left, top, left - LIGHT.x * length, top - LIGHT.y * length);
+	reflection.addColorStop(0, `rgb(255 255 255 / ${sheen * 100}%)`);
+	reflection.addColorStop(0.45, `rgb(255 255 255 / ${sheen * 30}%)`);
+	reflection.addColorStop(1, 'rgb(255 255 255 / 0%)');
+	paint.fillStyle = reflection;
+	paint.fillRect(0, 0, width, height);
 }
 
 /** The flat part: the picture a little larger than beside the glass, the veil over it, and the relief on top. */
@@ -1372,10 +1441,15 @@ interface EdgePaint {
 	rough: boolean;
 }
 
+/** How wide the bent edge of a panel is, px. A small panel is all edge. */
+export function bezelOf(panel: GlassPanel): number {
+	return Math.max(1, Math.min(panel.bezel, panel.width / 2, panel.height / 2));
+}
+
 /** Bends the picture in the outer band of a panel and lights its rim, pixel by pixel. */
 function paintEdge(paint: CanvasRenderingContext2D, panel: GlassPanel, veil: Veil, { light, blurred, shaded, lying, density, vivid, highlight, dark, sharp, rough }: EdgePaint): void {
 	const { width, height, data: around } = shaded;
-	const bezel = Math.max(1, Math.min(panel.bezel, panel.width / 2, panel.height / 2));
+	const bezel = bezelOf(panel);
 	// Text begins a little inside the panel, and the veil has to be whole by then, whether the edge keeps its own or fades into the middle.
 	const profile = edgeProfile(veil.strength, panel.thickness * density, Math.min(1, TEXT_INSET / bezel));
 	const tint = [veil.color.r, veil.color.g, veil.color.b] as const;

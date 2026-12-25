@@ -22,6 +22,12 @@ export interface EdgePoint {
 
 /** Above 2 the corner starts more gently than a circle does. */
 const CORNER_EXPONENT = 2.5;
+/**
+ * Such a corner reaches further into the corner of its box than a quarter of a circle does. A circle with this share of
+ * its radius reaches exactly as far, and lies outside the glass everywhere else. So an outline with corners that round
+ * has all of the glass in it, which one with the radius of the panel has not.
+ */
+export const ROUND_AROUND = (1 - 2 ** (-1 / CORNER_EXPONENT)) / (1 - Math.SQRT1_2);
 /** Refractive index of ordinary glass. */
 const GLASS_INDEX = 1.5;
 /** The light comes from the upper left. A unit vector that points towards it. */

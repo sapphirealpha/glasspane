@@ -4,6 +4,7 @@ import type { BakeJob, BakeResult, Behind, CapsuleInk, Dress, GlassFinish, Glass
 import type { Box } from './framing';
 import type { PictureSource } from './picture-store';
 import { keepRecent } from './recent';
+import { edgesOf, fits, type Original } from './refit';
 
 /** What the page around the glass looks like. */
 export interface PageTone {
@@ -134,6 +135,17 @@ export type Origin = Pick<Box, 'x' | 'y'>;
 /** Who has dressed an element last. The app moves buttons and notes from one part of the window to another. */
 const dressers = new WeakMap<HTMLElement, GlassPane>();
 
+/** How a canvas was last drawn pixel by pixel. */
+interface Worked {
+	density: number;
+	/** The panels on it, seen from its corner. */
+	panels: readonly GlassPanel[];
+	/** All that it depends on apart from where things lie. */
+	style: string;
+	/** The edges of that picture, from the moment that the canvas shows glass which was fitted to another place. */
+	copy: HTMLCanvasElement | null;
+}
+
 /** One part of the window with glass behind it: a canvas, and a few classes and colours for what lies on the glass. What is drawn there, and when, is up to a `GlassPicture`. */
 export abstract class GlassPane {
 	/** What the canvas shows, apart from its density. */
@@ -164,6 +176,7 @@ export abstract class GlassPane {
 	private readonly dressed = new Set<HTMLElement>();
 	/** What drawings have seen behind the glass, for each piece of picture. */
 	private readonly views = new Map<string, Map<string, Behind>>();
+	private worked: Worked | null = null;
 	private releaseTimer: number | null = null;
 
 	constructor(
@@ -176,6 +189,38 @@ export abstract class GlassPane {
 	/** False once it can no longer be drawn, for example because its host was moved to another window. */
 	get isUsable(): boolean {
 		return this.host.isConnected && this.canvas.isConnected;
+	}
+
+	/** The canvas shows glass that was fitted to its place from an older picture. That will do while something moves, and the next real drawing puts it right. */
+	get isRefitted(): boolean {
+		return Boolean(this.worked?.copy);
+	}
+
+	/** Called when the canvas has been drawn pixel by pixel: how sharp, with which panels, seen from its corner, and what else it depends on. */
+	keep(density: number, panels: readonly GlassPanel[], style: string): void {
+		this.forget();
+		this.worked = { density, panels, style, copy: null };
+	}
+
+	/** Whether the glass of these panels, which depends on `style`, can be made from the last picture that was drawn pixel by pixel, on a canvas with `density` pixels to one of CSS. */
+	fitsTo(style: string, panels: readonly GlassPanel[], density: number): boolean {
+		return this.worked?.style === style && fits(this.worked.panels, panels, this.worked.density, density);
+	}
+
+	/** That picture. It is copied the first time, so this has to be asked before the canvas gets anything else. */
+	original(): Original | null {
+		const { worked, canvas } = this;
+		if (!worked) return null;
+		worked.copy ??= edgesOf(canvas, worked.density, worked.panels);
+		return worked.copy && { picture: worked.copy, density: worked.density, panels: worked.panels };
+	}
+
+	/** Forgets how the canvas was drawn, as after it has lost what it showed. */
+	forget(): void {
+		const copy = this.worked?.copy;
+		// Frees the pixels now instead of whenever the element is collected.
+		if (copy) [copy.width, copy.height] = [0, 0];
+		this.worked = null;
 	}
 
 	/** What the layout needs, also before the first drawing. */
@@ -195,6 +240,22 @@ export abstract class GlassPane {
 		this.onCapsules = layout.capsules;
 		this.ink(result);
 	}
+
+	/**
+	 * Moves the canvas to where the glass lies now, and has what stands on the capsules follow. For glass that has only
+	 * been fitted to another place: its colours are those that `wear` has put on, and to put them on again in every frame
+	 * of a drag would take longer than the drawing.
+	 */
+	move(layout: PaneLayout): void {
+		this.hang(layout.area);
+		const isSame = layout.capsules.length === this.onCapsules.length && layout.capsules.every((standing, index) => standing.length === this.onCapsules[index]?.length && standing.every((element, place) => element === this.onCapsules[index]?.[place]));
+		if (isSame || !this.last) return;
+		this.onCapsules = layout.capsules;
+		this.ink(this.last);
+	}
+
+	/** Puts the canvas where it belongs, seen from the corner of what it lies in. Nothing to do for one that fills that. */
+	protected hang(_area: Box): void {}
 
 	/** Whether its capsules have to do without the colour that the user has chosen. Their glass is the same either way. */
 	goPlain(isPlain: boolean): void {
@@ -256,6 +317,7 @@ export abstract class GlassPane {
 	private clearCanvas(): void {
 		this.drawnKey = '';
 		this.last = null;
+		this.forget();
 		this.views.clear();
 		this.canvas.width = 0;
 		this.canvas.height = 0;

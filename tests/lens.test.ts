@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bend, bendTable, edgeAt as edgeInto, glint, smoothstep, type EdgePoint, type LensShape } from '../src/pages/lens';
+import { ROUND_AROUND, bend, bendTable, edgeAt as edgeInto, glint, smoothstep, type EdgePoint, type LensShape } from '../src/pages/lens';
 
 const PANEL: LensShape = { x: 20, y: 40, width: 400, height: 300, radius: 30 };
 const near = (actual: number, expected: number, tolerance: number, label = ''): void =>
@@ -83,4 +83,21 @@ void test('light falls from the upper left and comes back at the lower right', (
 
 void test('smoothstep stays between its ends', () => {
 	assert.deepEqual([-1, 0, 0.5, 1, 2].map((value) => smoothstep(0, 1, value)), [0, 0, 0.5, 1, 1]);
+});
+
+void test('an outline with corners that round has all of the glass in it, and meets it at the tip of the corner', () => {
+	for (const radius of [8, 16, 30, 60]) {
+		const shape = { x: 0, y: 0, width: 400, height: 300, radius };
+		const round = radius * ROUND_AROUND;
+		// Along the corner of that outline, from the upper edge round to the left one, degree by degree.
+		const depths = Array.from({ length: 91 }, (_, degree) => {
+			const angle = (degree * Math.PI) / 180;
+			return edgeAt(shape, round - round * Math.sin(angle), round - round * Math.cos(angle)).depth;
+		});
+		assert.ok(depths.every((depth) => depth <= 1e-9), `a radius of ${radius}: none of the outline lies in the glass`);
+		assert.ok(Math.abs(depths[45] ?? 1) < 1e-9, 'and the middle of its corner lies on the edge of it');
+		// A quarter of a circle with the radius of the panel itself cuts the tip of the corner off.
+		const tip = radius * (1 - Math.SQRT1_2);
+		assert.ok(edgeAt(shape, tip, tip).depth > radius * 0.05);
+	}
 });
