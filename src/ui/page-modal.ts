@@ -493,9 +493,13 @@ export class PageGlassModal extends Modal {
 				.setIcon('rotate-ccw')
 				.setTooltip(t(`pages.${key}.reset`))
 				.onClick(() => this.change({ [key]: null }));
-			this.syncs.push(() => button.setDisabled(this.glass[key] === null));
+			this.syncs.push(() => {
+				button.setDisabled(this.glass[key] === null);
+			});
 		});
-		this.syncs.push(() => row.setDesc(t(this.glass[key] === null ? `pages.${key}.auto` : `pages.${key}.own`)));
+		this.syncs.push(() => {
+			row.setDesc(t(this.glass[key] === null ? `pages.${key}.auto` : `pages.${key}.own`));
+		});
 		return row;
 	}
 

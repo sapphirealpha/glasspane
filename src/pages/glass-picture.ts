@@ -108,7 +108,7 @@ export class GlassPicture {
 		return isNews;
 	}
 
-	private get view(): Window & typeof globalThis {
+	private get view(): typeof window {
 		return this.doc.defaultView ?? window;
 	}
 

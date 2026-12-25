@@ -117,7 +117,9 @@ function optionalRow<T extends string | number>(context: SettingsContext, option
 					.setTooltip(followLabel)
 					.onClick(() => context.write(key, unset));
 				button.extraSettingsEl.setAttribute('aria-describedby', setting.nameEl.id);
-				syncs.push((value) => button.setDisabled(value === null));
+				syncs.push((value) => {
+					button.setDisabled(value === null);
+				});
 			});
 			// The app does not tie a row's name to its control, so a screen reader would find it unnamed.
 			setting.controlEl.querySelector('input')?.setAttribute('aria-labelledby', setting.nameEl.id);
