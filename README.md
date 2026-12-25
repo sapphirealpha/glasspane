@@ -4,6 +4,14 @@ English | [繁體中文](README.zh-TW.md)
 
 Glasspane is an Obsidian desktop plugin that puts glass on the notes you pick. A home page, for example, can lie on a sheet of clear glass over a wallpaper of its own, with bent light along the edge and floating buttons, while every other note stays as it is. Or one glass is there for all notes, and those with settings of their own keep them. If you like, the wallpaper fills the whole window, and the sidebars turn to glass with it. The plugin can also restyle the rest of the window: shape, colors, fonts, which parts are visible, and glass over the whole interface if you want it.
 
+![The whole window on one wallpaper: the note, the sidebar and all bars are clear glass, and the edges of the panels bend the picture behind them](docs/images/window-dark.webp)
+
+| On a bright wallpaper the text turns dark | Glass for one note, and none for its neighbor |
+| --- | --- |
+| ![The same window on a bright desert, with dark text](docs/images/window-light.webp) | ![Two notes side by side, the left one on glass over colored spheres, the right one in the default theme](docs/images/one-note.webp) |
+
+The wallpapers in these pictures are drawn by the plugin, on the default theme of Obsidian.
+
 ## Requirements
 
 - Obsidian 1.13.4 or later on Windows, macOS or Linux. The plugin is desktop only.
@@ -25,6 +33,8 @@ Click the icon of Glasspane in the ribbon to set the glass of the note that is o
 - **Tint.** Taken from the wallpaper, or a color you choose for the glass, the headings and the links. Yours gets darker or lighter as far as text needs it, so that the glass stays see-through.
 - **Floating title bar.** Title and buttons in glass capsules above the page. A capsule that lies over a part of the wallpaper where the text color of the page would not show uses another one for its title and icons, so its glass can stay clear.
 - **Callouts as cards.** Callouts become thin sheets of clear glass with round corners and a fine edge.
+
+![The dialog with the settings of a page beside the note that it changes](docs/images/dialog.webp)
 
 A folder passes its glass on to all notes inside it. A note shows its own glass if it has one, otherwise that of the closest folder, and otherwise the one for all notes.
 
