@@ -2,7 +2,7 @@
 
 ## Reporting a problem
 
-Please do not open a public issue. On the GitHub page of this repository, open the **Security** tab and choose **Report a vulnerability**. Only you and the maintainers can see the report. If the button is missing, open an issue that only asks for a private contact, without details.
+Please do not open a public issue. [Report it privately on GitHub](https://github.com/sapphirealpha/glasspane/security/advisories/new) instead. Only you and the maintainers can see the report. If that page does not open for you, open an issue that only asks for a private contact, without details.
 
 Describe what an attacker could do, the steps to reproduce it, and the versions of Glasspane and Obsidian. If a look triggers the problem, attach its JSON.
 
