@@ -763,10 +763,10 @@ body.glasspane.theme-dark .gp-page .excalidraw-wrapper {
 	color-scheme: dark;
 }
 
-/* Code and diagrams have more colours than could be fitted to the glass. On such a page they keep
-   the surface of the theme, which those colours are made for. */
+/* A diagram has colours of its own in its picture, which nothing here could fit to the glass. On such
+   a page it keeps the surface of the theme, which those colours are made for. */
 body.glasspane .gp-page-adapted[data-type='excalidraw'] > [class~='view-content'],
-body.glasspane .gp-page-crossed > .view-content :is(pre, .cm-line[class*='HyperMD-codeblock'], .mermaid) {
+body.glasspane .gp-page-crossed > .view-content .mermaid {
 	--text-normal: var(--gp-page-theme-text);
 	--text-muted: color-mix(in srgb, var(--gp-page-theme-text) 80%, transparent);
 	--text-faint: color-mix(in srgb, var(--gp-page-theme-text) 64%, transparent);
@@ -806,8 +806,10 @@ body.glasspane .gp-page-crossed.gp-page-light-text > .view-content .dropdown {
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 6.2 8 3.2l3 3M5 9.8l3 3 3-3'/%3E%3C/svg%3E");
 }
 
-/* HTML and formulas in the editor are code as well, but they stand on the bare glass. */
-body.glasspane .gp-page-crossed > .view-content .cm-line:not([class*='HyperMD-codeblock']) {
+/* The colours of code are made for the surface of the theme, too, but there are only these few, and each
+   can keep its hue at a lightness that reads. So a block of code is as clear as it is on any other page,
+   and HTML and formulas in the editor, which stand on the bare glass, read as well. */
+body.glasspane .gp-page-crossed > .view-content :is(pre, .cm-line) {
 	--code-function: oklch(from var(--color-yellow) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
 	--code-important: oklch(from var(--color-orange) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);
 	--code-keyword: oklch(from var(--color-pink) var(--gp-page-shade) min(c, var(--gp-page-vivid)) h);

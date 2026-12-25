@@ -293,3 +293,17 @@ void test('what the stylesheet paints reaches the promised contrast', () => {
 		}
 	}
 });
+
+void test('a block of code is as clear on a page whose text has crossed to the other side as on any other', () => {
+	const crossed = RULES.filter(({ selectors }) => selectors.some((selector) => selector.includes(`.${CROSSED_CLASS}`)));
+	const isCode = (selector: string): boolean => /\bpre\b|codeblock|\.cm-line\b(?! )/.test(selector);
+	// The surface of the theme is solid, and made for the other side. Only a diagram needs it, for the colours in its picture.
+	const solid = crossed.filter(({ declarations }) => declarations.includes('--gp-page-theme-paper')).flatMap(({ selectors }) => selectors);
+	assert.ok(solid.some((selector) => selector.endsWith('.mermaid')));
+	assert.deepEqual(solid.filter(isCode), []);
+	// So every colour that the app has for code, apart from those that go by the text of the page, is fitted to the glass, in both views.
+	const fitted = crossed.filter(({ declarations }) => declarations.includes('--code-keyword'));
+	assert.deepEqual(fitted.flatMap(({ selectors }) => selectors), [`body.glasspane .${CROSSED_CLASS} > .view-content :is(pre, .cm-line)`]);
+	const declarations = fitted[0]?.declarations ?? '';
+	for (const name of ['function', 'important', 'keyword', 'operator', 'property', 'string', 'tag', 'value']) assert.match(declarations, new RegExp(`--code-${name}: oklch\\(from var\\(--color-\\w+\\) var\\(--gp-page-shade\\)`), name);
+});
