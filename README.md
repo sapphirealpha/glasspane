@@ -15,6 +15,7 @@ The wallpapers in these pictures are drawn by the plugin, on the default theme o
 ## Requirements
 
 - Obsidian 1.13.4 or later on Windows, macOS or Linux. The plugin is desktop only.
+- So far the look has been checked by eye on Windows 11 only. On macOS and Linux the automated tests pass, but nobody has looked at the plugin in the app there yet. If something looks wrong, please [open an issue](https://github.com/sapphirealpha/glasspane/issues).
 - Native glass, an experimental option for the whole window, needs more than that. See [Window glass](#window-glass).
 
 ## Page glass

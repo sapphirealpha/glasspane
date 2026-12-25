@@ -15,6 +15,7 @@ Glasspane 是 Obsidian 桌面版的外掛，可以替你指定的筆記加上玻
 ## 系統需求
 
 - Windows、macOS 或 Linux 上的 Obsidian 1.13.4 以上版本，只支援桌面版。
+- 目前只在 Windows 11 上實際看過畫面。macOS 和 Linux 通過了自動測試，但還沒有人在這兩個系統的 Obsidian 裡看過成果。如果看到哪裡不對勁，請[回報問題](https://github.com/sapphirealpha/glasspane/issues)。
 - 「原生玻璃」是給整個視窗用的實驗性選項，另有條件，請看[視窗玻璃](#視窗玻璃)。
 
 ## 頁面玻璃
