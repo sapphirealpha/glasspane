@@ -20,7 +20,7 @@ npm run dev
 
 Run `npm run build`, `npm run lint` and `npm test` before you open a pull request. The same checks run on Windows, macOS and Linux.
 
-The tests work without a browser. They hold the arithmetic of the glass and the words of the stylesheet, but none of them looks at a picture: the drawing itself (`src/pages/bake.ts`) runs only in the app. After a change to it, compare the same page before and after in Obsidian, pixel for pixel where nothing should have changed.
+The tests work without a browser. They hold the arithmetic of the glass and the words of the stylesheet, but none of them looks at a picture: where one runs the drawing itself (`src/pages/bake.ts`), it is on a canvas that only writes down what is done to it. After a change to it, compare the same page before and after in Obsidian, pixel for pixel where nothing should have changed. Compare pictures of the window, or canvases that were read in both builds at the same moments: a canvas that a script has read back a few times is drawn in main memory from then on, and a shadow comes out a step or two different there.
 
 ## Testing in Obsidian
 
@@ -42,12 +42,14 @@ A picture that looks right says nothing about the mouse. Whatever touches an ele
 - A canvas: drag a card, pull at its edge, write in it, move and zoom the whole canvas.
 - A base, a PDF, a drawing of Excalidraw: click, select, scroll and draw in them.
 - A note: click into the text, select by dragging, tick a checkbox, follow a link, fold a heading, drag the scrollbar.
-- The frame around them: drag the edge of a sidebar and the edge between two notes, drag a tab behind another and to the edge of a pane, where the app shows what a split would look like, open a menu.
+- The frame around them: drag the edge of a sidebar and the edge between two notes, drag a tab behind another and to the edge of a pane, where the app shows what a split would look like, open a menu. While an edge is dragged, the glass has to be where its pane is in every frame: film the drag, or stop in the middle of it with the button held down, and look. For two seconds the glass is then the one that was fitted to its place, and after that the picture that is worked out.
 - The edges: turn the wheel with the pointer at the very edge of a tab, write on until the note has to scroll, push the pointer into the corner of the screen and press.
 - A change that asks whether to keep it, made from the settings window: the question has to be there after that window is closed, too.
 - The cards layout, if the change is near it: take the edge of the right sidebar, and look at it once in a language that is written from right to left.
 
 Once a graph on glass could not be moved at all, because a filter on the frame that it is painted in had lifted that frame over the canvas with which the app takes the mouse. Every check until then had compared pictures.
+
+If the change could cost time while something is dragged, count the frames of a real drag, in turn with the build before it, several times each. The pace of a laptop drifts, and a recording of what the browser does makes styles and the graphics card several times slower than they are.
 
 ## Rules that shape the code
 
@@ -55,6 +57,7 @@ The Obsidian community directory reviews every plugin, and some of these rules c
 
 - All CSS lives in `styles.css`. Code only toggles classes and sets `--gp-*` properties. The one exception is in `src/pages/drawn-views.ts`: the body has the colours of a page for the moment in which a graph looks them up, and the card of a canvas is given those of the page it lies on. It creates no `<style>` or `<link>` elements and sets no fixed inline styles.
 - Rules about the app start with `body.glasspane` and a feature class. Only elements that belong to the plugin, such as `.gp-page-backdrop` and `.gp-safe`, do without. There is no `!important`.
+- No rule looks at the inline style of anything but the element that it styles: `[style] svg` has the browser search a whole sidebar for icons in every frame of a drag. The element says what it is in a variable, and what stands in it asks with `@container style()`. A test checks this, and `.stylelintrc.json` lets that one feature pass, which the lint knows as partly supported because only variables can be asked about.
 - No `innerHTML`, `outerHTML`, `insertAdjacentHTML` or `eval`.
 - No network access and no telemetry.
 - Only `src/native/window-material.ts` touches Electron, only `src/pages/drawn-views.ts` the colours of the app's graph (`testCSS`), and only `src/pages/page-glass.ts` the editor that a note keeps (`editor.cm`, which the typings leave out and the documentation for developers shows). Each of them does without when the thing is gone. Do not use other undocumented APIs.
