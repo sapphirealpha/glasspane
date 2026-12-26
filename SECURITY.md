@@ -10,16 +10,16 @@ Fixes go into the latest version only.
 
 ## In scope
 
-Imported looks are untrusted input, and so is `data.json`, because it can arrive through sync. Reports are welcome about any way to make either of them:
+Imported looks and styles are untrusted input, and so is `data.json`, because it can arrive through sync. Reports are welcome about any way to make either of them:
 
-- put CSS, HTML or script into the app beyond the settings a look is meant to change,
+- put CSS, HTML or script into the app beyond the settings a look or a style is meant to change,
 - cause a network request,
 - reach files outside the vault,
 - get around the pause after failed starts or the reset commands.
 
 The same goes for an imported look that gets around the trial for risky changes while that setting is on. A look that arrives through `data.json` was confirmed on another device, so it applies without a trial by design.
 
-Leaking private data through an exported look is in scope too, and so are the build and release workflows.
+Leaking private data through an exported look or style is in scope too, and so are the build and release workflows.
 
 ## Out of scope
 

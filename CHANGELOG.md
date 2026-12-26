@@ -2,6 +2,16 @@
 
 All notable changes to this project are listed here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.2.0 - 2026-12-26
+
+### Added
+
+- Another picture for dark mode, with a place and a size of its own.
+- Styles of your own: save the glass of a page under a name, give it to other notes and folders, and share it as text or as a file.
+- Glass for all notes with a tag, and the property `glass`, with which a note names one of your styles or says `none`.
+
+If you sync your vault, update Glasspane on every computer. Version 0.1.1 takes styles and tags for notes. Their names and their glass come back once the newer version reads them, but pictures for dark mode are lost when the older one saves its settings.
+
 ## 0.1.1 - 2026-12-26
 
 ### Fixed

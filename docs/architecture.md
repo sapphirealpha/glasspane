@@ -35,7 +35,8 @@ Glass over the whole window uses `backdrop-filter`, which the graphics card work
 - `lens.ts` holds the optics as plain functions: the distance to the edge, how far a ray moves sideways in glass with a refractive index of 1.5, and where the edge catches light.
 - `scenes.ts` draws the wallpapers. Refraction only shows on a picture with edges, which the smooth gradients of the window wallpapers do not have.
 - `framing.ts` lays a picture of the user's own on a page of another shape, and fills what it leaves open.
-- `page-rules.ts` says which glass a note has: its own, that of the closest folder, or the one for all notes, in this order. `page-views.ts` says which views besides notes can lie on glass, and `drawn-views.ts` looks after those that paint themselves.
+- `page-rules.ts` says which glass a note has: its own, the style that its property names, that of its tag, that of the closest folder, or the one for all notes, in this order. `page-facts.ts` reads the property and the tags. A style is kept as a rule too, one that is about no note by itself, so the dialog, renames of pictures and the sync treat it like any other.
+- `dark-picture.ts` puts the picture for dark mode in the place of the other one. What draws gets a glass with one picture, and does not know that there are two. `page-views.ts` says which views besides notes can lie on glass, and `drawn-views.ts` looks after those that paint themselves.
 - `glass-pane.ts` is a part of the window with glass behind it: a canvas, and the classes and colours for what lies on it. `note-pane.ts` is that for a note, `group-pane.ts` for all notes of a group of tabs that share a wallpaper, and `frame-panes.ts` for everything around the notes. They measure the real layout, so a theme can give everything any size. A pane that stays in the background gives its canvas back after a few seconds.
 - `glass-picture.ts` draws one wallpaper over any number of panes, and decides when. While a slider moves, it draws at half the density, or at a good third on a computer that is too slow for that, and adds the sharp version when things rest.
 - `window-picture.ts` is such a wallpaper behind the whole window.
@@ -249,7 +250,7 @@ Another program can hold `data.json`, for example a sync while the computer star
 
 The app is just as quiet when it cannot write. So a save looks whether the settings have arrived, tries again if they have not, and says so after the third time.
 
-The rule of a page whose dialog is open is only saved when it says something that the page does not get from its folder or from all notes anyway. The app does not close dialogs when it quits, so a copy in the file would stay there for good.
+The rule of a page whose dialog is open is only saved when it says something that the page does not get from its style, its tag, its folder or from all notes anyway. The app does not close dialogs when it quits, so a copy in the file would stay there for good.
 
 ## Compatibility notes
 

@@ -62,6 +62,9 @@ body:
         - 'No'
         - Yes, set on the note
         - Yes, set on a folder
+        - Yes, set on a tag
+        - Yes, from a style in its properties
+        - Yes, from the glass for all notes
     validations:
       required: true
   - type: textarea

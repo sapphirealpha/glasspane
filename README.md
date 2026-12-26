@@ -23,10 +23,11 @@ The wallpapers in these pictures are drawn by the plugin, on the default theme o
 Click the icon of Glasspane in the ribbon to set the glass of the note that is open, or right-click a note or a folder and choose **Add page glass**. There is a command too, **Set glass for the current note**. Each page has its own settings:
 
 - **Wallpaper.** Five drawn by the plugin, each with a light and a dark version, or an image from your vault.
-- **One glass for all notes.** At the end of the dialog, **Use this for all notes** gives the glass of this page to every note that has no settings of its own, new ones too. Notes and folders that have their own keep them. It lies behind graphs, bases, canvases, PDFs, media files and drawings of Excalidraw as well. You can also set it at the top of **Settings → Glasspane → Page glass**, or with the command **Set glass for all notes**.
+- **One glass for all notes.** At the end of the dialog, **Use this for all notes** gives the glass of this page to every note that has no settings of its own, new ones too. Notes, folders and tags that have their own keep them, and so do notes that name a style. It lies behind graphs, bases, canvases, PDFs, media files and drawings of Excalidraw as well. You can also set it at the top of **Settings → Glasspane → Page glass**, or with the command **Set glass for all notes**.
 - **Sidebars too.** While the page is open, its wallpaper fills the whole window, and everything around the note lies on glass as well: a panel for each group of tabs in a sidebar, and capsules for the ribbon, the tabs, the name of the vault, the status bar and the buttons of the window. All of it takes its colors from the wallpaper, and what you click stays where it was. Open a note without this, and the window looks as your theme draws it again. It is off until you switch it on for a page. With one glass for all notes the wallpaper stands still while you go from note to note, and it stays around what has no glass, such as the board of another plugin. Of two pages with wallpapers of their own side by side, the one you used last has the window. In a pop-out window, which has no sidebars, only the page has glass, and so it is with stacked tabs, which slide over each other.
 - **A picture of any shape.** Your image fills the page, and you drag to choose the part that shows. Or all of it shows, and you drag it along the room that is left. That room is filled in: with the edges of the picture drawn out softly, with a blurred copy, or with a solid color, from the picture or of your choice. Beside a figure with a transparent background only a color of your choice is filled in. A slider enlarges the picture up to four times.
-- **Style.** Crystal, clear, balanced or frosted as a starting point, then sliders for veil, blur, edge refraction, edge highlight, shadow, depth, margin and corners. Crystal, which a page starts with that has no glass from its folder or from all notes, has no blur at all: the wallpaper stays sharp, and the glass shows by its thickness.
+- **Another picture for dark mode.** Your own picture can have a second one for dark mode, with a place and a size of its own. Without one, the same picture shows in both.
+- **Style.** Crystal, clear, balanced or frosted as a starting point, then sliders for veil, blur, edge refraction, edge highlight, shadow, depth, margin and corners. Crystal, which a page starts with that has no glass from a style, its tag, its folder or all notes, has no blur at all: the wallpaper stays sharp, and the glass shows by its thickness.
 - **Depth.** How far the wallpaper seems to lie behind the glass. Through the glass it looks a little larger, the edge of the glass throws a shadow onto it, and shadows fall further.
 - **Text in the colors of the wallpaper.** On a bright wallpaper text is dark and the glass pale, on a dark one text is light and the glass deep, whatever the theme. A strong veil in a tint of your own counts too, because it is what lies behind the text then. Headings, links and ticked boxes take the color that catches the eye in the wallpaper, or your tint. Links have a thin line under them. Tables of a database, search results and other parts with a surface of their own have it in the color of the glass. The colors of code get darker or lighter in the same way. Diagrams keep the ground of the theme where their colors would be lost on the glass. Switched off, text has the colors of the theme.
 - **Colors of your own.** The text can have a color that you choose, and so can headings and links. A color that would be lost on the wallpaper keeps its hue and gets lighter or darker until it reads well, and the dialog says so. The glass and the wallpaper stay the same. If you want your colors exactly as they are, switch off **Text in the colors of the wallpaper**: then only the outline around the letters gets stronger where they need help, and that can be a light one around dark letters. The floating title bar has your color too if it reads there. One click goes back to automatic.
@@ -37,7 +38,28 @@ Click the icon of Glasspane in the ribbon to set the glass of the note that is o
 
 ![The dialog with the settings of a page beside the note that it changes](docs/images/dialog.webp)
 
-A folder passes its glass on to all notes inside it. A note shows its own glass if it has one, otherwise that of the closest folder, and otherwise the one for all notes.
+A folder passes its glass on to all notes inside it, and a tag to all notes that have it or a tag under it. Set up a tag under **Settings → Glasspane → Page glass → Add a page**. Of all that fits a note, the first of these counts:
+
+1. the glass of the note itself,
+2. the style that its property names (see below),
+3. the glass of its tag, of several the longest,
+4. the glass of the closest folder,
+5. the glass for all notes.
+
+### Styles of your own
+
+**Save as style** in the dialog keeps the whole glass of a page under a name, with its wallpaper and all colors. There are two ways to use it:
+
+- **Give it to a page**: pick it under **My styles** in the dialog, right-click a note or folder and choose **Use one of my styles**, or run the command of the same name. The page gets a copy, which you can go on adjusting.
+- **Name it in the note**: add the property `glass` with the name of the style. The note then follows every change of the style. With `glass: none` a note has no glass, whatever its tags and folder have.
+
+  ```yaml
+  ---
+  glass: My glass
+  ---
+  ```
+
+Under **Settings → Glasspane → Page glass** you can adjust, rename, share and import styles. A shared style holds no pictures and no paths from your vault, so a built-in wallpaper takes the place of a picture.
 
 A few things look different on every page with glass, because they would spoil a picture otherwise: tables have lines between their rows only, and the thumb of the scrollbar is a thin pill that keeps clear of the edge of the glass (on Windows and Linux; macOS draws its own scrollbars).
 
@@ -66,7 +88,7 @@ Electron comes with the Obsidian installer, and updates inside the app do not re
 
 ## Features
 
-- **Page glass.** Glass, wallpaper and refraction for single notes, for folders or for all notes, as described above.
+- **Page glass.** Glass, wallpaper and refraction for single notes, folders, tags or all notes, as described above.
 - **Ten regions.** For glass over the whole window, the ribbon, left sidebar, right sidebar, tab bar, editor, status bar, menus, command palette, dialogs and settings each have their own switch, opacity and tint. All except the tab bar, which sits on another region, also have their own blur.
 - **Window glass.** Edge highlight and shadow, saturation in wallpaper mode, and a choice of system materials in native mode: acrylic, mica or tabbed on Windows, five vibrancy materials on macOS. Only acrylic shows what is behind the window; mica and tabbed take a tint from the desktop wallpaper. Pop-out windows can be left out.
 - **Window wallpapers.** Eight built-in ones with light and dark versions, a gradient of three colors, or an image from your vault. Dimming and blur are adjustable.
@@ -135,7 +157,8 @@ Glasspane makes no network requests and has no telemetry, accounts or payments. 
 - the names of notes, folders and images, so that you can pick them; the paths you pick are saved in the plugin's `data.json`,
 - the wallpaper images you choose from your vault,
 - the system version, the reduced transparency setting and whether the device is charging, to choose suitable effects,
-- the clipboard, only when you export or import a look.
+- the tags of your notes and their property `glass`, to find the glass of a note and to let you pick a tag,
+- the clipboard, only when you copy a look or a style to share it, or paste one.
 
 ## Development
 
