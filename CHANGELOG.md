@@ -2,6 +2,16 @@
 
 All notable changes to this project are listed here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.1.1 - 2026-12-26
+
+### Fixed
+
+- The wallpaper of the window stays when its picture is renamed or moved, and so do the pictures of saved looks. Until now a built-in wallpaper took their place.
+
+### Changed
+
+- Glass is drawn a little faster, and less is done at the start in vaults with many files.
+
 ## 0.1.0 - 2026-12-25
 
 First version.
