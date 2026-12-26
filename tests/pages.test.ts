@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { behindText, capsuleInOwn, capsulesInOwn, capsuleVeil, capsuleVeils, coloursBehind, dressPage, haloCover, lightBehindText, readableTint, reliefFor, underText, veilFor, withMargin, type BakeResult, type Behind, type GlassFinish, type OnVeil, type PageVeil, type Veil, type VeilNeeds } from '../src/pages/bake';
+import { capsuleInOwn, capsulesInOwn, capsuleVeil, capsuleVeils, coloursBehind, dressPage, haloCover, lightBehindText, readableTint, reliefFor, underText, veilFor, withMargin, type BakeResult, type Behind, type GlassFinish, type OnVeil, type PageVeil, type Veil, type VeilNeeds } from '../src/pages/bake';
 import { ADAPTED_CLASS, CROSSED_CLASS, DEEP_CLASS, FIRM_CLASS, HALO_COVER as HALO, LIGHT_TEXT_CLASS, OWN_ACCENT_CLASS, OWN_TEXT_CLASS, drawnClasses, drawnColors, finishOf, moodSubject, recalled, sidesSubject } from '../src/pages/glass-pane';
 import { accentChroma, moodOf, type Mood } from '../src/pages/palette';
 import { followRename, ruleFor, ruleForAll, saysNothingNew, sharedRule } from '../src/pages/page-rules';
@@ -8,6 +8,7 @@ import { PAGE_STYLES, PAGE_STYLE_IDS, styleOf } from '../src/pages/page-styles';
 import { LIMITS, MAX_PAGE_RULES, defaultPageGlass, type PageGlass, type PageRule, type PageRuleKind, type Range } from '../src/settings/model';
 import { sanitizeData, sanitizePageGlass } from '../src/settings/sanitize';
 import { contrast, hexToRgb, luminance, mix, rgbToHex, rgbToOklch, type Rgb } from '../src/style/color';
+import { behindText } from './support/behind-text';
 import { USUAL_THEME } from './support/environment';
 
 const rule = (kind: PageRuleKind, path: string, glass: Partial<PageGlass> = {}): PageRule => ({

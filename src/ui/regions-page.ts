@@ -67,24 +67,15 @@ function regionPage(context: SettingsContext, id: RegionId): SettingDefinitionPa
 				t(id === 'tabs' ? 'region.tabsBlur.desc' : 'region.systemBlur.desc'),
 				() => enabled() && !hasOwnBlur(),
 			),
-			{
+			...([['light', 'region.tintLight'], ['dark', 'region.tintDark']] as const).map(([scheme, text]) => ({
 				...optionalColorRow(context, {
-					name: t('region.tintLight'),
-					desc: t('region.tintLight.desc'),
-					key: `${key}.tint.light`,
-					themeColor: () => themeColor(context, 'light', role),
+					name: t(text),
+					desc: t(`${text}.desc`),
+					key: `${key}.tint.${scheme}`,
+					themeColor: () => themeColor(context, scheme, role),
 				}),
 				visible: enabled,
-			},
-			{
-				...optionalColorRow(context, {
-					name: t('region.tintDark'),
-					desc: t('region.tintDark.desc'),
-					key: `${key}.tint.dark`,
-					themeColor: () => themeColor(context, 'dark', role),
-				}),
-				visible: enabled,
-			},
+			})),
 			{
 				name: t('region.copy'),
 				desc: t('region.copy.desc'),

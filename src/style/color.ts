@@ -100,20 +100,14 @@ export function luminance({ r, g, b }: Rgb): number {
 	return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 }
 
-/** The contrast of many colours with one that stays the same, whose luminance is worked out only once. */
-export function contrastWith(fixed: Rgb): (color: Rgb) => number {
-	const against = contrastAgainst(fixed);
-	return (color) => against(luminance(color));
-}
-
-/** The same for the luminance of the other colour. */
+/** The contrast of one colour, whose luminance is worked out only once, with others of which the luminance is known. */
 export function contrastAgainst(fixed: Rgb): (light: number) => number {
 	const own = luminance(fixed) + 0.05;
 	return (light) => (light + 0.05 > own ? (light + 0.05) / own : own / (light + 0.05));
 }
 
 export function contrast(a: Rgb, b: Rgb): number {
-	return contrastWith(a)(b);
+	return contrastAgainst(a)(luminance(b));
 }
 
 /** Black or white, whichever reads better on the given colour. */

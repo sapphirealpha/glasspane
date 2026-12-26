@@ -245,14 +245,6 @@ body.glasspane.gp-wallpaper::before {
 	filter: blur(var(--gp-wall-blur, 0));
 }
 
-/* For export plugins that print backgrounds. */
-@media print {
-	body.glasspane.gp-wallpaper::before,
-	.gp-page-backdrop {
-		display: none;
-	}
-}
-
 body.glasspane.gp-wallpaper.gp-wall-cover::before {
 	background-size: 100% 100%, cover;
 }
@@ -847,7 +839,9 @@ body.glasspane .gp-page > .view-content > .markdown-source-view > .cm-editor > .
 	mask-image: linear-gradient(to bottom, transparent, #000 20px, #000 calc(100% - 32px), rgb(0 0 0 / 40%) calc(100% - 14px), transparent);
 }
 
-.gp-page-backdrop {
+/* Behind a page, and behind the whole window. */
+.gp-page-backdrop,
+.gp-page-ground {
 	position: absolute;
 	z-index: -1;
 	inset: 0;
@@ -869,7 +863,8 @@ body.glasspane .gp-page > .view-content > .markdown-source-view > .cm-editor > .
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	.gp-page-backdrop {
+	.gp-page-backdrop,
+	.gp-page-ground {
 		transition: opacity 160ms ease-out;
 	}
 }
@@ -1325,10 +1320,6 @@ body.glasspane .gp-page .markdown-rendered tbody tr:last-child > td {
 }
 
 @media print {
-	.gp-page-backdrop {
-		display: none;
-	}
-
 	/* Without the glass behind them, the shadows of the letters would be smudges on paper. */
 	body.glasspane .gp-page-halo > :is(.view-header, .view-content) {
 		--gp-page-halo: transparent;
@@ -1407,14 +1398,12 @@ body.glasspane .gp-page .markdown-rendered tbody tr:last-child > td {
 
 /* ----------------------------------------------------------------- Visibility */
 
-body.glasspane.gp-hide-ribbon .workspace-ribbon .side-dock-actions,
-body.glasspane.gp-hide-ribbon .workspace-ribbon .side-dock-settings,
+body.glasspane.gp-hide-ribbon .workspace-ribbon :is(.side-dock-actions, .side-dock-settings),
 body.glasspane.gp-hide-status-bar .status-bar,
 body.glasspane.gp-hide-view-header .workspace-split.mod-root .view-header,
 body.glasspane.gp-hide-nav-buttons .mod-sidedock .workspace-leaf-content:not([data-type='advanced-tables-toolbar']) .nav-buttons-container,
 body.glasspane.gp-hide-vault-profile .workspace-sidedock-vault-profile,
-body.glasspane.gp-hide-tab-actions .workspace-tab-header-new-tab,
-body.glasspane.gp-hide-tab-actions .workspace-tab-header-tab-list {
+body.glasspane.gp-hide-tab-actions :is(.workspace-tab-header-new-tab, .workspace-tab-header-tab-list) {
 	display: none;
 }
 
@@ -1423,24 +1412,20 @@ body.glasspane.gp-hide-vault-profile {
 	--vault-profile-display: none;
 }
 
-body.glasspane.gp-fade-ribbon .workspace-ribbon .side-dock-actions,
-body.glasspane.gp-fade-ribbon .workspace-ribbon .side-dock-settings,
+body.glasspane.gp-fade-ribbon .workspace-ribbon :is(.side-dock-actions, .side-dock-settings),
 body.glasspane.gp-fade-status-bar .status-bar,
 body.glasspane.gp-fade-view-header .workspace-split.mod-root .view-header,
 body.glasspane.gp-fade-nav-buttons .mod-sidedock .workspace-leaf-content:not([data-type='advanced-tables-toolbar']) .nav-buttons-container,
 body.glasspane.gp-fade-vault-profile .workspace-sidedock-vault-profile,
-body.glasspane.gp-fade-tab-actions .workspace-tab-header-new-tab,
-body.glasspane.gp-fade-tab-actions .workspace-tab-header-tab-list {
+body.glasspane.gp-fade-tab-actions :is(.workspace-tab-header-new-tab, .workspace-tab-header-tab-list) {
 	opacity: 0.12;
 }
 
 /* The capsules of a page are part of its picture and stay, so what is in them stays too. */
-body.glasspane.gp-fade-ribbon .gp-page-window .side-dock-actions,
-body.glasspane.gp-fade-ribbon .gp-page-window .side-dock-settings,
+body.glasspane.gp-fade-ribbon .gp-page-window :is(.side-dock-actions, .side-dock-settings),
 body.glasspane.gp-fade-view-header .workspace-split.mod-root .gp-page-capsules > .view-header,
 body.glasspane.gp-fade-vault-profile .gp-page-window .workspace-sidedock-vault-profile,
-body.glasspane.gp-fade-tab-actions .gp-page-window .workspace-tab-header-new-tab,
-body.glasspane.gp-fade-tab-actions .gp-page-window .workspace-tab-header-tab-list {
+body.glasspane.gp-fade-tab-actions .gp-page-window :is(.workspace-tab-header-new-tab, .workspace-tab-header-tab-list) {
 	opacity: 1;
 }
 
@@ -1744,28 +1729,22 @@ body.glasspane.gp-glass :is(.menu, .suggestion-container, .prompt, .popover.hove
 /* ------------------------------------------------------------ Reveal on hover */
 
 @media (prefers-reduced-motion: no-preference) {
-	body.glasspane.gp-fade-ribbon .workspace-ribbon .side-dock-actions,
-	body.glasspane.gp-fade-ribbon .workspace-ribbon .side-dock-settings,
+	body.glasspane.gp-fade-ribbon .workspace-ribbon :is(.side-dock-actions, .side-dock-settings),
 	body.glasspane.gp-fade-status-bar .status-bar,
 	body.glasspane.gp-fade-view-header .workspace-split.mod-root .view-header,
 	body.glasspane.gp-fade-nav-buttons .mod-sidedock .workspace-leaf-content:not([data-type='advanced-tables-toolbar']) .nav-buttons-container,
 	body.glasspane.gp-fade-vault-profile .workspace-sidedock-vault-profile,
-	body.glasspane.gp-fade-tab-actions .workspace-tab-header-new-tab,
-	body.glasspane.gp-fade-tab-actions .workspace-tab-header-tab-list {
+	body.glasspane.gp-fade-tab-actions :is(.workspace-tab-header-new-tab, .workspace-tab-header-tab-list) {
 		transition: opacity 140ms ease-out;
 	}
 }
 
-body.glasspane.gp-fade-ribbon .workspace-ribbon:hover .side-dock-actions,
-body.glasspane.gp-fade-ribbon .workspace-ribbon:hover .side-dock-settings,
-body.glasspane.gp-fade-ribbon .workspace-ribbon:focus-within .side-dock-actions,
-body.glasspane.gp-fade-ribbon .workspace-ribbon:focus-within .side-dock-settings,
+body.glasspane.gp-fade-ribbon .workspace-ribbon:is(:hover, :focus-within) :is(.side-dock-actions, .side-dock-settings),
 body.glasspane.gp-fade-status-bar .status-bar:is(:hover, :focus-within),
 body.glasspane.gp-fade-view-header .workspace-split.mod-root .view-header:is(:hover, :focus-within),
 body.glasspane.gp-fade-nav-buttons .mod-sidedock .workspace-leaf-content:not([data-type='advanced-tables-toolbar']) .nav-buttons-container:is(:hover, :focus-within),
 body.glasspane.gp-fade-vault-profile .workspace-sidedock-vault-profile:is(:hover, :focus-within),
-body.glasspane.gp-fade-tab-actions .workspace-tab-header-container:is(:hover, :focus-within) .workspace-tab-header-new-tab,
-body.glasspane.gp-fade-tab-actions .workspace-tab-header-container:is(:hover, :focus-within) .workspace-tab-header-tab-list {
+body.glasspane.gp-fade-tab-actions .workspace-tab-header-container:is(:hover, :focus-within) :is(.workspace-tab-header-new-tab, .workspace-tab-header-tab-list) {
 	opacity: 1;
 }
 
@@ -1821,26 +1800,12 @@ body.glasspane.anp-autohide-titlebar:not(.is-mobile) .workspace-leaf-content.gp-
 }
 
 .gp-page-ground {
-	position: absolute;
-	z-index: -1;
-	inset: 0;
-	overflow: hidden;
-	contain: strict;
-	pointer-events: none;
 	visibility: hidden;
-	opacity: 0;
-	will-change: transform;
 }
 
 .gp-page-window > .gp-page-ground {
 	visibility: visible;
 	opacity: 1;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-	.gp-page-ground {
-		transition: opacity 160ms ease-out;
-	}
 }
 
 .gp-page-ground > canvas,
@@ -2062,12 +2027,6 @@ body.glasspane.mod-rtl:not(.gp-hide-status-bar) .gp-page-window .workspace-split
 	padding-bottom: 42px;
 }
 
-@media print {
-	.gp-page-ground {
-		display: none;
-	}
-}
-
 /* ------------------------------------------------ Other views on a page of glass */
 
 /* A database that has a tab to itself lies on the glass like a note. Within a note it keeps a surface.
@@ -2181,7 +2140,8 @@ body.glasspane .gp-page .graph-controls:is(.graph-controls, #gp-same-weight) {
 	margin-top: 10px;
 }
 
-@media (forced-colors: active) {
+/* Printing: for export plugins that print backgrounds. */
+@media print, (forced-colors: active) {
 	body.glasspane.gp-wallpaper::before,
 	.gp-page-backdrop,
 	.gp-page-ground {

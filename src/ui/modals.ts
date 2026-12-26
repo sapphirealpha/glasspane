@@ -38,10 +38,6 @@ export class ConfirmModal extends Modal {
 				button.setButtonText(t('common.cancel')).onClick(() => this.close());
 			});
 	}
-
-	override onClose(): void {
-		this.contentEl.empty();
-	}
 }
 
 function labelId(row: Setting): string {
@@ -100,10 +96,6 @@ export class NameModal extends Modal {
 			});
 		input.inputEl.focus();
 		input.inputEl.select();
-	}
-
-	override onClose(): void {
-		this.contentEl.empty();
 	}
 }
 
@@ -182,9 +174,5 @@ export class ImportModal extends Modal {
 		});
 		show(null);
 		input.inputEl.focus();
-	}
-
-	override onClose(): void {
-		this.contentEl.empty();
 	}
 }

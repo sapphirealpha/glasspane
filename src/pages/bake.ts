@@ -1,4 +1,4 @@
-import { BLACK, WHITE, contrast, contrastAgainst, contrastWith, linear, luminance, mix, oklchToRgb, rgbToHex, rgbToOklch, type Rgb } from '../style/color';
+import { BLACK, WHITE, contrast, contrastAgainst, linear, luminance, mix, oklchToRgb, rgbToHex, rgbToOklch, type Rgb } from '../style/color';
 import type { Box, Size } from './framing';
 import { LIGHT, bendTable, edgeAt, glint, smoothstep, type LensShape } from './lens';
 import { accentChroma, inksFor, moodOf, moodWithin, takesLightText, type Lead, type Mood } from './palette';
@@ -418,19 +418,16 @@ export interface OnVeil extends Pick<VeilNeeds, 'lift' | 'dim'> {
 	shade: Rgb;
 }
 
-/**
- * What text has behind it where the picture shows `picture`: the veil, what of
- * the relief lies on the glass there, and the shadow of the text itself.
- */
-export function behindText(picture: Rgb, veil: Rgb, strength: number, { lift, dim, cover, shade }: OnVeil, relief = 1): Rgb {
-	return mix(shade, mix(WHITE, mix(BLACK, mix(veil, picture, strength), dim * relief), lift * relief), cover);
-}
+/** How well a text reads on something of this luminance. */
+type Reading = (light: number) => number;
 
 /**
- * The luminance of what `behindText` gives, for one veil and any colour of the
- * picture. The layers on the picture all blend in a straight line, so together
+ * The luminance of what text has behind it, for one veil and any colour of the
+ * picture: the veil, what of the relief lies on the glass there, and the shadow
+ * of the text itself. These layers all blend in a straight line, so together
  * they are one factor and one sum a channel. A drawing asks this so often that
- * going through the layers one by one takes most of the time.
+ * going through the layers one by one takes most of the time. The tests do that,
+ * to compare (`behindText`).
  */
 export function lightBehindText(veil: Rgb, strength: number, { lift, dim, cover, shade }: OnVeil, relief = 1): (picture: Rgb) => number {
 	const [lifted, dimmed] = [lift * relief, dim * relief];
@@ -759,17 +756,19 @@ export function capsuleVeil(behind: Behind, needs: VeilNeeds, page: PageVeil, ga
 	// A capsule is so small that all of its title can lie on the one bright spot behind it, so nothing is spared here.
 	const everywhere = asker(behind);
 	// A capsule is drawn without the relief of the page, so nothing of that lies under its title and icons.
-	const under = (picture: Rgb, color: Rgb, strength: number, halo: number, shade: Rgb): Rgb =>
-		behindText(picture, color, strength, { lift: 0, dim: 0, cover: haloCover(needs.halo?.text, halo), shade });
+	const readsUnder = (reads: Reading, color: Rgb, strength: number, halo: number, shade: Rgb): ((picture: Rgb) => number) => {
+		const light = lightBehindText(color, strength, { lift: 0, dim: 0, cover: haloCover(needs.halo?.text, halo), shade });
+		return (picture) => reads(light(picture));
+	};
 	/** An ink on the colour that suits it: how well it reads on any other, and what it has to reach. */
-	const inkOn = (ink: Rgb, natural: Rgb): { natural: Rgb; reads: (color: Rgb) => number; reading: number; marks: number } => {
-		const reads = contrastWith(ink);
-		const most = reads(natural);
+	const inkOn = (ink: Rgb, natural: Rgb): { natural: Rgb; reads: Reading; reading: number; marks: number } => {
+		const reads = contrastAgainst(ink);
+		const most = reads(luminance(natural));
 		return { natural, reads, reading: Math.min(ratio, most) - 1e-9, marks: Math.min(needs.marks, most) - 1e-9 };
 	};
 	type Ink = ReturnType<typeof inkOn>;
 	const carries = ({ natural, reads, reading, marks }: Ink, color: Rgb, strength: number): boolean =>
-		everywhere((picture) => reads(under(picture, color, strength, 0, natural)), marks) && everywhere((picture) => reads(under(picture, color, strength, full, natural)), reading);
+		everywhere(readsUnder(reads, color, strength, 0, natural), marks) && everywhere(readsUnder(reads, color, strength, full, natural), reading);
 	const thinnest = (ink: Ink, color = ink.natural, from = needs.veil): number => weakest(from, (strength) => carries(ink, color, strength));
 	// Which ink suits is a question about the picture, so it is settled in the picture's own colours. A tint has no
 	// say in it. The other ink reads the theme the other way round.
@@ -786,7 +785,7 @@ export function capsuleVeil(behind: Behind, needs: VeilNeeds, page: PageVeil, ga
 		strength = thinnest(ink, color);
 	}
 	let step = 0;
-	while (step < HALO_STEPS * full && !everywhere((picture) => ink.reads(under(picture, color, strength, step / HALO_STEPS, ink.natural)), ink.reading)) step += 1;
+	while (step < HALO_STEPS * full && !everywhere(readsUnder(ink.reads, color, strength, step / HALO_STEPS, ink.natural), ink.reading)) step += 1;
 	const halo = step / HALO_STEPS;
 	return { color, strength, halo, large: halo, plate: 0, relief: page.relief, turned, ink: turned ? needs.other?.text ?? background : text, natural: ink.natural };
 }
@@ -828,11 +827,13 @@ export function capsulesInOwn(behind: readonly Behind[], usual: readonly Capsule
 /** One of them by itself. */
 export function capsuleInOwn(behind: Behind, usual: CapsuleVeil, needs: VeilNeeds): CapsuleVeil {
 	const everywhere = asker(behind);
-	const reads = contrastWith(needs.text);
+	const reads = contrastAgainst(needs.text);
 	const shade = needs.paper ?? usual.natural;
-	const carries = (halo: number, target: number): boolean =>
-		everywhere((picture) => reads(behindText(picture, usual.color, usual.strength, { lift: 0, dim: 0, cover: haloCover(needs.halo?.text, halo), shade })), target - 1e-9);
-	const reading = Math.min(needs.ratio || LARGE_RATIO, ownTarget(reads(shade), needs.ratio));
+	const carries = (halo: number, target: number): boolean => {
+		const light = lightBehindText(usual.color, usual.strength, { lift: 0, dim: 0, cover: haloCover(needs.halo?.text, halo), shade });
+		return everywhere((picture) => reads(light(picture)), target - 1e-9);
+	};
+	const reading = Math.min(needs.ratio || LARGE_RATIO, ownTarget(reads(luminance(shade)), needs.ratio));
 	const strongest = needs.halo ? HALO_STEPS : 0;
 	let step = 0;
 	// A pale shadow on deep glass, or the other way round, can also do harm. So this is not only a search for enough of it.

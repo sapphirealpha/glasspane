@@ -8,7 +8,9 @@ import {
 	WALLPAPER_FITS,
 	WALLPAPER_KINDS,
 	WINDOWS_MATERIALS,
+	type MacMaterial,
 	type WallpaperKind,
+	type WindowsMaterial,
 } from '../settings/model';
 import type { SettingsContext } from './context';
 import { isImage } from './images';
@@ -63,29 +65,17 @@ export function glassPage(context: SettingsContext): SettingDefinitionPage {
 /** Only the materials of this system. The choice for the other one stays in the look. */
 function materialRows(context: SettingsContext): SettingDefinition[] {
 	const visible = (): boolean => context.look.glass.mode === 'native';
-	if (process.platform === 'win32') {
-		return [
-			note(t('glass.note'), t('glass.note.windows'), visible),
-			{
-				name: t('glass.material'),
-				desc: t('glass.material.windows'),
-				visible,
-				control: choice('look.glass.windowsMaterial', WINDOWS_MATERIALS, (material) => t(`glass.material.${material}`)),
-			},
-		];
-	}
-	if (process.platform === 'darwin') {
-		return [
-			note(t('glass.note'), t('glass.note.mac'), visible),
-			{
-				name: t('glass.material'),
-				desc: t('glass.material.mac'),
-				visible,
-				control: choice('look.glass.macMaterial', MAC_MATERIALS, (material) => t(`glass.material.${material}`)),
-			},
-		];
-	}
-	return [];
+	const rows = (system: 'windows' | 'mac', materials: readonly (WindowsMaterial | MacMaterial)[]): SettingDefinition[] => [
+		note(t('glass.note'), t(`glass.note.${system}`), visible),
+		{
+			name: t('glass.material'),
+			desc: t(`glass.material.${system}`),
+			visible,
+			control: choice(`look.glass.${system}Material`, materials, (material) => t(`glass.material.${material}`)),
+		},
+	];
+	if (process.platform === 'win32') return rows('windows', WINDOWS_MATERIALS);
+	return process.platform === 'darwin' ? rows('mac', MAC_MATERIALS) : [];
 }
 
 export function wallpaperPage(context: SettingsContext): SettingDefinitionPage {
@@ -111,21 +101,11 @@ export function wallpaperPage(context: SettingsContext): SettingDefinitionPage {
 				visible: only('builtin'),
 				control: choice('look.wallpaper.builtin', BUILTIN_WALLPAPERS, (name) => t(`wallpaper.builtin.${name}`)),
 			},
-			{
-				name: t('wallpaper.from'),
+			...(['from', 'via', 'to'] as const).map((stop): SettingDefinition => ({
+				name: t(`wallpaper.${stop}`),
 				visible: only('gradient'),
-				control: { type: 'color', key: 'look.wallpaper.gradient.from' },
-			},
-			{
-				name: t('wallpaper.via'),
-				visible: only('gradient'),
-				control: { type: 'color', key: 'look.wallpaper.gradient.via' },
-			},
-			{
-				name: t('wallpaper.to'),
-				visible: only('gradient'),
-				control: { type: 'color', key: 'look.wallpaper.gradient.to' },
-			},
+				control: { type: 'color', key: `look.wallpaper.gradient.${stop}` },
+			})),
 			{
 				name: t('wallpaper.angle'),
 				desc: t('wallpaper.angle.desc'),
