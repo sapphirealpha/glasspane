@@ -2,14 +2,12 @@ import { ButtonComponent, Notice, type Setting, type SettingDefinitionPage, type
 import { t } from '../i18n';
 import { MAX_SAVED_LOOKS, type Look, type SavedLook } from '../settings/model';
 import { BUILTIN_LOOKS } from '../settings/presets';
-import { exportLook } from '../settings/transfer';
+import { exportLook, importLook } from '../settings/transfer';
 import type { SettingsContext } from './context';
 import { ConfirmModal, ImportModal, NameModal } from './modals';
 import { fingerprint, namedLooks, nameOf, uniqueName } from './named-looks';
 import { buttonRow, iconButton } from './rows';
-
-/** Long enough for the download to have started. */
-const REVOKE_DELAY_MS = 10_000;
+import { copyText, downloadText, fileName } from './share';
 
 export function looksPage(context: SettingsContext): SettingDefinitionPage {
 	return {
@@ -65,6 +63,7 @@ function saveRow(context: SettingsContext): SettingDefinitionRender {
 				action: t('looks.save.button'),
 				initial: uniqueName(t('looks.name.default'), taken),
 				taken,
+				takenMessage: t('looks.name.taken'),
 				onSubmit: (name) => context.changeSaved([...context.plugin.data.saved, createSaved(name, context.look)]),
 			}).open();
 		},
@@ -81,7 +80,7 @@ function exportRow(context: SettingsContext): SettingDefinitionRender {
 		desc: t('looks.export.desc'),
 		render: (setting) => {
 			setting.addButton((button) => {
-				button.setButtonText(t('looks.export.copy')).onClick(() => copyText(setting.settingEl, exported().text));
+				button.setButtonText(t('looks.export.copy')).onClick(() => copyText(setting.settingEl, exported().text, { copied: t('looks.export.copied'), failed: t('looks.export.failed') }));
 			});
 			setting.addButton((button) => {
 				button.setButtonText(t('looks.export.file')).onClick(() => {
@@ -93,37 +92,23 @@ function exportRow(context: SettingsContext): SettingDefinitionRender {
 	};
 }
 
-async function copyText(el: HTMLElement, text: string): Promise<void> {
-	try {
-		// The clipboard only accepts text from the focused window, and settings have a window of their own.
-		await el.win.navigator.clipboard.writeText(text);
-		new Notice(t('looks.export.copied'));
-	} catch (error) {
-		console.error('Glasspane: the look could not be copied', error);
-		new Notice(t('looks.export.failed'));
-	}
-}
-
-function downloadText(el: HTMLElement, name: string, text: string): void {
-	const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-	const link = el.createEl('a', { href: url, attr: { download: name } });
-	link.click();
-	link.remove();
-	window.setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS);
-}
-
-/** Replaces what Windows and macOS do not allow in file names. */
-function fileName(name: string): string {
-	return `${name.replace(/[\\/:*?"<>|]/g, '-')}.glasspane.json`;
-}
-
 function importRow(context: SettingsContext): SettingDefinitionRender {
 	return buttonRow({
 		name: t('looks.import.name'),
 		desc: t('looks.import.desc'),
 		button: t('looks.import.button'),
 		onClick: () => {
-			new ImportModal(context.app, {
+			new ImportModal<Look>(context.app, {
+				title: t('looks.import.name'),
+				action: t('looks.apply'),
+				waiting: t('import.waiting'),
+				foundName: (name) => t('import.found', { name }),
+				found: t('import.found.desc'),
+				fallbackName: t('looks.name.default'),
+				read: (text) => {
+					const result = importLook(text);
+					return result.ok ? { ok: true, name: result.name, content: result.look } : result;
+				},
 				canKeep: context.plugin.data.saved.length < MAX_SAVED_LOOKS,
 				onImport: (name, look, keep) => {
 					context.replaceLook(look);
@@ -164,6 +149,7 @@ function fillSavedRow(context: SettingsContext, setting: Setting, entry: SavedLo
 			action: t('looks.rename'),
 			initial: name,
 			taken: namedLooks(plugin.data.saved.filter((saved) => saved.id !== id)).map((other) => other.name),
+			takenMessage: t('looks.name.taken'),
 			onSubmit: (next) => replace((saved) => ({ ...saved, name: next })),
 		}).open();
 	});

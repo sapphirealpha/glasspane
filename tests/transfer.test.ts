@@ -82,7 +82,7 @@ void test('text that is no JSON is refused', () => {
 });
 
 void test('JSON that is no look is refused', () => {
-	for (const text of ['null', '1', '"x"', '[]', '{}', `[${file()}]`]) assertRefused(text, 'not-a-look');
+	for (const text of ['null', '1', '"x"', '[]', '{}', `[${file()}]`]) assertRefused(text, 'wrong-kind');
 	const damaged = [
 		{ format: 'other' },
 		{ format: 'GLASSPANE-LOOK' },
@@ -100,14 +100,14 @@ void test('JSON that is no look is refused', () => {
 		{ look: [] },
 		{ look: 'x' },
 	];
-	for (const fields of damaged) assertRefused(file(fields), 'not-a-look', JSON.stringify(fields));
-	assertRefused('{ "__proto__": { "format": "glasspane-look", "version": 1, "look": {} } }', 'not-a-look');
+	for (const fields of damaged) assertRefused(file(fields), 'wrong-kind', JSON.stringify(fields));
+	assertRefused('{ "__proto__": { "format": "glasspane-look", "version": 1, "look": {} } }', 'wrong-kind');
 });
 
 void test('a file from a later version says so, even when its look is stored differently', () => {
 	assertRefused(file({ version: 2 }), 'newer-version');
 	assertRefused(file({ version: 2, look: undefined, looks: [] }), 'newer-version');
-	assertRefused(file({ version: 99, format: 'other' }), 'not-a-look');
+	assertRefused(file({ version: 99, format: 'other' }), 'wrong-kind');
 });
 
 void test('the size limit counts bytes and applies before parsing', () => {

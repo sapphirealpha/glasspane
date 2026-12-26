@@ -2,6 +2,7 @@ import {
 	BUILTIN_WALLPAPERS,
 	DENSITIES,
 	GLASS_MODES,
+	LATER_KINDS,
 	LAYOUTS,
 	LIMITS,
 	MAC_MATERIALS,
@@ -31,7 +32,9 @@ import {
 	type Look,
 	type OptionalColor,
 	type PageGlass,
+	type PagePicture,
 	type PageRule,
+	type PageRuleKind,
 	type Range,
 	type RegionLook,
 	type SavedLook,
@@ -111,6 +114,19 @@ export function sanitizeVaultPath(value: unknown): string {
  */
 function rulePath(value: unknown): string {
 	return typeof value === 'string' && isPlainPath(value) ? value : '';
+}
+
+/** The name of a tag without the #. */
+export function sanitizeTag(value: unknown): string {
+	const tag = rulePath(value).replace(/^#/, '');
+	return /[\s#]/.test(tag) ? '' : tag;
+}
+
+/** What a rule is about. The one for every note is about no place, so there can be only one. */
+function rulePlace(kind: PageRuleKind, value: unknown): string {
+	if (kind === 'vault') return '';
+	if (kind === 'tag') return sanitizeTag(value);
+	return kind === 'style' ? sanitizeName(value) : rulePath(value);
 }
 
 export function sanitizeName(value: unknown): string {
@@ -196,17 +212,27 @@ export function sanitizeLook(value: unknown): Look {
 	};
 }
 
-export function sanitizePageGlass(value: unknown): PageGlass {
+function pagePicture(value: unknown): PagePicture {
 	const base = defaultPageGlass();
 	const raw = dict(value);
 	return {
-		source: oneOf(raw.source, PAGE_SOURCES, base.source),
-		scene: oneOf(raw.scene, PAGE_SCENES, base.scene),
 		image: sanitizeVaultPath(raw.image),
-		fit: oneOf(raw.fit, PAGE_FITS, base.fit),
 		zoom: clampNumber(raw.zoom, LIMITS.zoom, base.zoom),
 		focusX: clampNumber(raw.focusX, LIMITS.focus, base.focusX),
 		focusY: clampNumber(raw.focusY, LIMITS.focus, base.focusY),
+	};
+}
+
+export function sanitizePageGlass(value: unknown): PageGlass {
+	const base = defaultPageGlass();
+	const raw = dict(value);
+	const dark = pagePicture(raw.dark);
+	return {
+		source: oneOf(raw.source, PAGE_SOURCES, base.source),
+		scene: oneOf(raw.scene, PAGE_SCENES, base.scene),
+		...pagePicture(raw),
+		dark: dark.image === '' ? null : dark,
+		fit: oneOf(raw.fit, PAGE_FITS, base.fit),
 		fill: oneOf(raw.fill, PAGE_FILLS, base.fill),
 		fillColor: normalizeHex(raw.fillColor),
 		blur: clampNumber(raw.blur, LIMITS.blur, base.blur),
@@ -240,10 +266,11 @@ function pageRules(value: unknown): PageRule[] {
 	for (const entry of value) {
 		const raw = dict(entry);
 		const id = sanitizeId(raw.id);
-		const kind = oneOf(raw.kind, PAGE_RULE_KINDS, 'note');
-		// The rule for every note is about no place, so there can be only one.
-		const path = kind === 'vault' ? '' : rulePath(raw.path);
-		const target = `${kind}:${path}`;
+		const written = oneOf(raw.kind, PAGE_RULE_KINDS, 'note');
+		const kind = (written === 'note' && LATER_KINDS.find((later) => id.startsWith(`${later}-`))) || written;
+		const path = rulePlace(kind, raw.path);
+		// The app does not tell capital letters apart in a tag.
+		const target = `${kind}:${kind === 'tag' ? path.toLowerCase() : path}`;
 		if (!id || (!path && kind !== 'vault') || ids.has(id) || targets.has(target)) continue;
 		ids.add(id);
 		targets.add(target);

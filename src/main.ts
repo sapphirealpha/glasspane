@@ -4,7 +4,8 @@ import { t } from './i18n';
 import { CaretPlate } from './pages/caret';
 import { tellOfSize } from './pages/drawn-views';
 import { PageGlassLayer } from './pages/page-glass';
-import { followAll, followRename, ruleFor, saysNothingNew, sharedRule } from './pages/page-rules';
+import { NO_FACTS, factsOf, type PageFacts } from './pages/page-facts';
+import { followAll, followRename, ruleFor, ruleForAll, saysNothingNew, sharedRule, stylesAmong } from './pages/page-rules';
 import { subjectOf } from './pages/page-views';
 import { BootGuard } from './safety/boot-guard';
 import { isRisky } from './safety/risk';
@@ -14,6 +15,7 @@ import {
 	MAX_PAGE_RULES,
 	defaultLook,
 	defaultPageGlass,
+	ruleId,
 	type DevicePrefs,
 	type GlasspaneData,
 	type Look,
@@ -27,9 +29,11 @@ import { withPath } from './settings/path';
 import { sanitizeData, sanitizeDevicePrefs, sanitizeLook, sanitizePageGlass } from './settings/sanitize';
 import { ICON, lendIcon } from './ui/icon';
 import { LookPicker } from './ui/look-picker';
-import { addPageGlassItems, ruleKindOf } from './ui/page-menu';
+import { ruleKindOf } from './ui/page-kind';
+import { addPageGlassItems } from './ui/page-menu';
 import { PageGlassModal } from './ui/page-modal';
 import { GlasspaneSettingTab } from './ui/settings-tab';
+import { pickStyleFor } from './ui/styles';
 
 const DEVICE_KEY = 'glasspane-device';
 const SAVE_DELAY_MS = 400;
@@ -222,11 +226,12 @@ export default class GlasspanePlugin extends Plugin {
 		// Whoever is just giving a page its glass goes on with that.
 		for (const made of open) {
 			if (this.pageRule(made.kind, made.path) || this.data.pages.length >= MAX_PAGE_RULES) continue;
-			const glass = (saysNothingNew(pages, made) && sharedRule(this.data.pages, made)?.glass) || made.glass;
+			const facts = this.factsFor(made);
+			const glass = (saysNothingNew(pages, made, facts) && sharedRule(this.data.pages, made, facts)?.glass) || made.glass;
 			const rule = { ...made, glass };
 			this.data = { ...this.data, pages: [...this.data.pages, rule] };
 			// Written back without anything new in it, the file would go back and forth between two computers.
-			if (!saysNothingNew(this.data.pages, rule)) this.requestSave();
+			if (!saysNothingNew(this.data.pages, rule, facts)) this.requestSave();
 		}
 		this.engine.requestRefresh();
 		this.settingTab?.update();
@@ -288,9 +293,10 @@ export default class GlasspanePlugin extends Plugin {
 		this.commit();
 	}
 
-	/** The rule for exactly this note or folder, or for every note, which is about no path. */
+	/** The rule for exactly this note or folder, or for every note, which is about no path. In a tag capital letters do not count. */
 	pageRule(kind: PageRuleKind, path: string): PageRule | null {
-		return this.data.pages.find((rule) => rule.kind === kind && rule.path === path) ?? null;
+		const isSame = (other: string): boolean => (kind === 'tag' ? other.toLowerCase() === path.toLowerCase() : other === path);
+		return this.data.pages.find((rule) => rule.kind === kind && isSame(rule.path)) ?? null;
 	}
 
 	/** Opens the dialog for a note or folder, and gives it glass to start with when it has none of its own. */
@@ -305,12 +311,41 @@ export default class GlasspanePlugin extends Plugin {
 			new Notice(t('pages.add.full', { max: MAX_PAGE_RULES }));
 			return;
 		}
-		// Starts with what the page shows now, which can come from its folder or from the glass of all notes.
-		const shared = ruleFor(pages, path);
-		const rule: PageRule = { id: crypto.randomUUID(), kind, path, glass: shared?.glass ?? defaultPageGlass() };
+		// Starts with what the page shows now, which can come from its style, its tag, its folder or from the glass of all notes.
+		const shared = kind === 'tag' ? ruleForAll(pages) : ruleFor(pages, path, kind === 'note' ? factsOf(this.app, path) : NO_FACTS);
+		const rule: PageRule = { id: ruleId(kind), kind, path, glass: shared?.glass ?? defaultPageGlass() };
 		this.fresh.add(rule.id);
 		this.replacePages([...pages, rule]);
 		new PageGlassModal(this, rule, true).open();
+	}
+
+	/** What the note of a rule says about itself. A folder says nothing. */
+	factsFor({ kind, path }: Pick<PageRule, 'kind' | 'path'>): PageFacts {
+		return kind === 'note' ? factsOf(this.app, path) : NO_FACTS;
+	}
+
+	get styles(): PageRule[] {
+		return stylesAmong(this.data.pages);
+	}
+
+	/** Gives a note or a folder this glass, whatever it had before. The same for a style, which is made that way. Returns whether there was room for it. */
+	setPageGlass(kind: PageRuleKind, path: string, glass: PageGlass): boolean {
+		const own = this.pageRule(kind, path);
+		if (own) {
+			this.changePageGlass(own.id, glass);
+			return true;
+		}
+		if (this.data.pages.length >= MAX_PAGE_RULES) {
+			new Notice(t('pages.add.full', { max: MAX_PAGE_RULES }));
+			return false;
+		}
+		this.replacePages([...this.data.pages, { id: ruleId(kind), kind, path, glass: sanitizePageGlass(glass) }]);
+		return true;
+	}
+
+	/** Notes that name the style in their properties have to be told the new name by hand. */
+	renameStyle(id: string, name: string): void {
+		this.replacePages(this.data.pages.map((rule) => (rule.id === id ? { ...rule, path: name } : rule)));
 	}
 
 	/** Gives every note without a rule of its own this glass, or takes it from them. The rules of single notes and folders stay as they are. */
@@ -461,7 +496,7 @@ export default class GlasspanePlugin extends Plugin {
 		if (this.isSaveDue) return;
 		// An unconfirmed look never reaches the disk: a crash during a trial comes back safe.
 		const look = this.trial.confirmed ?? this.data.look;
-		const pages = this.data.pages.filter((rule) => !this.fresh.has(rule.id) || !saysNothingNew(this.data.pages, rule));
+		const pages = this.data.pages.filter((rule) => !this.fresh.has(rule.id) || !saysNothingNew(this.data.pages, rule, this.factsFor(rule)));
 		if (await this.file.save({ ...this.data, look, pages })) {
 			this.forgetFailures();
 			return;
@@ -490,7 +525,7 @@ export default class GlasspanePlugin extends Plugin {
 		if (!view || subject === null) return null;
 		const file = view instanceof FileView ? view.file : null;
 		if (file && ruleKindOf(file) === 'note') return { kind: 'note', path: file.path };
-		return ruleFor(this.data.pages, subject);
+		return ruleFor(this.data.pages, subject, factsOf(this.app, subject));
 	}
 
 	private addCommands(): void {
@@ -504,6 +539,17 @@ export default class GlasspanePlugin extends Plugin {
 				const page = this.currentPage();
 				if (!checking && page) this.editPageGlass(page.kind, page.path);
 				return page !== null;
+			},
+		});
+		this.addCommand({
+			id: 'use-style',
+			name: t('styles.menu'),
+			icon: 'swatch-book',
+			checkCallback: (checking) => {
+				const page = this.styles.length > 0 ? this.currentPage() : null;
+				if (page?.kind !== 'note') return false;
+				if (!checking) pickStyleFor(this, page.kind, page.path);
+				return true;
 			},
 		});
 		this.addCommand({ id: 'page-glass-for-all', name: t('command.pageGlassForAll'), icon: ICON, callback: () => this.editPageGlass('vault', '') });

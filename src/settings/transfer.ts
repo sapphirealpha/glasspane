@@ -1,22 +1,43 @@
-import type { Look } from './model';
-import { isRecord, sanitizeLook, sanitizeName } from './sanitize';
+import { defaultPageGlass, type Look, type PageGlass } from './model';
+import { isRecord, sanitizeLook, sanitizeName, sanitizePageGlass } from './sanitize';
 
-/** Looks as files that people pass around. Import trusts nothing about the text it gets. */
+/** Looks, and styles for pages, as files that people pass around. Import trusts nothing about the text it gets. */
 
-const FORMAT = 'glasspane-look';
+const LOOK_FORMAT = 'glasspane-look';
+const STYLE_FORMAT = 'glasspane-style';
 const VERSION = 1;
 /** An export is a few kB, so anything near this size is something else. */
 const MAX_BYTES = 100_000;
 
-export type ImportError = 'too-large' | 'not-json' | 'not-a-look' | 'newer-version';
+export type ImportError = 'too-large' | 'not-json' | 'wrong-kind' | 'newer-version';
 
-export type ImportResult = { ok: true; name: string; look: Look } | { ok: false; error: ImportError };
+type Failure = { ok: false; error: ImportError };
+export type ImportResult = { ok: true; name: string; look: Look } | Failure;
+export type StyleImportResult = { ok: true; name: string; glass: PageGlass } | Failure;
+
+function pack(format: string, name: string, content: Record<string, unknown>): string {
+	return JSON.stringify({ format, version: VERSION, name: sanitizeName(name), ...content }, null, '\t');
+}
 
 export function exportLook(name: string, look: Look): string {
-	return JSON.stringify({ format: FORMAT, version: VERSION, name: sanitizeName(name), look: portable(look) }, null, '\t');
+	return pack(LOOK_FORMAT, name, { look: portable(look) });
+}
+
+export function exportStyle(name: string, glass: PageGlass): string {
+	return pack(STYLE_FORMAT, name, { glass: portableGlass(glass) });
 }
 
 export function importLook(text: string): ImportResult {
+	const file = unpack(text, LOOK_FORMAT, 'look');
+	return file.ok ? { ok: true, name: file.name, look: portable(file.content) } : file;
+}
+
+export function importStyle(text: string): StyleImportResult {
+	const file = unpack(text, STYLE_FORMAT, 'glass');
+	return file.ok ? { ok: true, name: file.name, glass: portableGlass(file.content) } : file;
+}
+
+function unpack(text: string, format: string, key: string): { ok: true; name: string; content: unknown } | Failure {
 	if (isTooLarge(text)) return { ok: false, error: 'too-large' };
 	let file: unknown;
 	try {
@@ -24,11 +45,11 @@ export function importLook(text: string): ImportResult {
 	} catch {
 		return { ok: false, error: 'not-json' };
 	}
-	if (!isRecord(file) || file.format !== FORMAT || typeof file.version !== 'number') return { ok: false, error: 'not-a-look' };
-	// Judged before the look itself, because a later version may store it differently.
+	if (!isRecord(file) || file.format !== format || typeof file.version !== 'number') return { ok: false, error: 'wrong-kind' };
+	// Judged before the content itself, because a later version may store it differently.
 	if (file.version > VERSION) return { ok: false, error: 'newer-version' };
-	if (file.version !== VERSION || !isRecord(file.look)) return { ok: false, error: 'not-a-look' };
-	return { ok: true, name: sanitizeName(file.name), look: portable(file.look) };
+	if (file.version !== VERSION || !isRecord(file[key])) return { ok: false, error: 'wrong-kind' };
+	return { ok: true, name: sanitizeName(file.name), content: file[key] };
 }
 
 function isTooLarge(text: string): boolean {
@@ -40,4 +61,11 @@ function portable(value: unknown): Look {
 	const look = sanitizeLook(value);
 	const { kind } = look.wallpaper;
 	return { ...look, wallpaper: { ...look.wallpaper, kind: kind === 'image' ? 'builtin' : kind, image: '' } };
+}
+
+/** The same for the pictures of a page, and for how they lie there, which says nothing about any other picture. */
+function portableGlass(value: unknown): PageGlass {
+	const { source, ...glass } = sanitizePageGlass(value);
+	const { image, zoom, focusX, focusY, dark } = defaultPageGlass();
+	return { ...glass, source: source === 'image' ? 'scene' : source, image, zoom, focusX, focusY, dark };
 }

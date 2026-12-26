@@ -7,7 +7,9 @@ import { DrawnViews, tellOfSize } from './drawn-views';
 import { PAGE_CLASS, type GlassPane, type PageTone, type PaneLook } from './glass-pane';
 import { GlassPicture } from './glass-picture';
 import { alone, type Place } from './framing';
+import { shownGlass } from './dark-picture';
 import { NotePane } from './note-pane';
+import { factsOf } from './page-facts';
 import { isSameGlass, leaderOf, ruleFor, ruleForAll } from './page-rules';
 import { subjectOf } from './page-views';
 import { PictureStore, pictureSource } from './picture-store';
@@ -75,9 +77,10 @@ export class PageGlassLayer extends Component {
 	}
 
 	override onload(): void {
-		const { workspace, vault } = this.app;
+		const { workspace, vault, metadataCache } = this.app;
 		const refreshIfWallpaper = (file: TAbstractFile): void => {
-			if (this.state().rules.some(({ glass }) => glass.source === 'image' && normalizePath(glass.image) === file.path)) this.sync();
+			const isShown = ({ source, image, dark }: PageGlass): boolean => source === 'image' && [image, dark?.image ?? ''].some((path) => normalizePath(path) === file.path);
+			if (this.state().rules.some(({ glass }) => isShown(glass))) this.sync();
 		};
 		workspace.onLayoutReady(() => {
 			this.active = true;
@@ -88,6 +91,13 @@ export class PageGlassLayer extends Component {
 			this.registerEvent(vault.on('delete', refreshIfWallpaper));
 			this.registerEvent(vault.on('rename', refreshIfWallpaper));
 		});
+		// Tags and properties are known a moment after the note is open, and can change while it is.
+		this.registerEvent(metadataCache.on('changed', () => this.sync()));
+		const known = metadataCache.on('resolved', () => {
+			metadataCache.offref(known);
+			this.sync();
+		});
+		this.registerEvent(known);
 		this.registerEvent(workspace.on('layout-change', () => this.sync()));
 		this.registerEvent(workspace.on('file-open', () => this.sync()));
 		this.registerEvent(workspace.on('active-leaf-change', () => this.sync()));
@@ -336,8 +346,13 @@ export class PageGlassLayer extends Component {
 		return this.shownPages(ruleId).flatMap((host) => this.resultOf(host) ?? []);
 	}
 
-	imageMissing(glass: PageGlass): boolean {
-		return glass.source === 'image' && glass.image !== '' && this.imageUrl(glass) === null;
+	imageMissing({ source, image }: PageGlass): boolean {
+		return source === 'image' && image !== '' && this.isMissing(image);
+	}
+
+	/** Whether there is no file with this path in the vault. */
+	isMissing(image: string): boolean {
+		return this.urlOf(image) === null;
 	}
 
 	/** Called after a page was drawn. Returns the unsubscribe function. */
@@ -350,20 +365,29 @@ export class PageGlassLayer extends Component {
 		const pages = new Map<HTMLElement, PageRule>();
 		this.app.workspace.iterateAllLeaves(({ view }) => {
 			const path = isFloating(view.containerEl) ? null : subjectOf(view);
-			const rule = path === null ? null : ruleFor(rules, path);
+			const rule = path === null ? null : ruleFor(rules, path, factsOf(this.app, path));
 			if (rule) pages.set(view.containerEl, rule);
 		});
 		return pages;
 	}
 
-	private lookOf(glass: PageGlass, tone: PageTone): PaneLook {
+	private lookOf(own: PageGlass, tone: PageTone): PaneLook {
+		const glass = shownGlass(own, tone.dark);
 		const picture = pictureSource(glass, this.imageUrl(glass), tone.dark);
 		return { glass, tone, picture, fallback: { scene: glass.scene, dark: tone.dark } };
 	}
 
+	/** Whether pages are drawn for dark mode. */
+	get isDark(): boolean {
+		return this.state().tone?.dark ?? this.app.workspace.containerEl.ownerDocument.body.classList.contains('theme-dark');
+	}
+
 	private imageUrl(glass: PageGlass): string | null {
-		if (glass.source !== 'image' || !glass.image) return null;
-		const file = this.app.vault.getFileByPath(normalizePath(glass.image));
+		return glass.source === 'image' && glass.image ? this.urlOf(glass.image) : null;
+	}
+
+	private urlOf(image: string): string | null {
+		const file = this.app.vault.getFileByPath(normalizePath(image));
 		return file ? this.app.vault.getResourcePath(file) : null;
 	}
 

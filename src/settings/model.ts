@@ -158,18 +158,24 @@ export type PageFit = (typeof PAGE_FITS)[number];
 export const PAGE_FILLS = ['extend', 'mirror', 'color'] as const;
 export type PageFill = (typeof PAGE_FILLS)[number];
 
-/** Glass on the notes the user picks. It is drawn once per page and size, never live. */
-export interface PageGlass {
-	source: PageSource;
-	scene: PageScene;
+/** A picture of the user's own, and how it lies on the page. */
+export interface PagePicture {
 	/** Vault-relative path. */
 	image: string;
-	fit: PageFit;
 	/** Size of the picture in percent of what `fit` gives. */
 	zoom: number;
 	/** Which part of the picture shows, or where on the page it lies, percent: 0 is all the way to the left or up. */
 	focusX: number;
 	focusY: number;
+}
+
+/** Glass on the notes the user picks. It is drawn once per page and size, never live. */
+export interface PageGlass extends PagePicture {
+	source: PageSource;
+	scene: PageScene;
+	/** Another picture for dark mode. Null shows the same one in both. */
+	dark: PagePicture | null;
+	fit: PageFit;
 	fill: PageFill;
 	/** Null takes a color from the edge of the picture. */
 	fillColor: OptionalColor;
@@ -206,14 +212,25 @@ export interface PageGlass {
 	sidebars: boolean;
 }
 
-/** One note, all notes in a folder, or every note that no other rule is about. */
-export const PAGE_RULE_KINDS = ['note', 'folder', 'vault'] as const;
+/**
+ * One note, all notes in a folder, all with a tag, or every note that no other rule is about. A style is a glass of the
+ * user's own under a name. It is about no note by itself, but notes can name it in their properties.
+ */
+export const PAGE_RULE_KINDS = ['note', 'folder', 'tag', 'vault', 'style'] as const;
 export type PageRuleKind = (typeof PAGE_RULE_KINDS)[number];
+
+/** Kinds that 0.1.1 does not know. It takes them for notes, and writes them back that way, but leaves the id alone. So that says it too. */
+export const LATER_KINDS = ['tag', 'style'] as const satisfies readonly PageRuleKind[];
+
+export function ruleId(kind: PageRuleKind): string {
+	const id = crypto.randomUUID();
+	return (LATER_KINDS as readonly PageRuleKind[]).includes(kind) ? `${kind}-${id}` : id;
+}
 
 export interface PageRule {
 	id: string;
 	kind: PageRuleKind;
-	/** Vault-relative path of a note, or of a folder whose notes all get this glass. */
+	/** Vault-relative path of a note, or of a folder whose notes all get this glass. For a tag its name without the #, and for a style the name of that. */
 	path: string;
 	glass: PageGlass;
 }
@@ -293,10 +310,11 @@ export function defaultPageGlass(): PageGlass {
 		source: 'scene',
 		scene: 'ribbons',
 		image: '',
-		fit: 'cover',
 		zoom: 100,
 		focusX: 50,
 		focusY: 50,
+		dark: null,
+		fit: 'cover',
 		fill: 'extend',
 		fillColor: null,
 		blur: 0,

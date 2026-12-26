@@ -1,13 +1,16 @@
 import { TFile, TFolder, type Setting, type SettingDefinitionPage, type SettingDefinitionRender, type TAbstractFile } from 'obsidian';
 import { t } from '../i18n';
+import { allTags } from '../pages/page-facts';
 import { MAX_PAGE_RULES, type PageRule } from '../settings/model';
 import type { SettingsContext } from './context';
-import { ruleKindOf } from './page-menu';
-import { VaultPicker } from './page-modal';
+import { ruleKindOf, wallpaperOf } from './page-kind';
+import { TagPicker, VaultPicker } from './pickers';
 import { iconButton } from './rows';
+import { howRow, importStyleRow, styleRow } from './styles';
 
 export function pagesPage(context: SettingsContext): SettingDefinitionPage {
-	const { pages } = context.plugin.data;
+	const { styles } = context.plugin;
+	const pages = context.plugin.data.pages.filter(({ kind }) => kind !== 'style');
 	return {
 		type: 'page',
 		name: t('pages.title'),
@@ -17,6 +20,8 @@ export function pagesPage(context: SettingsContext): SettingDefinitionPage {
 			forAllRow(context),
 			addRow(context),
 			{ type: 'list', heading: t('pages.list'), emptyState: t('pages.list.empty'), items: pages.filter(({ kind }) => kind !== 'vault').map((rule) => ruleRow(context, rule)) },
+			{ type: 'group', heading: t('styles.title'), items: [howRow(), importStyleRow(context)] },
+			{ type: 'list', heading: t('styles.saved'), emptyState: t('styles.saved.empty'), items: styles.map((style) => styleRow(context, style)) },
 		],
 	};
 }
@@ -60,20 +65,28 @@ function addRow(context: SettingsContext): SettingDefinitionRender {
 					.setDisabled(full)
 					.onClick(() => new VaultPicker<TFolder>(app, app.vault.getAllFolders(false), t('pages.pick.folder'), edit).open());
 			});
+			setting.addButton((button) => {
+				button
+					.setButtonText(t('pages.add.tag'))
+					.setDisabled(full)
+					.onClick(() => new TagPicker(app, allTags(app), (tag) => plugin.editPageGlass('tag', tag)).open());
+			});
 		},
 	};
 }
 
+const ROW_TEXTS = { note: 'pages.row.note', folder: 'pages.row.folder', tag: 'pages.row.tag' } as const;
+
 function ruleRow({ app, plugin }: SettingsContext, { id, kind, path, glass }: PageRule): SettingDefinitionRender {
+	const place = kind === 'folder' || kind === 'tag' ? kind : 'note';
 	return {
 		id,
-		name: kind === 'folder' ? `${path}/` : path.replace(/\.md$/, ''),
+		name: { folder: `${path}/`, tag: `#${path}`, note: path.replace(/\.md$/, '') }[place],
 		render: (setting: Setting) => {
 			// Looked up here, because the rows are put together before the vault has loaded.
 			const file = app.vault.getAbstractFileByPath(path);
-			const found = kind === 'folder' ? file instanceof TFolder : file instanceof TFile;
-			const wallpaper = glass.source === 'image' && glass.image ? glass.image : t(`pages.scene.${glass.scene}`);
-			setting.setDesc(found ? t(kind === 'folder' ? 'pages.row.folder' : 'pages.row.note', { wallpaper }) : t('pages.row.missing'));
+			const found = place === 'tag' || (place === 'folder' ? file instanceof TFolder : file instanceof TFile);
+			setting.setDesc(found ? t(ROW_TEXTS[place], { wallpaper: wallpaperOf(glass) }) : t('pages.row.missing'));
 			setting.addButton((button) => {
 				button.setButtonText(t('pages.edit')).onClick(() => plugin.editPageGlass(kind, path));
 			});

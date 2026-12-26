@@ -1,17 +1,10 @@
-import { EditableFileView, TFile, TFolder, type Menu, type TAbstractFile, type WorkspaceLeaf } from 'obsidian';
+import { EditableFileView, type Menu, type TAbstractFile, type WorkspaceLeaf } from 'obsidian';
 import { t } from '../i18n';
 import type GlasspanePlugin from '../main';
-import { isPage, subjectOf } from '../pages/page-views';
-import type { PageRuleKind } from '../settings/model';
+import { subjectOf } from '../pages/page-views';
 import { ICON } from './icon';
-
-/** The kind of rule a file can have, or null when page glass does not apply to it. */
-export function ruleKindOf(file: TAbstractFile): PageRuleKind | null {
-	// One that is gone by now. A note that was opened from outside the vault can have glass too, and has it again the next time.
-	if (file.vault.getAbstractFileByPath(file.path) !== file) return null;
-	if (file instanceof TFolder) return file.isRoot() ? null : 'folder';
-	return file instanceof TFile && isPage(file.extension) ? 'note' : null;
-}
+import { ruleKindOf } from './page-kind';
+import { pickStyleFor } from './styles';
 
 /**
  * Whether the file has a view of its own in this tab, which no glass lies in. The drawings and boards of some plugins
@@ -33,6 +26,15 @@ export function addPageGlassItems(plugin: GlasspanePlugin, menu: Menu, file: TAb
 			.setSection('view')
 			.onClick(() => plugin.editPageGlass(kind, file.path));
 	});
+	if (plugin.styles.length > 0) {
+		menu.addItem((item) => {
+			item
+				.setTitle(t('styles.menu'))
+				.setIcon('swatch-book')
+				.setSection('view')
+				.onClick(() => pickStyleFor(plugin, kind, file.path));
+		});
+	}
 	if (!own) return;
 	menu.addItem((item) => {
 		item

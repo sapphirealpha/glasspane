@@ -25,3 +25,13 @@ export class Notice {
 		this.containerEl.isConnected = false;
 	}
 }
+
+/** Those that the test has put into the cache. */
+export function getAllTags(cache: { tags?: string[] }): string[] | null {
+	return cache.tags ?? null;
+}
+
+export function parseFrontMatterEntry(frontmatter: Record<string, unknown> | null, key: RegExp): unknown {
+	const name = Object.keys(frontmatter ?? {}).find((other) => key.test(other));
+	return name === undefined ? null : frontmatter?.[name];
+}
