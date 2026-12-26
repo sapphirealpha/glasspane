@@ -1495,23 +1495,27 @@ function paintEdge(paint: CanvasRenderingContext2D, panel: GlassPanel, veil: Vei
 				// A straight edge faces the light the same way all along, but glass does not shine the same all along it:
 				// the light gathers at the corner that faces it, fades along the edge and comes back at the far corner.
 				const along = (((x + 0.5) / density - panel.x) / panel.width - 0.5) * 2 * LIGHT.x + (((y + 0.5) / density - panel.y) / panel.height - 0.5) * 2 * LIGHT.y;
-				const sweep = 0.5 + 0.5 * Math.min(1, Math.abs(along) / lightSpan) ** 1.5;
+				const swept = Math.min(1, Math.abs(along) / lightSpan);
+				const sweep = 0.5 + 0.5 * swept * Math.sqrt(swept);
 				const line = depth < 3 ? Math.exp(-(((depth - 0.7) / 0.75) ** 2)) : 0;
 				const shine = Math.min(1, (line * 0.95 + (profile.glow[step] ?? 0)) * facing * sweep * highlight * 1.25);
 				const origin = (y * width + x) * 4;
 				const fromX = centerX + (x - centerX) * shrink;
 				const fromY = centerY + (y - centerY) * shrink;
-				if (shift > FRINGE_FROM && !rough) {
-					for (let channel = 0; channel < 3; channel++) {
-						const travel = shift * (DISPERSION[channel] ?? 1);
-						sampleAll(light, fromX - nx * travel, fromY - ny * travel, bentHere, channel, channel + 1);
+				// Where the middle is soft enough, nothing of the sharp picture is left in the edge.
+				if (sharp > 0) {
+					if (shift > FRINGE_FROM && !rough) {
+						for (let channel = 0; channel < 3; channel++) {
+							const travel = shift * (DISPERSION[channel] ?? 1);
+							sampleAll(light, fromX - nx * travel, fromY - ny * travel, bentHere, channel, channel + 1);
+						}
+					} else {
+						sampleAll(light, fromX - nx * shift, fromY - ny * shift, bentHere, 0, 3);
 					}
-				} else {
-					sampleAll(light, fromX - nx * shift, fromY - ny * shift, bentHere, 0, 3);
+					const grey = 0.2126 * (bentHere[0] ?? 0) + 0.7152 * (bentHere[1] ?? 0) + 0.0722 * (bentHere[2] ?? 0);
+					// As vivid as the middle, which gets this from its filter.
+					for (let channel = 0; channel < 3; channel++) bentHere[channel] = Math.min(255, Math.max(0, grey + ((bentHere[channel] ?? 0) - grey) * vivid));
 				}
-				const grey = 0.2126 * (bentHere[0] ?? 0) + 0.7152 * (bentHere[1] ?? 0) + 0.0722 * (bentHere[2] ?? 0);
-				// As vivid as the middle, which gets this from its filter.
-				for (let channel = 0; channel < 3; channel++) bentHere[channel] = Math.min(255, Math.max(0, grey + ((bentHere[channel] ?? 0) - grey) * vivid));
 				if (blurred) {
 					// Frosted glass bends what it has blurred. The sharp picture would show as scratches where the bend folds it over.
 					sampleAll(blurred, (fromX - nx * shift + 0.5) * (blurred.width / width) - 0.5, (fromY - ny * shift + 0.5) * (blurred.height / height) - 0.5, softHere, 0, 3);

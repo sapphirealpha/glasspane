@@ -710,7 +710,7 @@ interface Driven {
 	layOut(look: PaneLook): Laid[];
 	styleOf(pane: GlassPane, look: PaneLook): string;
 	keyOf(laid: Laid, look: PaneLook): string;
-	drawPane(laid: Laid, look: PaneLook, wallpaper: Wallpaper, density: number, draft: boolean): void;
+	drawPane(laid: Laid, look: PaneLook, wallpaper: Wallpaper, wall: string, density: number, draft: boolean): void;
 }
 
 void test('the strip above a page is fitted only while the canvas under it is clear, and becomes a picture together with its page', async () => {
@@ -751,7 +751,7 @@ void test('the strip above a page is fitted only while the canvas under it is cl
 		const strip = made('strip', (canvas) => new StripPane(note.pane, canvas));
 		// A drawing that works nothing out, and leaves a pane as a real one does.
 		Object.assign(inner, {
-			drawPane: (laid: Laid, _look: PaneLook, _wallpaper: Wallpaper, density: number, draft: boolean) => {
+			drawPane: (laid: Laid, _look: PaneLook, _wallpaper: Wallpaper, _wall: string, density: number, draft: boolean) => {
 				events.push(`${names.get(laid.pane)} drawn${draft ? ' roughly' : ''}`);
 				const { x, y } = laid.layout.area;
 				const [left, top] = [Math.round(x * density) / density, Math.round(y * density) / density];
@@ -777,7 +777,7 @@ void test('the strip above a page is fitted only while the canvas under it is cl
 		};
 		const usual = [note.pane, strip.pane, side.pane];
 		lies(0, 300);
-		for (const laid of (Object.assign(picture, { look, isPaused: false, panes: usual }), inner.layOut(look))) inner.drawPane(laid, look, wallpaper, 1.25, false);
+		for (const laid of (Object.assign(picture, { look, isPaused: false, panes: usual }), inner.layOut(look))) inner.drawPane(laid, look, wallpaper, '', 1.25, false);
 
 		// The title gets longer. So little is drawn as it should be at once, as it was before glass could be fitted.
 		lies(0, 340);

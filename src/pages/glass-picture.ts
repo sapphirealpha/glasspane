@@ -293,13 +293,15 @@ export class GlassPicture {
 			const later: Laid[] = [];
 			const now = isMoved ? this.layOut(look) : before;
 			this.surround(look, now);
+			// Asked once for all panes: this reads the size of the window, and every pane that is dressed below would have the app lay it out again for the next.
+			const wall = this.wallBehind(look) ?? '';
 			const first = this.leader(look);
 			now.sort((one, other) => Number(other.pane === first) - Number(one.pane === first));
 			// The strip above a page gets the shadows of its capsules from behind both canvases for as long as it is only
 			// fitted to its place. They are covered once the page is a picture again, so the strip becomes one in the same go.
 			const drawWithStrip = (laid: Laid): void => {
-				this.drawPane(laid, look, wallpaper, density, isRough);
-				for (const strip of now) if (strip.pane.under === laid.pane && strip.pane.isRefitted) this.drawPane(strip, look, wallpaper, density, isRough);
+				this.drawPane(laid, look, wallpaper, wall, density, isRough);
+				for (const strip of now) if (strip.pane.under === laid.pane && strip.pane.isRefitted) this.drawPane(strip, look, wallpaper, wall, density, isRough);
 			};
 			for (const laid of now) {
 				// What only gets sharper can wait for its turn.
@@ -448,7 +450,7 @@ export class GlassPicture {
 		return isBehind(laid.pane, this.keyOf(laid, look), density, draft);
 	}
 
-	private drawPane(laid: Laid, look: PaneLook, { sheet: whole, isStandIn }: Wallpaper, density: number, draft: boolean): void {
+	private drawPane(laid: Laid, look: PaneLook, { sheet: whole, isStandIn }: Wallpaper, wall: string, density: number, draft: boolean): void {
 		const { pane, layout, beside } = laid;
 		const piece = pixelsOf(layout.area, density);
 		const own = <T extends Box>(panels: readonly T[]): T[] => seenFrom(piece, density, panels);
@@ -475,7 +477,7 @@ export class GlassPicture {
 		if (!draft) {
 			pane.settled = { look, dress: result.dress, subject, chosen, mood: result.mood, sides: result.sides };
 		}
-		pane.keep(density, own(layout.panels), this.styleOf(pane, look) + (this.wallBehind(look) ?? ''));
+		pane.keep(density, own(layout.panels), this.styleOf(pane, look) + wall);
 		this.learn(pane, look, result);
 		// A draft is stretched in any case.
 		pane.wear(result, look, draft ? layout : { ...layout, area: shownArea(layout.area, density) });

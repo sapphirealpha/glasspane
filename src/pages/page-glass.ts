@@ -76,9 +76,17 @@ export class PageGlassLayer extends Component {
 
 	override onload(): void {
 		const { workspace, vault } = this.app;
+		const refreshIfWallpaper = (file: TAbstractFile): void => {
+			if (this.state().rules.some(({ glass }) => glass.source === 'image' && normalizePath(glass.image) === file.path)) this.sync();
+		};
 		workspace.onLayoutReady(() => {
 			this.active = true;
 			this.sync();
+			// Only from here on: while the vault loads, the app calls every file a new one.
+			this.registerEvent(vault.on('create', refreshIfWallpaper));
+			this.registerEvent(vault.on('modify', refreshIfWallpaper));
+			this.registerEvent(vault.on('delete', refreshIfWallpaper));
+			this.registerEvent(vault.on('rename', refreshIfWallpaper));
 		});
 		this.registerEvent(workspace.on('layout-change', () => this.sync()));
 		this.registerEvent(workspace.on('file-open', () => this.sync()));
@@ -89,13 +97,6 @@ export class PageGlassLayer extends Component {
 				this.tuneViews();
 			}),
 		);
-		const refreshIfWallpaper = (file: TAbstractFile): void => {
-			if (this.state().rules.some(({ glass }) => glass.source === 'image' && normalizePath(glass.image) === file.path)) this.sync();
-		};
-		this.registerEvent(vault.on('create', refreshIfWallpaper));
-		this.registerEvent(vault.on('modify', refreshIfWallpaper));
-		this.registerEvent(vault.on('delete', refreshIfWallpaper));
-		this.registerEvent(vault.on('rename', refreshIfWallpaper));
 	}
 
 	override onunload(): void {
@@ -367,6 +368,8 @@ export class PageGlassLayer extends Component {
 	}
 
 	private readonly drawn = (pane: GlassPane, result: BakeResult): void => {
+		// The status bar holds no view, and it is drawn for every word that is written.
+		if (pane.floats) return;
 		this.tuneViews();
 		// What lies around the notes has no say in what the dialog shows.
 		if (!pane.leads) return;
