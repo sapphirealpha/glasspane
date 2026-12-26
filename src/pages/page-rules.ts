@@ -1,4 +1,5 @@
-import type { PageGlass, PageRule } from '../settings/model';
+import type { GlasspaneData, PageGlass, PageRule } from '../settings/model';
+import { followLooks, moved } from '../settings/moves';
 
 /** Which notes get glass. A note's own rule wins, then the rule of the folder closest to it, and at last the one for every note. */
 export function ruleFor(rules: readonly PageRule[], path: string): PageRule | null {
@@ -47,9 +48,10 @@ export function leaderOf<T>(asking: readonly T[], recent: T | null, last: T | nu
 	return next ?? now ?? asking[0] ?? null;
 }
 
-function moved(path: string, from: string, to: string): string {
-	if (path === from) return to;
-	return path.startsWith(`${from}/`) ? `${to}${path.slice(from.length)}` : path;
+/** The same glass with its picture where that is now. */
+export function followPicture(glass: PageGlass, from: string, to: string): PageGlass {
+	const image = moved(glass.image, from, to);
+	return image === glass.image ? glass : { ...glass, image };
 }
 
 /** Keeps rules and their wallpapers pointing at files that were renamed or moved. Returns the same array when nothing did. */
@@ -57,10 +59,10 @@ export function followRename(rules: readonly PageRule[], from: string, to: strin
 	let changed = false;
 	const next = rules.map((rule) => {
 		const path = moved(rule.path, from, to);
-		const image = moved(rule.glass.image, from, to);
-		if (path === rule.path && image === rule.glass.image) return rule;
+		const glass = followPicture(rule.glass, from, to);
+		if (path === rule.path && glass === rule.glass) return rule;
 		changed = true;
-		return { ...rule, path, glass: { ...rule.glass, image } };
+		return { ...rule, path, glass };
 	});
 	if (!changed) return rules;
 	// Moving a note onto the path of an older rule leaves two for one place; the one that moved is about this note.
@@ -68,4 +70,11 @@ export function followRename(rules: readonly PageRule[], from: string, to: strin
 		const twin = next.findIndex((other, at) => at !== index && other.kind === rule.kind && other.path === rule.path);
 		return twin === -1 || rule !== rules[index];
 	});
+}
+
+/** The same for all settings at once, the looks as well. */
+export function followAll(data: GlasspaneData, from: string, to: string): GlasspaneData {
+	const pages = followRename(data.pages, from, to);
+	const next = followLooks(data, from, to);
+	return pages === data.pages ? next : { ...next, pages: [...pages] };
 }

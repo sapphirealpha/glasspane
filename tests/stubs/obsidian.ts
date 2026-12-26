@@ -13,3 +13,15 @@ export class FileView {
 }
 
 export class MarkdownView extends FileView {}
+
+/** Remembers what it was asked to show. */
+export class Notice {
+	static shown: Notice[] = [];
+	readonly containerEl = { addClass: (): void => undefined, isConnected: true, ownerDocument: null as unknown };
+	constructor(readonly content: unknown) {
+		Notice.shown.push(this);
+	}
+	hide(): void {
+		this.containerEl.isConnected = false;
+	}
+}

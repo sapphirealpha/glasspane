@@ -4,7 +4,7 @@ import { t } from './i18n';
 import { CaretPlate } from './pages/caret';
 import { tellOfSize } from './pages/drawn-views';
 import { PageGlassLayer } from './pages/page-glass';
-import { followRename, ruleFor, saysNothingNew, sharedRule } from './pages/page-rules';
+import { followAll, followRename, ruleFor, saysNothingNew, sharedRule } from './pages/page-rules';
 import { subjectOf } from './pages/page-views';
 import { BootGuard } from './safety/boot-guard';
 import { isRisky } from './safety/risk';
@@ -22,6 +22,7 @@ import {
 	type PageRuleKind,
 	type SavedLook,
 } from './settings/model';
+import { followLooks, followWallpaper } from './settings/moves';
 import { withPath } from './settings/path';
 import { sanitizeData, sanitizeDevicePrefs, sanitizeLook, sanitizePageGlass } from './settings/sanitize';
 import { ICON, lendIcon } from './ui/icon';
@@ -72,6 +73,8 @@ export default class GlasspanePlugin extends Plugin {
 	previousLook: Look | null = null;
 	/** Look from before the first risky change made while the look was off or paused. */
 	private unseenSince: Look | null = null;
+	/** What was renamed since the settings were last saved or read, from and to. Settings that are read after that do not know of it. */
+	private readonly renames: [string, string][] = [];
 	private paused = false;
 	/** The rules that open dialogs have made. One is not saved as long as it says nothing but what its page shares with others. */
 	private readonly fresh = new Set<string>();
@@ -106,9 +109,7 @@ export default class GlasspanePlugin extends Plugin {
 		this.registerEditorExtension(plate.extension);
 		this.registerEditorExtension(this.pages.cursorRoom.extension);
 		this.registerEvent(this.app.workspace.on('file-menu', (menu, file, _source, leaf) => addPageGlassItems(this, menu, file, leaf)));
-		this.registerEvent(
-			this.app.vault.on('rename', (file, oldPath) => this.replacePages(followRename(this.data.pages, oldPath, file.path))),
-		);
+		this.registerEvent(this.app.vault.on('rename', (file, oldPath) => this.followFile(oldPath, file.path)));
 		this.register(lendIcon());
 		this.addRibbonIcon(ICON, t('command.pageGlass'), () => {
 			const page = this.currentPage();
@@ -215,6 +216,9 @@ export default class GlasspanePlugin extends Plugin {
 		this.isSaveDue = false;
 		this.stopSaving();
 		this.forgetFailures();
+		const read = this.data;
+		for (const [from, to] of this.renames.splice(0)) this.data = followAll(this.data, from, to);
+		if (this.data !== read) this.requestSave();
 		// Whoever is just giving a page its glass goes on with that.
 		for (const made of open) {
 			if (this.pageRule(made.kind, made.path) || this.data.pages.length >= MAX_PAGE_RULES) continue;
@@ -340,6 +344,23 @@ export default class GlasspanePlugin extends Plugin {
 
 	removePageRule(id: string): void {
 		this.replacePages(this.data.pages.filter((rule) => rule.id !== id));
+	}
+
+	/** Pages and wallpapers go along with a file or a folder that was renamed or moved, also in the looks that somebody can go back to. */
+	private followFile(from: string, to: string): void {
+		if (!this.isReading && this.saveTimer === null) this.renames.length = 0;
+		this.renames.push([from, to]);
+		this.replacePages(followRename(this.data.pages, from, to));
+		const follow = (look: Look): Look => followWallpaper(look, from, to);
+		const { confirmed } = this.trial;
+		this.trial.follow(follow);
+		this.previousLook &&= follow(this.previousLook);
+		this.unseenSince &&= follow(this.unseenSince);
+		const data = followLooks(this.data, from, to);
+		if (data === this.data && this.trial.confirmed === confirmed) return;
+		this.data = data;
+		this.commit();
+		this.settingTab?.update();
 	}
 
 	private replacePages(pages: readonly PageRule[]): void {

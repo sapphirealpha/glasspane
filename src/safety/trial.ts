@@ -20,6 +20,11 @@ export class LookTrial {
 		return this.before;
 	}
 
+	/** Passes the look that a revert returns to through `change`, for what has happened to the vault meanwhile. */
+	follow(change: (look: Look) => Look): void {
+		if (this.before) this.before = change(this.before);
+	}
+
 	start(before: Look): void {
 		// A second risky change during a trial still goes back to the look from before the first.
 		const origin = this.before ?? before;

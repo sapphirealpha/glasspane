@@ -4,7 +4,7 @@ import type GlasspanePlugin from '../main';
 import { alone, firstFocus, sizeOf, switchFocus, type Focus, type Place } from '../pages/framing';
 import type { PageGlassLayer } from '../pages/page-glass';
 import { PAGE_STYLES, PAGE_STYLE_IDS, styleOf } from '../pages/page-styles';
-import { isSameGlass, saysNothingNew, sharedRule } from '../pages/page-rules';
+import { followPicture, isSameGlass, saysNothingNew, sharedRule } from '../pages/page-rules';
 import { framingOf } from '../pages/picture-store';
 import { rgbToHex, type Rgb } from '../style/color';
 import { LIMITS, PAGE_FILLS, PAGE_FITS, PAGE_SCENES, defaultPageGlass, type PageFill, type PageFit, type PageGlass, type PageRule, type PageScene, type Range } from '../settings/model';
@@ -91,7 +91,7 @@ export class VaultPicker<T extends TFile | TFolder> extends FuzzySuggestModal<T>
 /** Sets the glass of one page rule. Every change shows at once, so the dialog stays out of the way of the page. */
 export class PageGlassModal extends Modal {
 	/** What the page had before, or null when the rule was made for this dialog. */
-	private readonly before: PageGlass | null;
+	private before: PageGlass | null;
 	/** When this opened, the page showed the glass of its folder or of all notes. */
 	private readonly isBorrowed: boolean;
 	/** The glass of all notes before it was replaced from here, null for none. Undefined as long as nobody has done that. */
@@ -156,7 +156,12 @@ export class PageGlassModal extends Modal {
 		this.addActions();
 		this.sync();
 		this.stopWatching = this.plugin.pages.onDrawn(() => this.sync());
-		this.renamed = this.app.vault.on('rename', () => this.sync());
+		this.renamed = this.app.vault.on('rename', (file, oldPath) => {
+			// What can be taken back shows the picture where it is by then.
+			if (this.before) this.before = followPicture(this.before, oldPath, file.path);
+			if (this.forAllBefore) this.forAllBefore = followPicture(this.forAllBefore, oldPath, file.path);
+			this.sync();
+		});
 		this.leave = this.plugin.keepOpen(this);
 	}
 
