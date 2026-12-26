@@ -1,6 +1,6 @@
 {
 	"name": "glasspane",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"description": "Refractive glass behind the notes you pick, and control over the look of the rest of the workspace.",
 	"private": true,
 	"type": "module",

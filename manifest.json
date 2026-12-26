@@ -1,7 +1,7 @@
 {
 	"id": "glasspane",
 	"name": "Glasspane",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"minAppVersion": "1.13.4",
 	"description": "Put refractive glass with its own wallpaper behind the notes you pick, and shape the look of the rest of the workspace.",
 	"author": "sapphirealpha",
