@@ -2,6 +2,12 @@
 
 All notable changes to this project are listed here. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.2.1 - 2026-12-27
+
+### Fixed
+
+- The chat bar that the plugin Claudian floats over the notes while its sidebar is closed is glass too, where the wallpaper fills the window. Until now it was a block in the colour of the theme.
+
 ## 0.2.0 - 2026-12-26
 
 ### Added

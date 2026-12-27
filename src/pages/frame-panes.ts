@@ -1,6 +1,6 @@
 import type { PageGlass } from '../settings/model';
-import type { BakeResult, GlassPanel } from './bake';
-import type { Box } from './framing';
+import { shadowBox, type BakeResult, type GlassPanel } from './bake';
+import type { Box, Size } from './framing';
 import { GlassPane, OPTION_CLASSES, PAGE_CLASS, PART_CLASS, SIDE_CLASS, boxOf, capsuleOn, panelOn, placeOf, type Origin, type PaneLayout, type PaneLook } from './glass-pane';
 import { Wearers } from './wearers';
 
@@ -21,10 +21,18 @@ const RESERVED_FROM = 40;
 const RAIL_ENDS = 4;
 /** The round corners of a sidebar are those of the page, but no rounder than this on something so narrow, px. */
 const ROUNDEST_SIDE = 24;
+/** The pieces of the chat bar of the plugin Claudian: what has been said, the field to write in, and the button for a second chat. */
+const IN_CHAT_BAR = ['.claudian-zen-drawer', '.claudian-zen-composer > .claudian-input-composer', '.claudian-zen-side-chat-chip-slot .claudian-side-chat-status'];
 
 function around(a: Box, b: Box): Box {
 	const [x, y] = [Math.min(a.x, b.x), Math.min(a.y, b.y)];
 	return { x, y, width: Math.max(a.x + a.width, b.x + b.width) - x, height: Math.max(a.y + a.height, b.y + b.height) - y };
+}
+
+/** The part of a box that lies on a wallpaper of this size. */
+export function onlyOn({ width, height }: Size, box: Box): Box {
+	const [x, y] = [Math.max(0, box.x), Math.max(0, box.y)];
+	return { x, y, width: Math.min(width, box.x + box.width) - x, height: Math.min(height, box.y + box.height) - y };
 }
 
 /** A capsule for a whole row of small text and icons. It bends the wallpaper only at its very edge, or lines of that would run through all of them. */
@@ -47,7 +55,7 @@ export abstract class FramePane extends GlassPane {
 		return [this.host, ...this.standing()];
 	}
 
-	measure(glass: PageGlass, origin: Origin): PaneLayout | null {
+	measure(glass: PageGlass, origin: Origin, _whole: Size): PaneLayout | null {
 		let own = boxOf(this.host, origin);
 		if (!own) return null;
 		// The button above the ribbon belongs to that, and lies outside it.
@@ -244,8 +252,8 @@ export class BarPane extends FramePane {
 		this.backdrop = backdrop;
 	}
 
-	override measure(glass: PageGlass, origin: Origin): PaneLayout | null {
-		const layout = super.measure(glass, origin);
+	override measure(glass: PageGlass, origin: Origin, whole: Size): PaneLayout | null {
+		const layout = super.measure(glass, origin, whole);
 		if (!layout) return null;
 		const { area } = layout;
 		this.corner = area;
@@ -266,10 +274,73 @@ export class BarPane extends FramePane {
 		return [];
 	}
 
-	protected shapes(glass: PageGlass, own: Box): Shapes {
+	protected shapes(glass: PageGlass, own: Box, _origin: Origin): Shapes {
 		const { top, right, bottom, left } = this.inset;
 		const box = { x: own.x + left, y: own.y + top, width: own.width - left - right, height: own.height - top - bottom };
 		if (box.width < box.height || box.height < 1) return { panels: [], capsules: [] };
 		return { panels: [rowOn(box, glass)], capsules: [[this.host]] };
+	}
+}
+
+const NO_SIDES: Sides = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/**
+ * The bar that Claudian floats over the notes while its sidebar is closed. Each of its pieces is a sheet of glass with
+ * the round corners that styles.css gives it. The text on it can be a whole conversation, so it has the colours of a
+ * page and not the one ink of a capsule. The user can drag the bar anywhere.
+ */
+export class ChatPane extends BarPane {
+	override readonly slides = true;
+	/** Where it lay when it was last measured. */
+	private place = '';
+	private readonly drags: MutationObserver;
+
+	constructor(host: HTMLElement) {
+		super(host, NO_SIDES, NO_SIDES, true);
+		this.drags = new MutationObserver(this.follow);
+		this.drags.observe(host, { attributes: true, attributeFilter: ['style'] });
+		// Close to its usual place it slides back there by itself.
+		host.addEventListener('transitionend', this.follow);
+	}
+
+	/** Also called for the colours that a drawing puts on the bar, which move nothing. */
+	private readonly follow = (): void => {
+		if (this.placeNow() !== this.place) this.onMoved?.();
+	};
+
+	private placeNow(): string {
+		const { x, y } = this.host.getBoundingClientRect();
+		return `${x} ${y}`;
+	}
+
+	override measure(glass: PageGlass, origin: Origin, whole: Size): PaneLayout | null {
+		this.place = this.placeNow();
+		const layout = super.measure(glass, origin, whole);
+		if (!layout) return null;
+		// Nothing lies next to it, so all of its shadow can be seen.
+		const finish = { shadow: glass.shadow / 100, depth: glass.depth / 100 };
+		const area = layout.panels.reduce((all, panel) => around(all, shadowBox(panel, finish) ?? panel), layout.area);
+		// Beyond the window there is no wallpaper, and the blur would draw the colour of the theme into the glass from there.
+		return { ...layout, area: onlyOn(whole, area) };
+	}
+
+	override remove(): void {
+		this.drags.disconnect();
+		this.host.removeEventListener('transitionend', this.follow);
+		super.remove();
+	}
+
+	protected override standing(): HTMLElement[] {
+		return this.find(IN_CHAT_BAR);
+	}
+
+	protected override shapes(glass: PageGlass, _own: Box, origin: Origin): Shapes {
+		const panels = this.standing().flatMap((element) => {
+			const box = boxOf(element, origin);
+			if (!box) return [];
+			const radius = Math.min(parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0, box.width / 2, box.height / 2);
+			return [{ ...rowOn(box, glass), radius, capsule: false }];
+		});
+		return { panels, capsules: [] };
 	}
 }

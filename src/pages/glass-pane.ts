@@ -1,7 +1,7 @@
 import type { PageGlass } from '../settings/model';
 import { BLACK, WHITE, hexToRgb, mix, rgbToHex, type Rgb } from '../style/color';
 import type { BakeJob, BakeResult, Behind, CapsuleInk, Dress, GlassFinish, GlassPanel } from './bake';
-import type { Box } from './framing';
+import type { Box, Size } from './framing';
 import type { PictureSource } from './picture-store';
 import { keepRecent } from './recent';
 import { edgesOf, fits, type Original } from './refit';
@@ -159,8 +159,12 @@ export abstract class GlassPane {
 	settled: (Known & { look: PaneLook; dress: Dress }) | null = null;
 	/** Called when the canvas has lost its content. */
 	onLost: (() => void) | null = null;
+	/** Called by a pane that can be pushed around, when it lies elsewhere than it was measured. Nobody else would notice, because its size stays the same. */
+	onMoved: (() => void) | null = null;
 	/** It lies over the others and hides nothing but what its glass covers. They need not be drawn again when it gets wider. */
 	readonly floats: boolean = false;
+	/** The user can push it around. Then it is fitted to every step of the way, however little it is: to draw it takes a few frames, which is nothing for a bar that gets another word, and too much for one that follows the pointer. */
+	readonly slides: boolean = false;
 	/** The pane whose colours it shares. */
 	readonly under: GlassPane | null = null;
 	/** It is a page. What lies around the first one goes along with it. */
@@ -229,8 +233,8 @@ export abstract class GlassPane {
 	/** Everything whose size has a say in where the glass lies. */
 	abstract watched(): Element[];
 
-	/** The glass follows the real layout, so themes may give everything any size they like. Null for a pane that cannot be seen. */
-	abstract measure(glass: PageGlass, origin: Origin): PaneLayout | null;
+	/** The glass follows the real layout, so themes may give everything any size they like. Null for a pane that cannot be seen. `whole` is the size of the wallpaper. */
+	abstract measure(glass: PageGlass, origin: Origin, whole: Size): PaneLayout | null;
 
 	/** Gives the pane the colours that go with the drawing. They come and go together with it: text that suits the glass may not show at all on the plain background of the theme. */
 	wear(result: BakeResult, look: PaneLook, layout: PaneLayout): void {

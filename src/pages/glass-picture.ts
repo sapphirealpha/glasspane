@@ -142,6 +142,7 @@ export class GlassPicture {
 				pane.forget();
 				this.changed();
 			};
+			pane.onMoved = () => this.changed(true);
 		}
 		if (!isSameLook) this.look = look;
 		this.panes = panes;
@@ -267,7 +268,7 @@ export class GlassPicture {
 		// While more than that moves, glass that only lies elsewhere or has another size is fitted to it. Only what is left
 		// is drawn, roughly and in the colours of the last finished drawing, however little it is: by itself it would
 		// find its colours anew for where it lies at this moment, and again when everything has come to rest.
-		const due = isRough ? this.refit(look, before, stale, { width, height }, sharp) : stale;
+		const due = isRough || (draft && stale.some(({ pane }) => pane.slides)) ? this.refit(look, before, stale, { width, height }, sharp) : stale;
 		if (due.length === 0) return;
 		// Half of a large screen is still a lot.
 		const slow = Math.min(DRAFT_DENSITY.slow, Math.sqrt(LITTLE / (width * height)) / sharp);
@@ -405,7 +406,7 @@ export class GlassPicture {
 		const origin = this.frame.getBoundingClientRect();
 		const seen: { pane: GlassPane; layout: PaneLayout }[] = [];
 		for (const pane of this.panes) {
-			const layout = pane.measure(glass, origin);
+			const layout = pane.measure(glass, origin, origin);
 			// Where a sidebar was, there is something else right after it has closed.
 			pane.canvas.classList.toggle(AWAY_CLASS, !layout);
 			// Glass that was only fitted to its place must not come back as it went. What it lies on may be a picture by then.

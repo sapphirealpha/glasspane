@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { shadowBox, type GlassPanel } from '../src/pages/bake';
-import { groupsOf } from '../src/pages/frame-panes';
+import { groupsOf, onlyOn } from '../src/pages/frame-panes';
 import type { Box } from '../src/pages/framing';
 import { capsuleOn, panelOn, type GlassPane, type PaneLayout } from '../src/pages/glass-pane';
 import { near, shownArea } from '../src/pages/glass-picture';
@@ -51,6 +51,14 @@ void test('buttons close to each other share a capsule', () => {
 	assert.deepEqual(close, [{ box: { x: 100, y: 4, width: 74, height: 30 }, elements: ['tabs', 'new'] }]);
 	// One that lies within another does not make the group shorter.
 	assert.equal(groupsOf([at(0, 100, 'tabs'), at(20, 10, 'inside')])[0]?.box.width, 100);
+});
+
+void test('the shadow of glass that floats ends where the window does', () => {
+	const whole = { width: 1000, height: 600 };
+	const inside = { x: 200, y: 400, width: 500, height: 100 };
+	assert.deepEqual(onlyOn(whole, inside), inside);
+	assert.deepEqual(onlyOn(whole, { x: -20, y: 520, width: 700, height: 107 }), { x: 0, y: 520, width: 680, height: 80 });
+	assert.deepEqual(onlyOn(whole, { x: 900, y: -5, width: 130, height: 60 }), { x: 900, y: 0, width: 100, height: 55 });
 });
 
 void test('all of a window has the same hues, and what lies around the page its side of the text unless the wallpaper there is clearly of the other kind', () => {

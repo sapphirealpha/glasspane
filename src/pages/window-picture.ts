@@ -1,5 +1,5 @@
 import { frosted, paintShadows, sheet, type BakeResult, type Cast } from './bake';
-import { BarPane, RibbonPane, SidebarPane, TabBarPane, type FramePane, type Sides } from './frame-panes';
+import { BarPane, ChatPane, RibbonPane, SidebarPane, TabBarPane, type FramePane, type Sides } from './frame-panes';
 import type { Size } from './framing';
 import { rgbToHex, type Rgb } from '../style/color';
 import { AWAY_CLASS, WINDOW_CLASS, type GlassPane, type PaneLook } from './glass-pane';
@@ -68,7 +68,7 @@ export class WindowPicture extends GlassPicture {
 	private isAwaited = false;
 
 	private readonly groups = new Map<HTMLElement, GroupPane>();
-	/** Sees a new tab, or another view in a tab, before it is painted. The events of the app come a few frames later, and the ground of the theme would flash up. */
+	/** Sees a new tab, another view in a tab, or a bar over the notes, before it is painted. The events of the app come a few frames later, and the ground of the theme would flash up. */
 	private readonly growth: MutationObserver;
 
 	constructor(
@@ -99,6 +99,8 @@ export class WindowPicture extends GlassPicture {
 		this.show(look, [...groups.flatMap((group) => [group, group.header]), ...parts]);
 		this.growth.disconnect();
 		for (const { host } of groups) for (const element of [host, ...Array.from(host.children)]) this.growth.observe(element, { childList: true });
+		// Other plugins put bars over the notes.
+		for (const middle of Array.from(this.workspace.querySelectorAll('.workspace-split.mod-root'))) this.growth.observe(middle, { childList: true });
 		this.isAwaited = this.isOn && canWait && !this.shows(look);
 		if (this.isOn && !this.isAwaited) this.takeOver();
 	}
@@ -171,6 +173,7 @@ export class WindowPicture extends GlassPicture {
 			...all('.workspace-split.mod-root .workspace-tab-header-container', (host) => new TabBarPane(host, this.ground)),
 			...all('.workspace-ribbon.mod-left, .workspace-ribbon.mod-primary', (host) => new RibbonPane(host, this.ground)),
 			...all('.status-bar', statusBar, this.frame),
+			...all('.workspace-split.mod-root > .claudian-zen', (host) => new ChatPane(host)),
 			// Only where they lie over the window. In a title bar of its own they have the ground of that.
 			...all('.is-hidden-frameless .titlebar-button-container.mod-right', (host) => new BarPane(host, BUTTONS_INSET, BUTTONS_SPILL, false), this.frame.ownerDocument),
 		]);

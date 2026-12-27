@@ -303,7 +303,19 @@ void test('a block of code is as clear on a page whose text has crossed to the o
 	assert.deepEqual(solid.filter(isCode), []);
 	// So every colour that the app has for code, apart from those that go by the text of the page, is fitted to the glass, in both views.
 	const fitted = crossed.filter(({ declarations }) => declarations.includes('--code-keyword'));
-	assert.deepEqual(fitted.flatMap(({ selectors }) => selectors), [`body.glasspane .${CROSSED_CLASS} > .view-content :is(pre, .cm-line)`]);
+	assert.deepEqual(fitted.flatMap(({ selectors }) => selectors), [`body.glasspane :is(.${CROSSED_CLASS} > .view-content, .claudian-zen.${CROSSED_CLASS}) :is(pre, .cm-line)`]);
 	const declarations = fitted[0]?.declarations ?? '';
 	for (const name of ['function', 'important', 'keyword', 'operator', 'property', 'string', 'tag', 'value']) assert.match(declarations, new RegExp(`--code-${name}: oklch\\(from var\\(--color-\\w+\\) var\\(--gp-page-shade\\)`), name);
+});
+
+void test('a chat that floats over the notes has the colours of a page', () => {
+	const chat = 'body.glasspane .claudian-zen';
+	const page = `body.glasspane .workspace-leaf-content.${PAGE_CLASS}`;
+	// Those that every page has, and those of one whose text has crossed to the other side.
+	for (const [name, state, shared] of [['--code-normal', READY_CLASS, page], ['--bold-color', CROSSED_CLASS, `${page}.${CROSSED_CLASS}`]]) {
+		assert.ok(RULES.some(({ selectors, declarations }) => declarations.includes(`${name}:`) && selectors.includes(shared ?? '') && selectors.includes(`${chat}.${state}`)), name);
+	}
+	// None of that before its glass is there: on the ground of the theme the colours of the theme are right. Only where its pieces lie goes by the window.
+	const early = RULES.flatMap(({ selectors }) => selectors).filter((selector) => selector.includes('.claudian-zen') && !/\.claudian-zen\.gp-page-|\.gp-page-window \.claudian-zen /.test(selector));
+	assert.deepEqual(early, []);
 });
